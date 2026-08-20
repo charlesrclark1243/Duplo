@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""
+Aggregate read- and pair-level metrics across the founder-similarity sweep.
+
+Scans the grid (out-root/grid.tsv) and, for each combo x accuracy, scores whatever
+tool outputs are present (re-runnable as results land). Same definitions used
+throughout: family-capped read-level; Rand-style pair-level; TLS read-level only;
+Picard/samtools pair-level from BAM position-groups.
+
+Outputs sweep_results.tsv: label x y k_sd achieved sim_mean accuracy tool level
+                           precision recall f1
+
+  python3 score_sweep.py --out-root .../Synth_sweep --repo . \
+      [--blat-results $TELSVIRUS_REPO/results/rampsim_synth] \
+      --out sweep_results.tsv
+"""
+import argparse, os, sys, json, gzip
+from math import comb
+from collections import Counter, defaultdict
+
+ACCS = ["acc090", "acc095", "acc099"]
+
+
+def load_truth(p):
+    fam, size = {}, Counter()
+    with open(p) as f:
+        next(f)
+        for ln in f:
+            c = ln.split("\t"); fam[c[0]] = c[3]; size[c[3]] += 1
+    return fam, size
+
+
+def marked_txt(p):
+    return {ln.strip() for ln in open(p) if ln.strip()}
+
+
+def marked_fq(p):
+    s = set()
+    with gzip.open(p, "rt") as fh:
+        while True:
+            h = fh.readline()
+            if not h: break
+            fh.readline(); fh.readline(); fh.readline()
+            s.add(h[1:].split()[0])
+    return s
+
+
+def read_level(marked, fam, size):
+    N = sum(size.values()); F = len(size); td = N - F
+    per = Counter()
+    for r in marked:
+        fo = fam.get(r)
+        if fo: per[fo] += 1
+    TP = sum(min(per[f], size[f] - 1) for f in per)
+    FP = sum(max(0, per[f] - (size[f] - 1)) for f in per)
+    FN = td - TP
+    rec = TP / (TP + FN) if TP + FN else 0.0
+    pre = TP / (TP + FP) if TP + FP else 1.0
+    f1 = 2 * TP / (2 * TP + FP + FN) if (2 * TP + FP + FN) else 0.0
+    return pre, rec, f1
+
+
+def clusters_json(p):
+    d = json.load(open(p))
+    return [m for c, m in d.items() if str(c) != "-1" and len(m) >= 2]
+
+
+def cc_partition(clusters):
+    """Collapse overlapping cluster lists into connected components (a proper partition).
+    BLAT emits per-read duplicate lists, so a read appears in many clusters; scoring those
+    directly double-counts pairs (recall > 1). Union-find yields one group per read."""
+    parent = {}
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]; x = parent[x]
+        return x
+    for m in clusters:
+        if not m:
+            continue
+        r0 = find(m[0])
+        for x in m[1:]:
+            parent[find(x)] = r0
+    comp = defaultdict(list)
+    for x in parent:
+        comp[find(x)].append(x)
+    return [v for v in comp.values() if len(v) >= 2]
+
+
+def clusters_bam(p):
+    import pysam
+    g = defaultdict(list)
+    with pysam.AlignmentFile(p, "rb") as b:
+        for r in b:
+            if r.is_unmapped or r.is_secondary or r.is_supplementary:
+                continue
+            cig = r.cigartuples
+            if r.is_reverse:
+                pos = r.reference_end
+                if cig and cig[-1][0] in (4, 5): pos += cig[-1][1]
+                k = (r.reference_id, pos, "-")
+            else:
+                pos = r.reference_start
+                if cig and cig[0][0] in (4, 5): pos -= cig[0][1]
+                k = (r.reference_id, pos, "+")
+            g[k].append(r.query_name)
+    return [m for m in g.values() if len(m) >= 2]
+
+
+def pair_level(clusters, fam, size):
+    sf = sum(comb(s, 2) for s in size.values()); sc = 0; TP = 0
+    for m in clusters:
+        sc += comb(len(m), 2)
+        cf = Counter(fam[x] for x in m if x in fam)
+        TP += sum(comb(n, 2) for n in cf.values())
+    FP = sc - TP; FN = sf - TP
+    rec = TP / (TP + FN) if TP + FN else 0.0
+    pre = TP / (TP + FP) if TP + FP else 1.0
+    f1 = 2 * TP / (2 * TP + FP + FN) if (2 * TP + FP + FN) else 0.0
+    return pre, rec, f1
+
+
+def first_existing(paths):
+    for p in paths:
+        if os.path.exists(p) and os.path.getsize(p) > 0:
+            return p
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out-root", required=True)
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--blat-results", default=None,
+                    help="dir holding sweep_blat_* outputs (default: search common spots)")
+    ap.add_argument("--out", default="sweep_results.tsv")
+    args = ap.parse_args()
+    repo = os.path.abspath(args.repo)
+    d2c_root = os.path.join(repo, "results", "rampsim_synth")
+    # TLS-BLAT runs in the TELSVirus clone, so look there first.
+    _tv = os.environ.get("TELSVIRUS_REPO", "")
+    blat_roots = [args.blat_results] if args.blat_results else [
+        p for p in [
+            os.path.join(_tv, "results/rampsim_synth") if _tv else None,
+            os.path.join(repo, "results/rampsim_synth"),
+            os.path.join(repo, "results/rampsim_blat_synth"),
+        ] if p
+    ]
+
+    grid = os.path.join(args.out_root, "grid.tsv")
+    rows_out = []
+    with open(grid) as g:
+        next(g)
+        combos = [ln.rstrip("\n").split("\t") for ln in g]
+
+    for lbl, x, y, k, seed, ach, smin, smean, smax in combos:
+        for acc in ACCS:
+            tp = os.path.join(args.out_root, lbl, "truth", f"{acc}.truth.tsv")
+            if not os.path.exists(tp):
+                continue
+            fam, size = load_truth(tp)
+            def emit(tool, level, pre, rec, f1):
+                rows_out.append((lbl, x, y, seed, ach, smean, acc, tool, level, pre, rec, f1))
+            # read-level marked sets
+            marks = {}
+            d2c_dup = os.path.join(d2c_root, f"sweep_{lbl}", f"{acc}_dup_reads.fastq.gz")
+            if os.path.exists(d2c_dup): marks["Duplo"] = marked_fq(d2c_dup)
+            tls = first_existing([os.path.join(r, f"sweep_blat_{lbl}", f"{acc}_duplicates.txt") for r in blat_roots])
+            if tls: marks["TLS"] = marked_txt(tls)
+            pic = os.path.join(args.out_root, lbl, f"pos_{acc}.picard_dups.txt")
+            if os.path.exists(pic): marks["Picard"] = marked_txt(pic)
+            smd = os.path.join(args.out_root, lbl, f"pos_{acc}.smdup_dups.txt")
+            if os.path.exists(smd): marks["samtools"] = marked_txt(smd)
+            for tool, mk in marks.items():
+                emit(tool, "read", *read_level(mk, fam, size))
+            # pair-level
+            d2c_cl = os.path.join(d2c_root, f"sweep_{lbl}", f"{acc}_clusters.json")
+            if os.path.exists(d2c_cl):
+                emit("Duplo", "pair", *pair_level(clusters_json(d2c_cl), fam, size))
+            tls_cl = first_existing([os.path.join(r, f"sweep_blat_{lbl}", f"{acc}_clusters.json") for r in blat_roots])
+            if tls_cl:
+                emit("TLS", "pair", *pair_level(cc_partition(clusters_json(tls_cl)), fam, size))
+            for tool, suf in (("Picard", "picard"), ("samtools", "smdup")):
+                bam = os.path.join(args.out_root, lbl, f"pos_{acc}.{suf}.bam")
+                if os.path.exists(bam):
+                    emit(tool, "pair", *pair_level(clusters_bam(bam), fam, size))
+
+    with open(args.out, "w") as o:
+        o.write("label\tx\ty\tseed\tachieved\tsim_mean\taccuracy\ttool\tlevel\tprecision\trecall\tf1\n")
+        for r in rows_out:
+            o.write("\t".join(str(v) if not isinstance(v, float) else f"{v:.4f}" for v in r) + "\n")
+    print(f"scored {len(rows_out)} (combo x acc x tool x level) rows -> {args.out}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

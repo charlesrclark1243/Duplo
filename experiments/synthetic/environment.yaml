@@ -1,0 +1,39 @@
+# Environment for the synthetic benchmarks. It is a superset of workflow/envs/duplo.yaml --
+# the experiments run Duplo itself, plus the three baselines and the scoring/plotting stack.
+#
+#   conda env create -f experiments/synthetic/environment.yaml
+#   conda activate duplo-bench
+name: duplo-bench
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python
+
+  # --- everything Duplo itself needs (mirrors workflow/envs/duplo.yaml) ---
+  - igraph
+  - libleidenalg
+  - zlib
+  - snakemake
+  - dashing2
+  - spoa
+  - parallel
+
+  # --- baselines ---
+  - minimap2          # aligns reads to the viral panel so Picard/samtools have coordinates
+  - samtools          # samtools markdup + BAM handling
+  - picard            # Picard MarkDuplicates
+  - blat              # TLS-BLAT baseline (TELSVirus main-branch pipeline)
+
+  # --- scoring, plotting, and parent selection ---
+  - pysam             # reads the sorted BAM to rebuild coordinate position-groups
+  - numpy
+  - pandas
+  - matplotlib
+  - biopython
+  - pip
+  - pip:
+    # Indel-aware ANI for parent selection and the parent-ANI matrix. Not packaged for conda
+    # under a stable name.
+    - edlib
