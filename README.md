@@ -19,6 +19,7 @@
 ## How does Duplo work?
 
 ![Snakemake rulegraph depicting how Duplo works](/assets/rulegraph.png)
+
 ## How well does Duplo work?
 
 ## Where can I read more about Duplo?
