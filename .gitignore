@@ -1,0 +1,17 @@
+.DS_Store
+.snakemake/
+results/
+cpp/bin/
+cpp/obj/
+
+sweep/
+*logs2*/
+*logs*/
+
+pycache/
+*.pyc
+*.pyo
+*.pyd
+
+*.png
+*.err

@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# parallel_bin_cluster.sh
+# Runs duplo_similarity_cluster + duplo_select_representatives for each bin
+# in parallel, with controlled concurrency via GNU parallel.
+set -euo pipefail
+
+# --- Parse arguments ---
+# Thresholds not supplied by the caller keep the binary's own defaults; each stage passes only
+# the ones its edge-scoring mode actually reads.
+JACCARD_THRESHOLD=""
+ANI_THRESHOLD=""
+KMER_SIZES=""
+TARGET_KMERS=""
+LEIDEN_RESOLUTION=""
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --split-json)       SPLIT_JSON="$2"; shift 2 ;;
+        --bins-dir)         BINS_DIR="$2"; shift 2 ;;
+        --clusters-dir)     CLUSTERS_DIR="$2"; shift 2 ;;
+        --reps-dir)         REPS_DIR="$2"; shift 2 ;;
+        --intermediate-dir) INTERMEDIATE_DIR="$2"; shift 2 ;;
+        --log-dir)          LOG_DIR="$2"; shift 2 ;;
+        --cpp-bin)          CPP_BIN="$2"; shift 2 ;;
+        --max-jobs)         MAX_JOBS="$2"; shift 2 ;;
+        --threads-per-job)  THREADS_PER_JOB="$2"; shift 2 ;;
+        --jaccard-threshold)  JACCARD_THRESHOLD="$2"; shift 2 ;;
+        --ani-threshold)      ANI_THRESHOLD="$2"; shift 2 ;;
+        --kmer-sizes)       KMER_SIZES="$2"; shift 2 ;;
+        --target-kmers)     TARGET_KMERS="$2"; shift 2 ;;
+        --k-reps)           K_REPS="$2"; shift 2 ;;
+        --leiden-resolution)  LEIDEN_RESOLUTION="$2"; shift 2 ;;
+        --use-edlib-ani)      USE_EDLIB_ANI="true"; shift ;;
+        --no-sketch-prefilter) NO_PREFILTER="true"; shift ;;
+        --cleanup-intermediates) CLEANUP="true"; shift ;;
+        *) echo "Unknown argument: $1" >&2; exit 1 ;;
+    esac
+done
+
+CLEANUP_FLAG=""
+if [ "${CLEANUP:-false}" = "true" ]; then
+    CLEANUP_FLAG="--cleanup-intermediates"
+fi
+
+# Off by default: dashing2 Jaccard is the edge score and edlib never runs.
+EDLIB_FLAG=""
+if [ "${USE_EDLIB_ANI:-false}" = "true" ]; then
+    EDLIB_FLAG="--use-edlib-ani"
+fi
+
+# Skip the dashing2 sketch prefilter and compare every pair in the bin directly. Only sensible
+# when the prefilter would reject nothing anyway (threshold 0), which is the endpoint filter's
+# case -- there it is pure overhead: a subprocess and a dense matrix per bin.
+PREFILTER_FLAG=""
+if [ "${NO_PREFILTER:-false}" = "true" ]; then
+    PREFILTER_FLAG="--no-sketch-prefilter"
+fi
+
+# Only forward thresholds the caller actually set.
+OPT_ARGS=""
+if [ -n "${JACCARD_THRESHOLD:-}" ]; then OPT_ARGS="$OPT_ARGS --jaccard-threshold ${JACCARD_THRESHOLD}"; fi
+if [ -n "${ANI_THRESHOLD:-}" ]; then OPT_ARGS="$OPT_ARGS --ani-threshold ${ANI_THRESHOLD}"; fi
+if [ -n "${KMER_SIZES:-}" ]; then OPT_ARGS="$OPT_ARGS --kmer-sizes ${KMER_SIZES}"; fi
+if [ -n "${TARGET_KMERS:-}" ]; then OPT_ARGS="$OPT_ARGS --target-kmers ${TARGET_KMERS}"; fi
+if [ -n "${LEIDEN_RESOLUTION:-}" ]; then OPT_ARGS="$OPT_ARGS --leiden-resolution ${LEIDEN_RESOLUTION}"; fi
+
+# --- Extract bin IDs from split JSON ---
+BIN_IDS=$("${CPP_BIN}/duplo_list_json_ids" --json "${SPLIT_JSON}" --field all_bin_ids)
+
+if [ -z "$BIN_IDS" ]; then
+    echo "No bin IDs found in ${SPLIT_JSON}"
+    exit 0
+fi
+
+# --- Create output directories ---
+mkdir -p "$CLUSTERS_DIR" "$REPS_DIR" "$LOG_DIR"
+
+# --- Run similarity_cluster + select_representatives per bin ---
+echo "$BIN_IDS" | parallel -j "$MAX_JOBS" --halt now,fail=1 \
+    'RAYON_NUM_THREADS='"${THREADS_PER_JOB}"' \
+     '"${CPP_BIN}"'/duplo_similarity_cluster \
+        --single-bin \
+        --bin-fastq '"${BINS_DIR}"'/{}.fastq \
+        --bin-id {} \
+        --clusters-json '"${CLUSTERS_DIR}"'/{}_clusters.json \
+        --intermediate-dir '"${INTERMEDIATE_DIR}"'/{} \
+        '"${OPT_ARGS}"' \
+        --threads '"${THREADS_PER_JOB}"' \
+        '"${EDLIB_FLAG}"' \
+        '"${PREFILTER_FLAG}"' \
+        '"${CLEANUP_FLAG}"' \
+        > '"${LOG_DIR}"'/{}_similarity_cluster.log 2>&1 \
+     && \
+     '"${CPP_BIN}"'/duplo_select_representatives \
+        --clusters '"${CLUSTERS_DIR}"'/{}_clusters.json \
+        --reads '"${BINS_DIR}"'/{}.fastq \
+        --out-clusters '"${CLUSTERS_DIR}"'/{}_ordered_clusters.json \
+        --out-reps '"${REPS_DIR}"'/{}_reps.fastq \
+        --k-reps '"${K_REPS}"' \
+        > '"${LOG_DIR}"'/{}_select_reps.log 2>&1'
+
+echo "parallel_bin_cluster.sh: processed $(echo "$BIN_IDS" | wc -l) bins"

@@ -1,0 +1,7 @@
+# Cores here are the authority: each clustering rule declares this many threads and
+# derives its concurrent-job count from them (see workflow/rules/deduplicate.smk).
+cores: 16
+use-conda: True
+conda-frontend: conda
+latency-wait: 20
+rerun-incomplete: True

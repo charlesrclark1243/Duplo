@@ -1,0 +1,91 @@
+# Slurm profile (Snakemake 8+, cluster-generic executor).
+#
+# EDIT BEFORE FIRST USE: account, qos and email in default-resources below.
+#
+# set-threads is load-bearing here, not decoration. It becomes --cpus-per-task (the cgroup
+# width) AND the input to Duplo's job derivation: a clustering rule runs
+# threads // (threads_per_job + 1) concurrent bins, so 16 threads at the default
+# threads_per_job: 4 means 3 bins x 5 threads = 15. Raising these numbers is how you scale the
+# stage -- nothing in config/config.yaml can.
+executor: cluster-generic
+cluster-generic-submit-cmd:
+  mkdir -p results/logs/ &&
+  sbatch
+    --parsable
+    --account={resources.account}
+    --qos={resources.qos}
+    --cpus-per-task={threads}
+    --nodes=1
+    --mem={resources.mem_mb}
+    --time={resources.runtime}
+    --job-name=smk-{rule}
+    --mail-user={resources.email}
+    --mail-type={resources.mail_type}
+    --output="results/logs/log_{rule}_%j.log"
+    --error="results/logs/err_{rule}_%j.log"
+
+default-resources:
+  - mem_mb=8000
+  - runtime=240
+  - account="CHANGEME"
+  - qos="CHANGEME"
+  - email="CHANGEME@example.edu"
+  - mail_type="NONE"
+  - disk_gb=20
+
+set-threads:
+  # Similarity clustering
+  - similarity_cluster_all=16
+  - merge_loop=16
+  # Endpoint filter: the same machinery on anchor records, so the same thread counts.
+  - anchor_similarity_cluster_all=16
+  - anchor_merge_loop=16
+  # spoa is single-threaded per cluster, so threads == concurrent clusters.
+  - run_consensus_msa=8
+  # Visualization (run_visualization: true only)
+  - visualize_msa=4
+
+set-resources:
+  # Similarity clustering
+  - length_cluster:mem_mb=32000
+  - split_bins:mem_mb=16000
+  - similarity_cluster_all:mem_mb=64000
+  - similarity_cluster_all:runtime=2160
+  - similarity_cluster_all:disk_gb=150
+  - collect_merge_input:mem_mb=32000
+  - merge_loop:mem_mb=64000
+  - merge_loop:runtime=2160
+  - assemble_final_clusters:mem_mb=16000
+  # Endpoint filter. It mirrors the read-clustering chain, so it gets the same budgets --
+  # without these it would inherit profile defaults and be under-resourced on exactly the large
+  # samples it exists to handle. emit_anchors holds one anchor record per clustered read plus
+  # the member sequences; apply_anchor_split holds the cluster JSONs only.
+  - emit_anchors:mem_mb=32000
+  - anchor_split_bins:mem_mb=16000
+  - anchor_similarity_cluster_all:mem_mb=64000
+  - anchor_similarity_cluster_all:runtime=2160
+  - anchor_similarity_cluster_all:disk_gb=150
+  - anchor_collect_merge_input:mem_mb=32000
+  - anchor_merge_loop:mem_mb=64000
+  - anchor_merge_loop:runtime=2160
+  - apply_anchor_split:mem_mb=16000
+  # Consensus
+  - extract_consensus_inputs:mem_mb=16000
+  - run_consensus_msa:mem_mb=32000
+  - run_consensus_msa:runtime=480
+  - build_consensus_fastq:mem_mb=16000
+  # Visualization (run_visualization: true only)
+  - extract_msa_clusters:mem_mb=16000
+  - visualize_jaccard:mem_mb=16000
+  - visualize_msa:mem_mb=16000
+
+jobs: 16
+resources:
+  - disk_gb=10000
+use-conda: True
+latency-wait: 60
+rerun-incomplete: True
+restart-times: 1
+keep-going: True
+max-jobs-per-second: 5
+max-status-checks-per-second: 5

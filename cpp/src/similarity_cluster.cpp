@@ -1,0 +1,724 @@
+#include "similarity_cluster.hpp"
+#include "common/fastq_parser.hpp"
+#include "common/json_utils.hpp"
+#include <edlib.h>
+#include <iostream>
+#include <fstream>
+#include <sstream>
+#include <algorithm>
+#include <numeric>
+#include <filesystem>
+#include <chrono>
+#include <ctime>
+#include <cstdio>
+#include <cstdlib>
+#include <cctype>
+#include <stack>
+#include <getopt.h>
+#include <omp.h>
+#include <igraph.h>
+#include <libleidenalg/GraphHelper.h>          // the C++ library Python leidenalg wraps
+#include <libleidenalg/CPMVertexPartition.h>
+#include <libleidenalg/Optimiser.h>
+
+namespace fs = std::filesystem;
+
+namespace dedup {
+
+// ============================================================================
+// DFS-based Connected Components Implementation
+// ============================================================================
+
+DFSConnectedComponents::DFSConnectedComponents(size_t n)
+    : n_(n), adj_(n), visited_(n, false) {}
+
+void DFSConnectedComponents::add_edge(int x, int y) {
+    if (x == y) return;  // No self-loops
+    adj_[x].push_back(y);
+    adj_[y].push_back(x);
+}
+
+// Iterative DFS using a stack to avoid stack overflow on large bins
+void DFSConnectedComponents::dfs(int start, std::vector<int>& component) {
+    std::stack<int> stack;
+    stack.push(start);
+    while (!stack.empty()) {
+        int node = stack.top();
+        stack.pop();
+
+        if (visited_[node]) continue;
+        visited_[node] = true;
+
+        component.push_back(node);
+        for (int neighbor : adj_[node]) {
+            if (!visited_[neighbor]) stack.push(neighbor);
+        }
+    }
+}
+
+std::vector<std::vector<int>> DFSConnectedComponents::get_components() {
+    std::vector<std::vector<int>> components;
+
+    // Reset visited array
+    std::fill(visited_.begin(), visited_.end(), false);
+
+    for (size_t i = 0; i < n_; ++i) {
+        if (!visited_[i]) {
+            std::vector<int> component;
+            dfs(static_cast<int>(i), component);
+            components.push_back(std::move(component));
+        }
+    }
+
+    return components;
+}
+
+// ============================================================================
+// SourmashRunner Implementation
+// ============================================================================
+
+SourmashRunner::SourmashRunner(int kmer_size, int target_kmers, double jaccard_threshold)
+    : kmer_size_(kmer_size), target_kmers_(target_kmers), jaccard_threshold_(jaccard_threshold) {}
+
+// Run dashing2: sketch + exhaustive pairwise comparison in a single invocation.
+// Uses FullSetSketch (--full) for accurate Jaccard estimates.
+// Exhaustive mode uses less memory and is faster than LSH for typical bin sizes.
+bool SourmashRunner::run_dashing2(const std::string& fasta_path,
+                                   const std::string& output_path,
+                                   int threads) const {
+    std::ostringstream cmd;
+    cmd << "dashing2 sketch"
+        << " --parse-by-seq"
+        << " --full"
+        << " --seed 42"
+        << " -k " << kmer_size_
+        << " -S " << target_kmers_
+        << " -p " << threads
+        << " --cmpout '" << output_path << "'"
+        << " '" << fasta_path << "'"
+        << " 2>/dev/null";
+
+    int ret = std::system(cmd.str().c_str());
+    return ret == 0;
+}
+
+// ============================================================================
+// EdlibAligner Implementation
+// ============================================================================
+
+std::vector<EdlibAligner::Result> EdlibAligner::align_pair(
+    const std::string& query_id,
+    const std::string& ref_id,
+    const std::string& query_seq,
+    const std::string& ref_seq
+) const {
+    std::vector<Result> results;
+
+    // Self-alignment: perfect identity
+    if (query_id == ref_id) {
+        results.push_back({query_id, ref_id, 1.0});
+        return results;
+    }
+
+    // Edit-distance cap for edlib early exit. The prior joint-bound formula
+    // ((A+1)/A factor) was wrong — it minimized k where it should have
+    // maximized it, aborting valid pairs at low ANI thresholds and producing
+    // a non-monotonic dedup-rate vs ANI curve. A flat 30% of max read length
+    // is comfortably above any realistic duplicate's edit distance (Nanopore
+    // ~5–15% raw error, true duplicates rarely exceed ~25%) while still
+    // letting edlib short-circuit clearly-unrelated pairs. Threshold-
+    // independent, so it cannot reintroduce non-monotonicity.
+    size_t max_len_bp = std::max(query_seq.size(), ref_seq.size());
+    int max_k = static_cast<int>(0.30 * static_cast<double>(max_len_bp));
+    if (max_k < 1) max_k = 1;
+
+    // Run edlib global alignment (NW mode). EDLIB_TASK_DISTANCE only: the indel-aware ANI
+    // below needs the edit distance alone, so there is no reason to pay for the traceback
+    // and alignment path that EDLIB_TASK_PATH computes.
+    EdlibAlignResult result = edlibAlign(
+        query_seq.c_str(), static_cast<int>(query_seq.size()),
+        ref_seq.c_str(), static_cast<int>(ref_seq.size()),
+        edlibNewAlignConfig(max_k, EDLIB_MODE_NW, EDLIB_TASK_DISTANCE, nullptr, 0)
+    );
+
+    if (result.status != EDLIB_STATUS_OK || result.editDistance == -1) {
+        results.push_back({query_id, ref_id, 0.0});
+        results.push_back({ref_id, query_id, 0.0});
+        edlibFreeAlignResult(result);
+        return results;
+    }
+
+    // Indel-aware ANI = 1 - editDistance / max(len). Penalizes indels (they add to the
+    // edit distance) rather than discarding them like matches/(matches+mismatches) does.
+    // Symmetric in query/ref, matching the single-row edge rule in the clusterer.
+    double ani = std::max(0.0, 1.0 - static_cast<double>(result.editDistance) / static_cast<double>(max_len_bp));
+
+    edlibFreeAlignResult(result);
+
+    // Return results for BOTH directions
+    results.push_back({query_id, ref_id, ani});
+    results.push_back({ref_id, query_id, ani});
+
+    return results;
+}
+
+// ============================================================================
+// ConnectedComponentsClusterer Implementation
+// ============================================================================
+
+ConnectedComponentsClusterer::ConnectedComponentsClusterer(double ani_threshold)
+    : ani_threshold_(ani_threshold) {}
+
+std::unordered_map<std::string, int> ConnectedComponentsClusterer::cluster(
+    const std::string& sparse_csv_path,
+    const std::vector<std::string>& seq_ids
+) const {
+    // Build ID to index mapping
+    std::unordered_map<std::string, size_t> id_to_idx;
+    for (size_t i = 0; i < seq_ids.size(); ++i) {
+        id_to_idx[seq_ids[i]] = i;
+    }
+
+    // Initialize DFS-based connected components
+    DFSConnectedComponents cc(seq_ids.size());
+
+    // Parse sparse CSV and build graph edges
+    std::ifstream file(sparse_csv_path);
+    if (!file.is_open()) {
+        // No metrics file - all singletons
+        std::unordered_map<std::string, int> labels;
+        for (size_t i = 0; i < seq_ids.size(); ++i) {
+            labels[seq_ids[i]] = static_cast<int>(i);
+        }
+        return labels;
+    }
+
+    // Indel-aware ANI (1 - editDistance/max(len)) is symmetric, so a single row per
+    // pair suffices: add an undirected edge whenever it clears the ANI threshold.
+    // Coverage is deprecated — the indel-aware ANI already folds length disparity into
+    // the score, so no separate coverage check or both-directions bookkeeping is needed.
+    std::string line;
+    std::getline(file, line);  // Skip header
+
+    while (std::getline(file, line)) {
+        std::istringstream iss(line);
+        std::string query_id, ref_id, ani_str;
+
+        std::getline(iss, query_id, ',');
+        std::getline(iss, ref_id, ',');
+        std::getline(iss, ani_str, ',');
+        double ani = ani_str.empty() ? 0.0 : std::stod(ani_str);
+
+        if (ani >= ani_threshold_) {
+            auto qi = id_to_idx.find(query_id);
+            auto ri = id_to_idx.find(ref_id);
+            if (qi != id_to_idx.end() && ri != id_to_idx.end()) {
+                cc.add_edge(static_cast<int>(qi->second), static_cast<int>(ri->second));
+            }
+        }
+    }
+
+    // Extract components via DFS and assign labels
+    auto components = cc.get_components();
+
+    std::unordered_map<std::string, int> labels;
+    for (size_t cluster_id = 0; cluster_id < components.size(); ++cluster_id) {
+        for (int idx : components[cluster_id]) {
+            labels[seq_ids[idx]] = static_cast<int>(cluster_id);
+        }
+    }
+
+    return labels;
+}
+
+// ============================================================================
+// SimilarityClusterer Implementation
+// ============================================================================
+
+SimilarityClusterer::SimilarityClusterer(const Config& config) : config_(config) {}
+
+// Forward declaration: the native CPM implementation is defined below, beside the end-anchor
+// split that also uses it.
+static std::vector<int> leiden_cpm(int n, const std::vector<std::pair<int,int>>& edges,
+                                   const std::vector<double>& weights, double resolution);
+
+// Leiden-CPM clustering over the sparse metrics CSV. CPM is resolution-limit-free, so it keeps
+// small densely-connected cliques that single-linkage would chain together through a shared
+// conserved core.
+//
+// This calls the in-process igraph/libleidenalg implementation directly. It previously shelled
+// out to workflow/scripts/leiden_cluster.py, costing a full Python interpreter startup PER BIN:
+// ~0.38 s against ~0.01 s of actual work on a small bin. That was invisible while bins were few
+// and large, but the endpoint filter runs one bin per cluster -- tens of thousands per sample --
+// where the interpreter startup was over 97% of the stage's runtime.
+static std::unordered_map<std::string, int> cluster_via_leiden(
+    const std::string& csv_path,
+    const std::vector<std::string>& seq_ids,
+    const std::string& intermediate_dir,
+    double floor,
+    double resolution
+) {
+    (void)intermediate_dir;   // no scratch files needed now that nothing is handed to a subprocess
+
+    std::unordered_map<std::string, size_t> id_to_idx;
+    id_to_idx.reserve(seq_ids.size());
+    for (size_t i = 0; i < seq_ids.size(); ++i) id_to_idx[seq_ids[i]] = i;
+
+    // Edges from the sparse metrics (skip header); weight = score, keeping only score >= floor.
+    // The CSV carries both directions of each pair, which is what the Python helper consumed
+    // too, so the graph handed to CPM is unchanged.
+    std::vector<std::pair<int,int>> edges;
+    std::vector<double> weights;
+    std::ifstream in(csv_path);
+    std::string line;
+    if (std::getline(in, line)) {                       // header
+        while (std::getline(in, line)) {
+            if (line.empty()) continue;
+            size_t c1 = line.find(',');
+            if (c1 == std::string::npos) continue;
+            size_t c2 = line.find(',', c1 + 1);
+            if (c2 == std::string::npos) continue;
+            double score;
+            try { score = std::stod(line.substr(c2 + 1)); } catch (...) { continue; }
+            if (score < floor) continue;
+            auto qi = id_to_idx.find(line.substr(0, c1));
+            auto ri = id_to_idx.find(line.substr(c1 + 1, c2 - c1 - 1));
+            if (qi == id_to_idx.end() || ri == id_to_idx.end()) continue;
+            if (qi->second == ri->second) continue;
+            edges.emplace_back(static_cast<int>(qi->second), static_cast<int>(ri->second));
+            weights.push_back(score);
+        }
+    }
+
+    auto comm = leiden_cpm(static_cast<int>(seq_ids.size()), edges, weights, resolution);
+    std::unordered_map<std::string, int> labels;
+    labels.reserve(seq_ids.size());
+    for (size_t i = 0; i < seq_ids.size(); ++i) labels[seq_ids[i]] = comm[i];
+    return labels;
+}
+
+// Leiden-CPM on a small weighted graph via libleidenalg -- the exact C++ library that Python
+// leidenalg wraps (Graph + CPMVertexPartition + Optimiser), so results match find_partition.
+static std::vector<int> leiden_cpm(int n, const std::vector<std::pair<int,int>>& edges,
+                                   const std::vector<double>& weights, double resolution) {
+    std::vector<int> out(n, 0);
+    if (n <= 1) return out;
+    if (edges.empty()) { for (int i = 0; i < n; ++i) out[i] = i; return out; }
+
+    igraph_vector_int_t ev; igraph_vector_int_init(&ev, static_cast<igraph_integer_t>(edges.size()) * 2);
+    for (size_t i = 0; i < edges.size(); ++i) {
+        VECTOR(ev)[2 * i] = edges[i].first; VECTOR(ev)[2 * i + 1] = edges[i].second;
+    }
+    igraph_t g; igraph_create(&g, &ev, static_cast<igraph_integer_t>(n), IGRAPH_UNDIRECTED);
+
+    std::vector<double> edge_w(weights);
+    std::vector<double> node_sizes(n, 1.0);      // CPM null model = node counts
+    Graph* graph = new Graph(&g, edge_w, node_sizes, /*correct_self_loops=*/0);
+    CPMVertexPartition* part = new CPMVertexPartition(graph, resolution);
+    Optimiser o; o.set_rng_seed(0);
+    // leidenalg.find_partition default = 2 iterations (each a full Leiden pass).
+    for (int it = 0; it < 2; ++it) { if (o.optimise_partition(part) <= 0.0) break; }
+    for (int i = 0; i < n; ++i) out[i] = static_cast<int>(part->membership(i));
+
+    delete part; delete graph;                   // Graph references &g (does not own it)
+    igraph_destroy(&g); igraph_vector_int_destroy(&ev);
+    return out;
+}
+
+void SimilarityClusterer::run_single_bin() {
+    std::cout << "========================================\n";
+    std::cout << "Similarity Clustering (Single-Bin Mode)\n";
+    std::cout << "  Bin ID: " << config_.bin_id << "\n";
+    std::cout << "  FASTQ:  " << config_.bin_fastq << "\n";
+    std::cout << "  Edges:  " << (config_.use_edlib_ani ? "edlib ANI" : "dashing2 Jaccard")
+              << " >= " << (config_.use_edlib_ani ? config_.ani_threshold : config_.jaccard_threshold)
+              << "\n";
+    std::cout << "========================================\n";
+
+    // Load the single bin FASTQ
+    FastqParser parser(config_.bin_fastq);
+    std::vector<std::string> seq_ids;
+    std::unordered_map<std::string, std::string> sequences;
+    Read read;
+    while (parser.next(read)) {
+        seq_ids.push_back(read.id);
+        sequences[read.id] = read.sequence;
+    }
+
+    std::cout << "Loaded " << seq_ids.size() << " reads from bin\n";
+
+    if (seq_ids.size() < 2) {
+        std::cout << "Fewer than 2 reads. Creating singleton cluster.\n";
+        std::cout << "DEBUG: Singleton cluster (run_single_bin) - count=" << seq_ids.size() << "\n";
+        std::unordered_map<std::string, std::vector<std::string>> clusters;
+        clusters["-1"] = seq_ids;
+        save_clusters(clusters, config_.clusters_json);
+        std::cout << "DEBUG: Singleton clusters saved\n";
+        return;
+    }
+
+    // Create intermediate directory and write FASTA for dashing2
+    fs::create_directories(config_.intermediate_dir);
+    std::string temp_fasta = config_.intermediate_dir + "/sequences.fasta";
+    {
+        std::ofstream out(temp_fasta);
+        for (const auto& [id, seq] : sequences) {
+            out << ">" << id << "\n" << seq << "\n";
+        }
+    }
+
+    // No-prefilter path: compare every pair in the bin directly, no dashing2 at all.
+    //
+    // The sketch prefilter only pays for itself when it rejects candidates. The endpoint filter
+    // is the case where it cannot -- its threshold must be 0 to avoid discarding true pairs --
+    // so dashing2 would accept everything while still costing one subprocess and a dense
+    // O(n^2) matrix write per bin. With one bin per cluster (median 7 reads) that fixed cost
+    // was the entire stage: 0.37 s per bin against ~21 alignments of real work.
+    if (config_.no_sketch_prefilter) {
+        fs::remove(temp_fasta);
+        std::string csv_path = config_.intermediate_dir + "/metrics_sparse.csv";
+        {
+            std::ofstream csv(csv_path);
+            csv << "query_id,ref_id," << (config_.use_edlib_ani ? "ani" : "jaccard") << "\n";
+            EdlibAligner aligner;
+            const double floor = config_.use_edlib_ani ? config_.ani_threshold
+                                                       : config_.jaccard_threshold;
+            size_t kept = 0;
+            // Row at a time so memory stays O(n) rather than O(n^2); only pairs that clear the
+            // edge floor are written, since anything below it can never become an edge.
+            for (size_t i = 0; i < seq_ids.size(); ++i) {
+                size_t n_rest = seq_ids.size() - i - 1;
+                if (n_rest == 0) break;
+                std::vector<double> row(n_rest, 0.0);
+                const std::string& qs = sequences.at(seq_ids[i]);
+                #pragma omp parallel for schedule(static) num_threads(config_.threads)
+                for (size_t t = 0; t < n_rest; ++t) {
+                    const std::string& rs = sequences.at(seq_ids[i + 1 + t]);
+                    auto res = aligner.align_pair(seq_ids[i], seq_ids[i + 1 + t], qs, rs);
+                    row[t] = res.empty() ? 0.0 : res[0].ani;
+                }
+                for (size_t t = 0; t < n_rest; ++t) {
+                    if (row[t] < floor) continue;
+                    csv << seq_ids[i] << "," << seq_ids[i + 1 + t] << "," << row[t] << "\n";
+                    csv << seq_ids[i + 1 + t] << "," << seq_ids[i] << "," << row[t] << "\n";
+                    ++kept;
+                }
+            }
+            std::cout << "All-pairs (no sketch prefilter): " << seq_ids.size() << " records, "
+                      << kept << " edges >= " << floor << "\n";
+        }
+        // This path is the endpoint filter, which always partitions with Leiden-CPM: CPM is
+        // resolution-limit-free, whereas single-linkage chains A~B~C across a whole bin and a
+        // community that large intersects each cluster whole, i.e. no split at all.
+        std::unordered_map<std::string, int> labels =
+            cluster_via_leiden(csv_path, seq_ids, config_.intermediate_dir,
+                               config_.use_edlib_ani ? config_.ani_threshold
+                                                     : config_.jaccard_threshold,
+                               config_.leiden_resolution);
+        if (config_.cleanup_intermediates) {
+            fs::remove(csv_path);
+            std::error_code ec; fs::remove(config_.intermediate_dir, ec);
+        }
+        std::unordered_map<std::string, std::vector<std::string>> local;
+        for (const auto& [rid, lab] : labels) local[std::to_string(lab)].push_back(rid);
+        std::unordered_map<std::string, std::vector<std::string>> clusters;
+        std::vector<std::string> singles;
+        int next = 0;
+        for (auto& [lab, mem] : local) {
+            (void)lab;
+            if (mem.size() < 2) singles.insert(singles.end(), mem.begin(), mem.end());
+            else clusters[std::to_string(next++)] = std::move(mem);
+        }
+        if (!singles.empty()) clusters["-1"] = std::move(singles);
+        save_clusters(clusters, config_.clusters_json);
+        return;
+    }
+
+    // Run dashing2 (FullSetSketch, exhaustive pairwise)
+    std::string pairwise_path = config_.intermediate_dir + "/pairwise.tsv";
+    SourmashRunner sourmash(config_.kmer_size, config_.target_kmers, config_.jaccard_threshold);
+    if (!sourmash.run_dashing2(temp_fasta, pairwise_path, config_.threads)) {
+        std::cerr << "Warning: dashing2 failed. Creating singleton clusters.\n";
+        std::unordered_map<std::string, std::vector<std::string>> clusters;
+        clusters["-1"] = seq_ids;
+        save_clusters(clusters, config_.clusters_json);
+        return;
+    }
+
+    // Clean up FASTA (sequences are in memory)
+    fs::remove(temp_fasta);
+
+    // Build ID to index map
+    std::unordered_map<std::string, size_t> id_to_idx;
+    for (size_t i = 0; i < seq_ids.size(); ++i) {
+        id_to_idx[seq_ids[i]] = i;
+    }
+
+    // =========================================================================
+    // STREAMING: Parse dashing2 output row by row and write the passing edges
+    // straight to disk. This avoids storing all 14M+ pairs in memory (which was
+    // causing OOM on large bins).
+    // =========================================================================
+    std::string csv_path = config_.intermediate_dir + "/metrics_sparse.csv";
+    {
+        std::ofstream csv(csv_path);
+        csv << "query_id,ref_id,jaccard\n";
+
+        // Parse the dense upper-triangular dashing2 output
+        std::ifstream dfile(pairwise_path);
+        if (!dfile.is_open()) {
+            std::cerr << "Warning: Cannot open dashing2 output. Creating singleton clusters.\n";
+            std::unordered_map<std::string, std::vector<std::string>> clusters;
+            clusters["-1"] = seq_ids;
+            save_clusters(clusters, config_.clusters_json);
+            return;
+        }
+
+        // Parse header to get column names
+        std::vector<std::string> col_names;
+        std::string line;
+        while (std::getline(dfile, line)) {
+            if (line.empty()) continue;
+            if (line.substr(0, 8) == "#Sources") {
+                std::istringstream iss(line);
+                std::string token;
+                std::getline(iss, token, '\t');  // Skip "#Sources"
+                while (std::getline(iss, token, '\t')) {
+                    if (!token.empty()) col_names.push_back(token);
+                }
+                break;
+            }
+        }
+
+        // Process rows in chunks: collect passing pairs from one row,
+        // run edlib in parallel, write results, then move to next row.
+        const double jthresh = config_.jaccard_threshold;
+        size_t total_edlib_pairs = 0;
+        size_t rows_processed = 0;
+
+        auto phase_start = std::chrono::high_resolution_clock::now();
+
+        while (std::getline(dfile, line)) {
+            if (line.empty() || line[0] == '#') continue;
+
+            std::istringstream iss(line);
+            std::string row_name;
+            std::getline(iss, row_name, '\t');
+            // Dashing2 right-pads row labels with spaces to fixed column width.
+            while (!row_name.empty() && std::isspace(static_cast<unsigned char>(row_name.back()))) {
+                row_name.pop_back();
+            }
+
+            auto ri = id_to_idx.find(row_name);
+            if (ri == id_to_idx.end()) continue;
+
+            // Collect passing neighbors for this row
+            struct Neighbor {
+                std::string name;
+                size_t idx;
+                double sim;   // dashing2 Jaccard; used as the edge score when edlib is off
+            };
+            std::vector<Neighbor> neighbors;
+
+            std::string cell;
+            size_t col = 0;
+            while (std::getline(iss, cell, '\t')) {
+                if (cell != "-" && !cell.empty() && col < col_names.size()) {
+                    try {
+                        double sim = std::stod(cell);
+                        if (sim >= jthresh) {
+                            auto ci = id_to_idx.find(col_names[col]);
+                            if (ci != id_to_idx.end() && ci->second != ri->second) {
+                                neighbors.push_back({col_names[col], ci->second, sim});
+                            }
+                        }
+                    } catch (...) {}
+                }
+                ++col;
+            }
+
+            if (neighbors.empty()) {
+                ++rows_processed;
+                continue;
+            }
+
+            size_t n_neighbors = neighbors.size();
+
+            // Jaccard is the edge score -- emit the edges straight from dashing2. Both
+            // directions are written to match what align_pair used to produce.
+            for (size_t k = 0; k < n_neighbors; ++k) {
+                csv << row_name << "," << neighbors[k].name << "," << neighbors[k].sim << "\n";
+                csv << neighbors[k].name << "," << row_name << "," << neighbors[k].sim << "\n";
+            }
+            total_edlib_pairs += n_neighbors;
+            ++rows_processed;
+        }
+
+        auto phase_end = std::chrono::high_resolution_clock::now();
+        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(phase_end - phase_start).count();
+        std::cout << "Streaming complete: " << total_edlib_pairs
+                  << " pairs from " << rows_processed << " rows [" << elapsed << "s]\n";
+    }
+
+    // Clean up dashing2 output
+    if (config_.cleanup_intermediates) {
+        fs::remove(pairwise_path);
+    }
+
+    // Cluster from the metrics CSV on disk with single-linkage connected components.
+    // Column 3 of metrics_sparse.csv is the dashing2 Jaccard, so the edge floor matches.
+    const double edge_floor = config_.jaccard_threshold;
+    ConnectedComponentsClusterer clusterer(edge_floor);
+    std::unordered_map<std::string, int> labels = clusterer.cluster(csv_path, seq_ids);
+
+    // Clean up metrics CSV
+    if (config_.cleanup_intermediates) {
+        fs::remove(csv_path);
+        std::error_code ec;
+        fs::remove(config_.intermediate_dir, ec);
+    }
+
+    // Group by cluster label
+    std::unordered_map<std::string, std::vector<std::string>> clusters;
+    std::unordered_map<int, std::vector<std::string>> local_clusters;
+    for (const auto& [read_id, label] : labels) {
+        local_clusters[label].push_back(read_id);
+    }
+    int next_id = 0;
+    std::vector<std::string> singletons;
+    for (auto& [label, members] : local_clusters) {
+        if (members.size() >= 2) {
+            clusters[std::to_string(next_id++)] = std::move(members);
+        } else {
+            singletons.insert(singletons.end(), members.begin(), members.end());
+        }
+    }
+    if (!singletons.empty()) {
+        clusters["-1"] = std::move(singletons);
+    }
+
+    // Write output
+    std::cout << "Writing clusters JSON to " << config_.clusters_json << "...\n";
+    save_clusters(clusters, config_.clusters_json);
+
+    std::cout << "========================================\n";
+    std::cout << "Single-bin clustering complete!\n";
+    std::cout << "========================================\n";
+}
+
+}  // namespace dedup
+
+// ============================================================================
+// Main
+// ============================================================================
+
+void print_usage(const char* prog) {
+    std::cerr << "Usage: " << prog << " --single-bin [options]\n"
+              << "\n"
+              << "Clusters one bin. Two modes, selected by --no-sketch-prefilter:\n"
+              << "  default    dashing2 sketch prefilter, streamed row by row -> Jaccard edges\n"
+              << "             -> single-linkage connected components\n"
+              << "  all-pairs  every pair in the bin, streamed row by row -> edlib indel-aware\n"
+              << "             ANI edges -> Leiden-CPM\n"
+              << "\n"
+              << "Options:\n"
+              << "  --single-bin            Required; the only supported mode\n"
+              << "  --bin-fastq FILE        Path to the bin FASTQ\n"
+              << "  --bin-id STRING         Bin identifier\n"
+              << "  --clusters-json FILE    Output clusters JSON\n"
+              << "  --intermediate-dir DIR  Intermediate files directory\n"
+              << "  --jaccard-threshold F   Jaccard edge floor (default: 0.17)\n"
+              << "  --ani-threshold F       Indel-aware ANI edge floor; used only with\n"
+              << "                          --use-edlib-ani (default: 0.91)\n"
+              << "  --no-sketch-prefilter   Skip dashing2 entirely; compare every pair in the bin.\n"
+              << "                          Use when the prefilter threshold is 0 (it then rejects\n"
+              << "                          nothing and only costs a subprocess per bin).\n"
+              << "  --use-edlib-ani         Score edges with edlib indel-aware ANI instead of\n"
+              << "                          Jaccard. Requires --no-sketch-prefilter.\n"
+              << "  --leiden-resolution F   CPM resolution for the all-pairs mode (default: 0.86)\n"
+              << "  --kmer-sizes INT        K-mer size (default: 21)\n"
+              << "  --target-kmers INT      Target k-mers per sketch (default: 100)\n"
+              << "  --threads INT           Number of threads\n"
+              << "  --cleanup-intermediates Delete intermediate files after clustering\n"
+              << "  -h, --help              Show this help\n";
+}
+
+int main(int argc, char* argv[]) {
+    dedup::SimilarityClusterer::Config config;
+
+    static struct option long_options[] = {
+        {"clusters-json",      required_argument, nullptr, 'c'},
+        {"intermediate-dir",   required_argument, nullptr, 'I'},
+        {"jaccard-threshold",  required_argument, nullptr, 'j'},
+        {"ani-threshold",      required_argument, nullptr, 'a'},
+        {"kmer-sizes",         required_argument, nullptr, 'k'},
+        {"target-kmers",       required_argument, nullptr, 'K'},
+        {"threads",            required_argument, nullptr, 't'},
+        {"use-edlib-ani",      no_argument,       nullptr, 'U'},
+        {"no-sketch-prefilter", no_argument,      nullptr, 'N'},
+        {"cleanup-intermediates", no_argument,    nullptr, 'X'},
+        {"single-bin",         no_argument,       nullptr, '1'},
+        {"bin-fastq",          required_argument, nullptr, 'F'},
+        {"bin-id",             required_argument, nullptr, 'D'},
+        {"leiden-resolution",  required_argument, nullptr, 'R'},
+        {"help",               no_argument,       nullptr, 'h'},
+        {nullptr, 0, nullptr, 0}
+    };
+
+    int opt;
+    while ((opt = getopt_long(argc, argv, "c:I:j:a:R:k:K:t:h",
+                              long_options, nullptr)) != -1) {
+        switch (opt) {
+            case 'c': config.clusters_json = optarg; break;
+            case 'I': config.intermediate_dir = optarg; break;
+            case 'j': config.jaccard_threshold = std::stod(optarg); break;
+            case 'a': config.ani_threshold = std::stod(optarg); break;
+            case 'k': config.kmer_size = std::stoi(optarg); break;
+            case 'K': config.target_kmers = std::stoi(optarg); break;
+            case 't': config.threads = std::stoi(optarg); break;
+            case 'U': config.use_edlib_ani = true; break;
+            case 'N': config.no_sketch_prefilter = true; break;
+            case 'X': config.cleanup_intermediates = true; break;
+            case '1': config.single_bin_mode = true; break;
+            case 'F': config.bin_fastq = optarg; break;
+            case 'D': config.bin_id = optarg; break;
+            case 'R': config.leiden_resolution = std::stod(optarg); break;
+            case 'h':
+                print_usage(argv[0]);
+                return 0;
+            default:
+                print_usage(argv[0]);
+                return 1;
+        }
+    }
+
+    if (!config.single_bin_mode) {
+        std::cerr << "Error: --single-bin is required (it is the only supported mode)\n";
+        print_usage(argv[0]);
+        return 1;
+    }
+    if (config.bin_fastq.empty() || config.bin_id.empty() ||
+        config.clusters_json.empty() || config.intermediate_dir.empty()) {
+        std::cerr << "Error: --single-bin requires --bin-fastq, --bin-id, "
+                  << "--clusters-json, --intermediate-dir\n";
+        print_usage(argv[0]);
+        return 1;
+    }
+    // Edlib scoring lives on the all-pairs path only. Accepting --use-edlib-ani without
+    // --no-sketch-prefilter would silently fall through to the dashing2 path and emit Jaccard
+    // values against an ANI threshold, so reject the combination instead.
+    if (config.use_edlib_ani && !config.no_sketch_prefilter) {
+        std::cerr << "Error: --use-edlib-ani requires --no-sketch-prefilter\n";
+        return 1;
+    }
+
+    try {
+        dedup::SimilarityClusterer clusterer(config);
+        clusterer.run_single_bin();
+    } catch (const std::exception& e) {
+        std::cerr << "Error: " << e.what() << "\n";
+        return 1;
+    }
+
+    return 0;
+}

@@ -1,0 +1,153 @@
+# Duplo C++ Implementation Makefile
+# Dependencies:
+#   - zlib (via conda or system: apt install zlib1g-dev)
+#   - edlib (vendored in vendor/)
+#   - OpenMP (usually included with GCC)
+
+CXX := g++
+CXXFLAGS := -std=c++17 -O3 -Wall -Wextra -fopenmp -march=native
+
+# Conda environment paths (adjust CONDA_PREFIX if needed)
+CONDA_PREFIX ?= $(HOME)/miniconda3/envs/duplo
+CONDA_INC := $(CONDA_PREFIX)/include
+CONDA_LIB := $(CONDA_PREFIX)/lib
+
+# Directories
+SRC_DIR := src
+INC_DIR := include
+BIN_DIR := bin
+OBJ_DIR := obj
+VENDOR_DIR := vendor
+
+# Include paths
+INCLUDES := -I$(INC_DIR) -I$(VENDOR_DIR) -I$(CONDA_INC)
+
+# Library paths and flags
+LDFLAGS := -L$(CONDA_LIB) -lz -lpthread -Wl,-rpath,$(CONDA_LIB)
+
+# libleidenalg (the C++ lib Python leidenalg wraps) + igraph — only similarity_cluster needs
+# them. They live in the active conda env, so default to CONDA_PREFIX (which conda exports on
+# `activate`) rather than a machine-specific path. Override with `make IGRAPH_PREFIX=...` if
+# igraph is installed elsewhere.
+IGRAPH_PREFIX ?= $(CONDA_PREFIX)
+IGRAPH_INC := -I$(IGRAPH_PREFIX)/include -I$(IGRAPH_PREFIX)/include/igraph
+IGRAPH_LIB := -L$(IGRAPH_PREFIX)/lib -llibleidenalg -ligraph -Wl,-rpath,$(IGRAPH_PREFIX)/lib
+
+# Common sources and objects
+COMMON_SRCS := $(wildcard $(SRC_DIR)/common/*.cpp)
+COMMON_OBJS := $(patsubst $(SRC_DIR)/%.cpp,$(OBJ_DIR)/%.o,$(COMMON_SRCS))
+
+# Vendored edlib
+EDLIB_OBJ := $(OBJ_DIR)/vendor/edlib.o
+
+# All targets
+TARGETS := duplo_trim duplo_extract_metadata duplo_length_cluster \
+           duplo_similarity_cluster duplo_split_bins \
+           duplo_select_representatives duplo_collect_merge_input \
+           duplo_assemble_final_clusters duplo_check_convergence \
+           duplo_extract_consensus_inputs duplo_build_consensus \
+           duplo_list_json_ids
+
+.PHONY: all clean dirs check-deps
+
+all: dirs check-deps $(TARGETS)
+
+dirs:
+	@mkdir -p $(BIN_DIR) $(OBJ_DIR)/common $(OBJ_DIR)/vendor
+
+check-deps:
+	@if [ ! -f "$(CONDA_INC)/zlib.h" ]; then \
+		echo "Error: zlib.h not found at $(CONDA_INC)/zlib.h"; \
+		echo "Please activate conda environment: conda activate duplo"; \
+		echo "Or install zlib: apt install zlib1g-dev"; \
+		exit 1; \
+	fi
+
+# Vendored edlib
+$(OBJ_DIR)/vendor/edlib.o: $(VENDOR_DIR)/edlib.cpp $(VENDOR_DIR)/edlib.h
+	$(CXX) $(CXXFLAGS) -I$(VENDOR_DIR) -c $< -o $@
+
+# Common object files
+$(OBJ_DIR)/common/%.o: $(SRC_DIR)/common/%.cpp $(INC_DIR)/common/*.hpp
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+
+# Tool targets (simpler ones don't need edlib)
+duplo_trim: $(SRC_DIR)/trim.cpp $(COMMON_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
+
+duplo_extract_metadata: $(SRC_DIR)/extract_metadata.cpp $(COMMON_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
+
+duplo_length_cluster: $(SRC_DIR)/length_cluster.cpp $(COMMON_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
+
+duplo_extract_consensus_inputs: $(SRC_DIR)/extract_consensus_inputs.cpp $(COMMON_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
+
+duplo_build_consensus: $(SRC_DIR)/build_consensus.cpp $(COMMON_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
+
+# Similarity cluster needs edlib
+duplo_similarity_cluster: $(SRC_DIR)/similarity_cluster.cpp $(COMMON_OBJS) $(EDLIB_OBJ)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $(IGRAPH_INC) $^ -o $(BIN_DIR)/$@ $(LDFLAGS) $(IGRAPH_LIB)
+
+duplo_split_bins: $(SRC_DIR)/split_bins.cpp $(COMMON_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
+
+duplo_list_json_ids: $(SRC_DIR)/list_json_ids.cpp $(COMMON_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
+
+duplo_select_representatives: $(SRC_DIR)/select_representatives.cpp $(COMMON_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
+
+duplo_collect_merge_input: $(SRC_DIR)/collect_merge_input.cpp $(COMMON_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
+
+duplo_assemble_final_clusters: $(SRC_DIR)/assemble_final_clusters.cpp $(COMMON_OBJS) $(EDLIB_OBJ)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
+
+duplo_check_convergence: $(SRC_DIR)/check_convergence.cpp $(COMMON_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
+
+clean:
+	rm -rf $(BIN_DIR)/* $(OBJ_DIR)/*
+
+# Debug build
+debug: CXXFLAGS := -std=c++17 -g -O0 -Wall -Wextra -fopenmp -DDEBUG
+debug: clean all
+
+# Print variables for debugging Makefile
+print-%:
+	@echo $* = $($*)
+
+# Help target
+help:
+	@echo "Duplo C++ Build System"
+	@echo ""
+	@echo "Targets:"
+	@echo "  all                    - Build all tools (default)"
+	@echo "  clean                  - Remove build artifacts"
+	@echo "  debug                  - Build with debug symbols"
+	@echo ""
+	@echo "Individual tools:"
+	@echo "  duplo_trim             - Barcode trimming"
+	@echo "  duplo_extract_metadata - Extract read metadata"
+	@echo "  duplo_length_cluster   - Length-based clustering"
+	@echo "  duplo_similarity_cluster - Similarity clustering (main)"
+	@echo "  duplo_split_bins       - Split oversized length bins"
+	@echo "  duplo_select_representatives - Quality-based rep selection"
+	@echo "  duplo_collect_merge_input    - Prepare merge inputs"
+	@echo "  duplo_assemble_final_clusters - Assemble final clusters"
+	@echo "  duplo_check_convergence      - Check merge convergence (replaces Python)"
+	@echo "  duplo_extract_consensus_inputs - Extract per-cluster consensus inputs"
+	@echo "  duplo_build_consensus        - Build consensus FASTQ from spoa alignments"
+	@echo ""
+	@echo "Dependencies:"
+	@echo "  - zlib (via conda env or apt install zlib1g-dev)"
+	@echo "  - edlib (vendored in vendor/)"
+	@echo "  - igraph + libleidenalg (duplo_similarity_cluster only)"
+	@echo "  - dashing2, spoa, GNU parallel (external CLIs, installed via conda)"
+	@echo ""
+	@echo "Usage:"
+	@echo "  conda activate duplo"
+	@echo "  make"

@@ -1,0 +1,28 @@
+name: duplo
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python
+
+  # --- C++ build dependencies ---
+  # Linked directly by the binaries: igraph and libleidenalg provide the Leiden-CPM partitioning
+  # on duplo_similarity_cluster's endpoint-filter path, zlib provides -lz (the Makefile's
+  # check-deps also looks for zlib.h).
+  - igraph
+  - libleidenalg
+  - zlib
+
+  # --- workflow driver ---
+  - snakemake
+
+  # --- external tools invoked by the workflow ---
+  - dashing2          # sketch prefilter for read similarity clustering
+  - spoa              # partial-order alignment for consensus
+  - parallel          # GNU parallel, per-bin dispatch
+
+  # --- visualization only (run_visualization: true) ---
+  - matplotlib
+  - numpy
+  - biopython

@@ -1,0 +1,168 @@
+#pragma once
+
+#include "common/types.hpp"
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <unordered_set>
+#include <set>
+#include <tuple>
+#include <mutex>
+
+namespace dedup {
+
+// ============================================================================
+// DFS-based Connected Components
+// ============================================================================
+
+class DFSConnectedComponents {
+public:
+    explicit DFSConnectedComponents(size_t n);
+
+    // Add an edge between nodes
+    void add_edge(int x, int y);
+
+    // Get all connected components via DFS traversal
+    std::vector<std::vector<int>> get_components();
+
+private:
+    size_t n_;
+    std::vector<std::vector<int>> adj_;  // Adjacency list
+    std::vector<bool> visited_;
+
+    // DFS helper
+    void dfs(int node, std::vector<int>& component);
+};
+
+// ============================================================================
+// Sketch Runner (external dashing2 CLI)
+// ============================================================================
+
+class SourmashRunner {
+public:
+    SourmashRunner(int kmer_size, int target_kmers, double jaccard_threshold);
+
+    // Run dashing2: sketch + exhaustive pairwise in a single invocation (FullSetSketch)
+    bool run_dashing2(const std::string& fasta_path, const std::string& output_path,
+                      int threads) const;
+
+private:
+    int kmer_size_;
+    int target_kmers_;
+    double jaccard_threshold_;
+};
+
+// ============================================================================
+// Edlib Aligner
+// ============================================================================
+
+// Indel-aware ANI (1 - editDistance/max(len)) needs only the edit distance, so edlib runs
+// in EDLIB_TASK_DISTANCE mode. Coverage is gone: it required the alignment path and CIGAR
+// parsing on every pair, and the length-normalized ANI already folds in length disparity.
+class EdlibAligner {
+public:
+    struct Result {
+        std::string query_id;
+        std::string ref_id;
+        double ani;
+    };
+
+    EdlibAligner() = default;
+
+    // Align a pair, returns results for BOTH directions
+    std::vector<Result> align_pair(
+        const std::string& query_id,
+        const std::string& ref_id,
+        const std::string& query_seq,
+        const std::string& ref_seq
+    ) const;
+};
+
+// ============================================================================
+// Connected Components Clustering
+// ============================================================================
+
+class ConnectedComponentsClusterer {
+public:
+    explicit ConnectedComponentsClusterer(double ani_threshold);
+
+    // Cluster from sparse CSV
+    // Returns: read_id -> cluster_label
+    std::unordered_map<std::string, int> cluster(
+        const std::string& sparse_csv_path,
+        const std::vector<std::string>& seq_ids
+    ) const;
+
+private:
+    double ani_threshold_;
+};
+
+// ============================================================================
+// Main Orchestrator
+// ============================================================================
+
+// One bin per process. The two stages of the pipeline take disjoint paths through
+// run_single_bin():
+//
+//   similarity clustering  dashing2 sketch prefilter -> streaming loop -> Jaccard edges
+//                          -> single-linkage (ConnectedComponentsClusterer)
+//   endpoint filter        no_sketch_prefilter -> all-pairs edlib -> indel-aware ANI edges
+//                          -> Leiden-CPM
+//
+// The partitioner follows from the path, which is why there is no clustering-method knob.
+class SimilarityClusterer {
+public:
+    struct Config {
+        // I/O paths
+        std::string clusters_json;
+        std::string intermediate_dir;
+
+        // Thresholds
+        double jaccard_threshold = 0.17;
+        double ani_threshold = 0.91;
+
+        // Edge scoring. When false (default), dashing2's Jaccard IS the edge score: pairs that
+        // clear jaccard_threshold become graph edges directly and edlib never runs. When true,
+        // edlib scores every in-bin pair with indel-aware ANI and ani_threshold gates the edges.
+        // NOTE: ani_threshold is inert when this is false.
+        bool use_edlib_ani = false;
+
+        // Skip the dashing2 sketch prefilter entirely and compare every pair in the bin.
+        // The prefilter exists to shrink the candidate set before alignment; it is only worth
+        // its cost when it actually rejects pairs. For the endpoint filter it cannot: measured
+        // on the gradient cells, the minimum Jaccard among pairs the split accepts is 0.0000,
+        // so no non-zero threshold is safe and the threshold is set to 0 -- at which point
+        // dashing2 accepts everything, and its only effect is one subprocess plus a dense
+        // matrix write per bin. With bins as small as a single cluster (median 7 reads) that
+        // fixed cost dominates the entire stage.
+        bool no_sketch_prefilter = false;
+
+        // Sketch params
+        int kmer_size = 21;
+        int target_kmers = 100;
+
+        // Threading
+        int threads = 1;
+
+        // Cleanup options
+        bool cleanup_intermediates = false;  // Delete pairwise.csv and metrics_sparse.csv after use
+
+        // Single-bin mode (for per-bin Snakemake jobs)
+        bool single_bin_mode = false;
+        std::string bin_fastq;   // Path to single bin FASTQ
+        std::string bin_id;      // Bin identifier
+
+        // CPM resolution, used by the no_sketch_prefilter (endpoint filter) path.
+        double leiden_resolution = 0.86;
+    };
+
+    explicit SimilarityClusterer(const Config& config);
+
+    // Run single-bin mode (for per-bin Snakemake jobs)
+    void run_single_bin();
+
+private:
+    Config config_;
+};
+
+}  // namespace dedup

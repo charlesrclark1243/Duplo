@@ -1,0 +1,47 @@
+# Duplo configuration
+#
+# Reference-free, indel-aware, consensus-producing deduplication of long bait-capture reads.
+# Every tuned constant that is not listed here is hard-coded in the workflow -- these are the
+# only knobs.
+
+# --- Run identity and I/O -----------------------------------------------------
+run_id: "test"                      # results land in <output><run_id>/
+output: "results/"
+reads: "resources/test/reads"       # one SUBDIRECTORY per sample; its files are concatenated
+barcodes: "resources/test/RapidBarcode.fasta"
+crop_len: 37                        # bases cropped from each end after barcode detection
+
+# C++ binary directory, relative to the workflow root
+cpp_bin_dir: "cpp/bin"
+
+# ---- Validated defaults for 90%-accuracy (10%-error) long reads ----
+# Reproduces the acc090 DFS-optimised configuration from the benchmarks.
+
+# --- Length clustering --------------------------------------------------------
+length_tol: 0.045                   # fractional read-length tolerance for a length bin
+
+# --- Similarity clustering (dashing2 Jaccard edges, single-linkage) -----------
+seq_jaccard_threshold: 0.10         # minimum Jaccard similarity; also the graph edge floor
+seq_kmer_size: 15                   # k-mer size for sketching
+max_bin_size: 40000                 # split length bins larger than this before clustering
+seq_max_iterations: 10              # safety cap on iterative merge rounds for split bins
+
+# --- Endpoint (end-anchor) filter (edlib identity edges, Leiden-CPM) ----------
+# Always on. Each clustered read contributes one 60bp record (its first and last 30 bases,
+# concatenated); those records are clustered by the same size-capped machinery and the
+# resulting communities are intersected with the clusters, which can only subdivide them.
+endpoint_ani_threshold: 0.5         # minimum anchor identity for an edge
+
+# --- Concurrency --------------------------------------------------------------
+# Threads per per-bin clustering job. The NUMBER of concurrent jobs is derived from the cores
+# the active profile grants (see workflow/rules/deduplicate.smk), so this is the only knob and
+# the profile is what scales the stage.
+#
+# Threads work INSIDE a bin, so wide jobs suit large bins. When most clusters are small the
+# bottleneck is the bin queue instead, and threads_per_job: 1 goes further -- same budget, many
+# more concurrent bins.
+threads_per_job: 4
+
+# --- Visualization ------------------------------------------------------------
+run_visualization: false            # false: delete intermediate clustering files to save disk
+max_msas: 10                        # number of smallest clusters to render MSAs for
