@@ -1,0 +1,125 @@
+# Serum titration experiment
+
+Measures how much on-target signal each deduplicator preserves across a log-10 titration
+series, comparing **Duplo**, **Picard MarkDuplicates**, **samtools markdup**, and
+**TELSVirus-BLAT**.
+
+This analysis needs a host genome and a viral panel — exactly the references Duplo itself
+deliberately does not use. Rather than reintroduce them into the workflow, the 13 TELSVirus
+rules that did this work are consolidated into **one CLI**, `run_titrations.sh`, which takes
+those references as arguments and reads the intermediates a previous Duplo run already left on
+disk. Duplo's own Snakemake stays reference-free.
+
+| replaces (TELSVirus rule) | inlined as |
+|---|---|
+| `align_to_host_pre_dedup`, `host_sam_to_bam_pre_dedup`, `remove_host_dna_pre_dedup`, `extract_non_host_reads_pre_dedup`, `align_to_viruses_for_stats_pre_dedup`, `viruses_alignment_stats_pre_dedup` | `host_viral_chain … _pre_dedup` |
+| `align_to_host`, `host_sam_to_bam`, `remove_host_dna`, plus the post-dedup viral alignment | `host_viral_chain … ""` |
+| `host_removal_stats_pre_dedup`, `merge_viral_alignment_stats_pre_dedup`, `host_removal_stats` | `samtools_idxstats.py` |
+| `on_target_stats` | `merge_stats.py` |
+
+The commands inside `host_viral_chain` are the rules' shell bodies verbatim, and
+`sftclipper.py`, `samtools_idxstats.py`, `merge_stats.py` and `get_ref.py` are copied unchanged
+from TELSVirus — including the intermediate filenames, because `samtools_idxstats.py` recovers
+a sample's name by stripping exactly those suffixes.
+
+## Setup
+
+```bash
+conda env create -f experiments/titrations/environment.yaml
+conda activate duplo-titrations
+```
+
+## Run
+
+```bash
+bash experiments/titrations/run_titrations.sh \
+    --duplo-dir results/apr15 \
+    --duplo-dir results/apr07 \
+    --host-genome /path/Sus_Scrofa_ref_genome.fna.gz \
+    --viral-genomes /path/allvirusgenomes.fasta \
+    --blat-stats apr15=/path/apr15/on_target_stats.tsv \
+    --outdir results/titrations \
+    --threads 16
+```
+
+**Each `--duplo-dir` is one sample** (a sequencing run). The samples inside it are that
+sample's titration points, ordered lexicographically by input read filename. The dir must
+already hold `{titration}_trimmed.fastq.gz` and `{titration}_dedup.fastq.gz` from a completed
+Duplo run.
+
+`--host-organism "Sus Scrofa"` (with `--email`) downloads the host reference from RefSeq
+instead of you supplying one. `run_titrations.sh --help` lists every option.
+
+### What it does per titration point
+
+1. **Pre-dedup** — the trimmed reads through host alignment → host removal → viral alignment →
+   soft-clip filter → `idxstats`. This is the shared baseline every tool is compared against.
+2. **Post-dedup, per tool** — the same chain on each tool's deduplicated reads:
+   - **Duplo** — `{titration}_dedup.fastq.gz`, already present.
+   - **Picard / samtools** — they mark duplicates on an alignment and emit no reads, so the CLI
+     aligns the trimmed reads to the viral panel, marks, drops the flagged (`0x400`) records,
+     and writes the survivors back to FASTQ. Unmapped reads stay in the BAM and therefore in
+     that FASTQ, so only duplicates are lost.
+   - **TELSVirus-BLAT** — not re-run; you pass its precomputed `on_target_stats.tsv`.
+3. **Merge** — `merge_stats.py` produces one `on_target_<tool>.tsv` per sample carrying total,
+   host, on-target and unmapped counts both post- and pre-dedup, plus the two percentages.
+
+Re-running is cheap: a titration point whose two `idxstats` files already exist is skipped, so
+an interrupted run resumes.
+
+## Outputs
+
+```
+<outdir>/
+  <sample>/
+    pre_dedup/                       per-titration idxstats (shared baseline)
+    duplo/  picard/  samtools/       per-tool intermediates + idxstats
+    pre_dedup_host_removal_stats.tsv
+    pre_dedup_all_viruses_stats.tsv
+    on_target_duplo.tsv              per-tool merged stats
+    on_target_picard.tsv
+    on_target_samtools.tsv
+  titrations.tsv                     long form: SampleGroup, Tool, Titration, all counts
+  titrations_on_target.png           the figure
+```
+
+SAM/BAM intermediates are deleted as soon as they are consumed; pass `--keep-intermediates` to
+retain them (they are large).
+
+## The figure
+
+A **2×2 grid, one panel per deduplicator**; within a panel, **one line per sample**. x =
+titration points, y = post-dedup on-target read count on a **log₁₀** axis. All four panels
+share both axes, so they compare directly.
+
+### Ideal decay
+
+Each panel draws a dashed **10× decay reference**: a log-10 dilution series should lose an
+order of magnitude of template per step, which on a log₁₀ axis is a straight line of slope −1
+decade per titration step. Departures are then readable directly — flattening at the bottom
+means counts have stopped following the dilution (background and false positives dominate),
+while a steeper fall means signal is being lost faster than the dilution removes it.
+
+By default the line is anchored at the highest first-point count in the whole dataset, so it is
+the *same* line in all four panels. `--decay-anchor panel` anchors it within each panel
+instead; `--no-decay` omits it. The y-axis is bounded to the observed counts, since the
+reference keeps falling past the last data point and would otherwise add empty decades.
+
+### X-axis holes
+
+**Missing titration points leave a hole rather than closing ranks.** When every titration name
+ends in digits sharing a prefix (`bc01`, `bc02`, …) the trailing integer *is* the x position,
+and the axis spans the full contiguous range from smallest to largest — so with `bc01`–`bc06`
+plus `bc08`, `bc09`, `bc08` sits at position 8 and position 7 stays empty, even though no input
+file mentions `bc07`. Names not matching that pattern fall back to the sorted union of
+titration names across samples, which still gaps a sample missing one the others have.
+
+Plot a different column with `--metric` on `plot_titrations.py` (e.g. `OnTargetPercent`, or any
+`*_PreDedup` column); the merged `titrations.tsv` carries all of them. Note that zero counts
+cannot be shown on a log axis and are dropped from the lines (they remain in the TSV).
+
+## Note on `--strain-db`
+
+Accepted for parity with the TELSVirus config, but **not consumed by any of the 13 rules
+above** — it drives strain-level breakdown, which is a different rule set. Passing it changes
+nothing here, and the script says so.
