@@ -106,7 +106,7 @@ for acc in "${ACCS[@]}"; do
       barcodes="$BARCODES" crop_len=37 \
       length_tol="${LT[$acc]}" seq_jaccard_threshold="${JAC[$acc]}" \
       --cores "$CORES" --nolock \
-      "results/full_1m_duplo/fullbench/${acc}_clusters.json" \
+      "$REPO/results/full_1m_duplo/fullbench/${acc}_clusters.json" \
     || log "  Duplo $acc FAILED"
 done
 

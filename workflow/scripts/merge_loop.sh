@@ -135,7 +135,6 @@ while [ "$ITER" -lt "$MAX_ITERATIONS" ]; do
         --iteration "$ITER" \
         --max-iterations "$MAX_ITERATIONS" \
         --max-bin-size "$MAX_BIN_SIZE" \
-        --cpp-bin "$CPP_BIN" \
         --convergence-tolerance "$CONVERGENCE_TOLERANCE" \
         --overlap "$OVERLAP" \
         > "${LOG_DIR}/${SAMPLE}_check_convergence_iter${ITER}.log" 2>&1
