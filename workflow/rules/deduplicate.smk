@@ -39,7 +39,8 @@ CPP_BIN_DIR = config.get("cpp_bin_dir", "cpp/bin")
 LENGTH_TOLERANCE = config.get("length_tol", 0.045)
 JACCARD_THRESHOLD = config.get("seq_jaccard_threshold", 0.10)
 KMER_SIZE = config.get("seq_kmer_size", 15)
-MAX_BIN_SIZE = config.get("max_bin_size", 40000)
+SEQ_MAX_BIN_SIZE = config.get("seq_max_bin_size", 40000)
+ENDPOINT_MAX_BIN_SIZE = config.get("endpoint_max_bin_size", 10000)
 MAX_MERGE_ITERATIONS = config.get("seq_max_iterations", 10)
 ENDPOINT_ANI_THRESHOLD = config.get("endpoint_ani_threshold", 0.5)
 RUN_VISUALIZATION = config.get("run_visualization", False)
@@ -169,7 +170,7 @@ rule split_bins:
         split_json=f"{OUTDIR}/{{sample}}_split_bins.json",
         split_dir=temp(directory(f"{OUTDIR}/{{sample}}_split_bins_dir")),
     params:
-        max_bin_size=MAX_BIN_SIZE,
+        max_bin_size=SEQ_MAX_BIN_SIZE,
         cpp_bin=CPP_BIN_DIR,
         valgrind=VALGRIND_CMD,
     benchmark:
@@ -261,7 +262,7 @@ rule collect_merge_input:
         cpp_bin=CPP_BIN_DIR,
         reps_dir=f"{OUTDIR}/{{sample}}_bin_reps",
         clusters_dir=f"{OUTDIR}/{{sample}}_bin_clusters",
-        max_bin_size=MAX_BIN_SIZE,
+        max_bin_size=SEQ_MAX_BIN_SIZE,
         overlap_factor=OVERLAP_FACTOR,
         k_reps=K_REPS,
         valgrind=VALGRIND_CMD,
@@ -309,7 +310,7 @@ rule merge_loop:
         threads_per_job=THREADS_PER_JOB,
         max_iterations=MAX_MERGE_ITERATIONS,
         convergence_tolerance=CONVERGENCE_TOLERANCE,
-        max_bin_size=MAX_BIN_SIZE,
+        max_bin_size=SEQ_MAX_BIN_SIZE,
         overlap_factor=OVERLAP_FACTOR,
         k_reps=K_REPS,
         jaccard_threshold=JACCARD_THRESHOLD,
