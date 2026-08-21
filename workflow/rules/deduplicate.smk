@@ -42,6 +42,7 @@ KMER_SIZE = config.get("seq_kmer_size", 15)
 SEQ_MAX_BIN_SIZE = config.get("seq_max_bin_size", 40000)
 ENDPOINT_MAX_BIN_SIZE = config.get("endpoint_max_bin_size", 10000)
 MAX_MERGE_ITERATIONS = config.get("seq_max_iterations", 10)
+ENDPOINT_MAX_ITERATIONS = config.get("endpoint_max_iterations", 15)
 ENDPOINT_ANI_THRESHOLD = config.get("endpoint_ani_threshold", 0.5)
 RUN_VISUALIZATION = config.get("run_visualization", False)
 

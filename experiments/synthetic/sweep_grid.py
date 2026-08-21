@@ -48,6 +48,7 @@ DUPLO_PARAMS = {
     "seq_max_iterations": "10",
     "endpoint_ani_threshold": "0.5",
     "endpoint_max_bin_size": "10000",
+    "endpoint_max_iterations": "15",
     "threads_per_job": "4",
     "run_visualization": "false",
     "max_msas": "25",

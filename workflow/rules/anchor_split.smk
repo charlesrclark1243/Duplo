@@ -210,7 +210,7 @@ rule anchor_merge_loop:
         cpp_bin=CPP_BIN_DIR,
         max_jobs=anchor_jobs,
         threads_per_job=THREADS_PER_JOB,
-        max_iterations=MAX_MERGE_ITERATIONS,
+        max_iterations=ENDPOINT_MAX_ITERATIONS,
         convergence_tolerance=CONVERGENCE_TOLERANCE,
         max_bin_size=ENDPOINT_MAX_BIN_SIZE,
         overlap_factor=OVERLAP_FACTOR,
