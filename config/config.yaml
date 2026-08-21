@@ -30,8 +30,8 @@ seq_max_iterations: 10              # safety cap on iterative merge rounds for s
 # Always on. Each clustered read contributes one 60bp record (its first and last 30 bases,
 # concatenated); those records are clustered by the same size-capped machinery and the
 # resulting communities are intersected with the clusters, which can only subdivide them.
-# Edges here are all-pairs edlib (--no-sketch-prefilter, O(n^2) per bin), unlike the sketch-
-# prefiltered Jaccard edges above, so this cap needs to stay well below seq_max_bin_size.
+# endpoint_max_bin_sizes needs to stay well below seq_max_bin_size as this step is more
+# computationally intensive.
 endpoint_ani_threshold: 0.5         # minimum anchor identity for an edge
 endpoint_max_bin_size: 10000        # split anchor bins larger than this before all-pairs edlib
 endpoint_max_iterations: 15         # safety cap on merge rounds; more, smaller split bins need more
