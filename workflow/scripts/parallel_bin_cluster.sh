@@ -64,6 +64,12 @@ if [ -n "${KMER_SIZES:-}" ]; then OPT_ARGS="$OPT_ARGS --kmer-sizes ${KMER_SIZES}
 if [ -n "${TARGET_KMERS:-}" ]; then OPT_ARGS="$OPT_ARGS --target-kmers ${TARGET_KMERS}"; fi
 if [ -n "${LEIDEN_RESOLUTION:-}" ]; then OPT_ARGS="$OPT_ARGS --leiden-resolution ${LEIDEN_RESOLUTION}"; fi
 
+# Snakemake exports OMP_NUM_THREADS equal to the RULE's declared threads -- the whole stage's
+# budget, not one job's. Several jobs run concurrently below, so leaving it would let libgomp
+# build a stage-sized pool inside every job. The binary pins this itself too; this keeps the
+# environment honest for anything else the job might spawn.
+export OMP_NUM_THREADS="${THREADS_PER_JOB}"
+
 # --- Extract bin IDs from split JSON ---
 BIN_IDS=$("${CPP_BIN}/duplo_list_json_ids" --json "${SPLIT_JSON}" --field all_bin_ids)
 

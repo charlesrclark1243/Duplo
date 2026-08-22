@@ -120,16 +120,18 @@ std::vector<EdlibAligner::Result> EdlibAligner::align_pair(
         return results;
     }
 
-    // Edit-distance cap for edlib early exit. The prior joint-bound formula
-    // ((A+1)/A factor) was wrong — it minimized k where it should have
-    // maximized it, aborting valid pairs at low ANI thresholds and producing
-    // a non-monotonic dedup-rate vs ANI curve. A flat 30% of max read length
-    // is comfortably above any realistic duplicate's edit distance (Nanopore
-    // ~5–15% raw error, true duplicates rarely exceed ~25%) while still
-    // letting edlib short-circuit clearly-unrelated pairs. Threshold-
-    // independent, so it cannot reintroduce non-monotonicity.
+    // Edit-distance cap for edlib early exit, as a fraction of the longer sequence. It exists
+    // only to let edlib short-circuit clearly-unrelated pairs, so it must stay at or above the
+    // edge floor's own edit budget: a pair the threshold would accept must never be rejected
+    // before the threshold is applied.
+    //
+    // A flat 0.30 was used here for full-length reads, where the ANI floor is high and 30% is
+    // comfortably slack (Nanopore ~5-15% raw error). The endpoint filter breaks that
+    // assumption: it compares 60bp anchor records at a 0.5 floor, i.e. an edit budget of 30,
+    // while the flat cap allowed only 18 -- silently turning a 0.50 threshold into 0.70 and
+    // discarding 36% of legitimate anchor edges. Callers therefore pass (1 - edge_floor).
     size_t max_len_bp = std::max(query_seq.size(), ref_seq.size());
-    int max_k = static_cast<int>(0.30 * static_cast<double>(max_len_bp));
+    int max_k = static_cast<int>(max_edit_frac_ * static_cast<double>(max_len_bp));
     if (max_k < 1) max_k = 1;
 
     // Run edlib global alignment (NW mode). EDLIB_TASK_DISTANCE only: the indel-aware ANI
@@ -380,9 +382,11 @@ void SimilarityClusterer::run_single_bin() {
         {
             std::ofstream csv(csv_path);
             csv << "query_id,ref_id," << (config_.use_edlib_ani ? "ani" : "jaccard") << "\n";
-            EdlibAligner aligner;
             const double floor = config_.use_edlib_ani ? config_.ani_threshold
                                                        : config_.jaccard_threshold;
+            // Give edlib exactly the floor's edit budget: at floor 0.5 on a 60bp anchor record
+            // that is 30 edits, not the 18 a flat 0.30 cap would allow.
+            EdlibAligner aligner(1.0 - floor);
             size_t kept = 0;
             // Row at a time so memory stays O(n) rather than O(n^2); only pairs that clear the
             // edge floor are written, since anything below it can never become an edge.
@@ -711,6 +715,20 @@ int main(int argc, char* argv[]) {
         std::cerr << "Error: --use-edlib-ani requires --no-sketch-prefilter\n";
         return 1;
     }
+
+    // Default team size for any parallel region that does not carry its own num_threads clause.
+    //
+    // This does NOT control how many threads libgomp spawns: measured, the pool tracks the
+    // OMP_NUM_THREADS environment variable regardless of this call (env 16 -> 19 threads, env 4
+    // -> 7, both with --threads 4). Snakemake exports OMP_NUM_THREADS equal to the RULE's
+    // declared threads -- the whole stage's budget, not one job's -- so capping the pool is the
+    // job of the callers, which export OMP_NUM_THREADS=$THREADS_PER_JOB before launching this
+    // binary under GNU parallel (parallel_bin_cluster.sh, merge_loop.sh).
+    //
+    // What this call does buy: a future parallel region added without an explicit num_threads
+    // clause runs at the per-job width instead of inheriting whatever the environment says.
+    // The one region that exists today pins itself, so this is purely defensive.
+    omp_set_num_threads(config.threads > 0 ? config.threads : 1);
 
     try {
         dedup::SimilarityClusterer clusterer(config);

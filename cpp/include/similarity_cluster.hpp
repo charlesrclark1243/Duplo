@@ -67,7 +67,10 @@ public:
         double ani;
     };
 
-    EdlibAligner() = default;
+    // max_edit_frac is edlib's early-exit budget as a fraction of the longer sequence. It must
+    // never be tighter than the edge floor's own budget, or pairs the threshold would accept
+    // are rejected before it is ever applied -- see align_pair.
+    explicit EdlibAligner(double max_edit_frac = 0.30) : max_edit_frac_(max_edit_frac) {}
 
     // Align a pair, returns results for BOTH directions
     std::vector<Result> align_pair(
@@ -76,6 +79,9 @@ public:
         const std::string& query_seq,
         const std::string& ref_seq
     ) const;
+
+private:
+    double max_edit_frac_;
 };
 
 // ============================================================================
