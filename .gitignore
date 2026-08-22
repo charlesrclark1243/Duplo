@@ -8,10 +8,9 @@ sweep/
 *logs2*/
 *logs*/
 
-pycache/
+__pycache__/
 *.pyc
 *.pyo
 *.pyd
 
-*.png
 *.err

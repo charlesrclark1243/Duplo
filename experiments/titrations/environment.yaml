@@ -1,0 +1,21 @@
+# Environment for the serum titration experiment. Mirrors TELSVirus's alignment.yaml (the env
+# the 13 rules this CLI replaces used to run in), plus Picard for the markdup baseline and
+# matplotlib for the figure.
+#
+#   conda env create -f experiments/titrations/environment.yaml
+#   conda activate duplo-titrations
+name: duplo-titrations
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python
+  - minimap2          # host and viral alignment
+  - samtools          # BAM handling, idxstats, markdup, bgzip
+  - picard            # Picard MarkDuplicates baseline
+  - pandas            # merge_stats.py, plot_titrations.py
+  - pysam             # sftclipper.py
+  - biopython
+  - matplotlib
+  - requests          # get_ref.py (optional host-reference download)
+  - beautifulsoup4    # get_ref.py

@@ -51,6 +51,12 @@ if [ -n "${KMER_SIZES:-}" ]; then OPT_ARGS="$OPT_ARGS --kmer-sizes ${KMER_SIZES}
 if [ -n "${TARGET_KMERS:-}" ]; then OPT_ARGS="$OPT_ARGS --target-kmers ${TARGET_KMERS}"; fi
 if [ -n "${LEIDEN_RESOLUTION:-}" ]; then OPT_ARGS="$OPT_ARGS --leiden-resolution ${LEIDEN_RESOLUTION}"; fi
 
+# Snakemake exports OMP_NUM_THREADS equal to the RULE's declared threads -- the whole stage's
+# budget, not one job's. Several jobs run concurrently below, so leaving it would let libgomp
+# build a stage-sized pool inside every job. The binary pins this itself too; this keeps the
+# environment honest for anything else the job might spawn.
+export OMP_NUM_THREADS="${THREADS_PER_JOB}"
+
 # --- Check if there are any parents to merge ---
 N_PARENTS=$("${CPP_BIN}/duplo_list_json_ids" --json "${ITER0_SPLIT}" --count-keys)
 
@@ -135,7 +141,6 @@ while [ "$ITER" -lt "$MAX_ITERATIONS" ]; do
         --iteration "$ITER" \
         --max-iterations "$MAX_ITERATIONS" \
         --max-bin-size "$MAX_BIN_SIZE" \
-        --cpp-bin "$CPP_BIN" \
         --convergence-tolerance "$CONVERGENCE_TOLERANCE" \
         --overlap "$OVERLAP" \
         > "${LOG_DIR}/${SAMPLE}_check_convergence_iter${ITER}.log" 2>&1

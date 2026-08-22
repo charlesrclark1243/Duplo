@@ -93,7 +93,7 @@ rule anchor_split_bins:
         split_dir=temp(directory(f"{ANCHOR_DIR}/split_bins_dir")),
     params:
         cpp_bin=CPP_BIN_DIR,
-        max_bin_size=MAX_BIN_SIZE,
+        max_bin_size=ENDPOINT_MAX_BIN_SIZE,
     benchmark:
         f"{BENCHDIR}/{{sample}}_anchor_split_bins.benchmark"
     log:
@@ -105,8 +105,7 @@ rule anchor_split_bins:
             --bins-dir {input.bins_dir} \
             --out-json {output.split_json} \
             --out-dir {output.split_dir} \
-            --max-bin-size {params.max_bin_size} \
-            > {log} 2>&1
+            --max-bin-size {params.max_bin_size}
         """
 
 
@@ -175,7 +174,7 @@ rule anchor_collect_merge_input:
         cpp_bin=CPP_BIN_DIR,
         reps_dir=f"{ANCHOR_DIR}/bin_reps",
         clusters_dir=f"{ANCHOR_DIR}/bin_clusters",
-        max_bin_size=MAX_BIN_SIZE,
+        max_bin_size=ENDPOINT_MAX_BIN_SIZE,
         overlap_factor=OVERLAP_FACTOR,
         k_reps=K_REPS,
     benchmark:
@@ -211,9 +210,9 @@ rule anchor_merge_loop:
         cpp_bin=CPP_BIN_DIR,
         max_jobs=anchor_jobs,
         threads_per_job=THREADS_PER_JOB,
-        max_iterations=MAX_MERGE_ITERATIONS,
+        max_iterations=ENDPOINT_MAX_ITERATIONS,
         convergence_tolerance=CONVERGENCE_TOLERANCE,
-        max_bin_size=MAX_BIN_SIZE,
+        max_bin_size=ENDPOINT_MAX_BIN_SIZE,
         overlap_factor=OVERLAP_FACTOR,
         k_reps=K_REPS,
         ani_threshold=ENDPOINT_ANI_THRESHOLD,
