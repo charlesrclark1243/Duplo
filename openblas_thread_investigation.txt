@@ -1,0 +1,151 @@
+================================================================================
+THREAD OVERSUBSCRIPTION IN duplo_similarity_cluster: ROOT CAUSE
+Investigated 2026-08-22.  Status: root cause CONFIRMED, fix PROPOSED (not applied).
+================================================================================
+
+SUMMARY
+-------
+Each duplo_similarity_cluster process was spawning ~19 threads where 4 were
+intended.  The cause is NOT Duplo's OpenMP pragma, NOT libgomp, and NOT igraph's
+own code.  It is OpenBLAS, pulled in transitively:
+
+    duplo_similarity_cluster -> libigraph.so.4 -> libblas.so.3
+                             -> libopenblasp-r0.3.34.so
+
+OpenBLAS builds its pthread pool in its LIBRARY INITIALISER -- before main() runs
+-- sized from OMP_NUM_THREADS (or OPENBLAS_NUM_THREADS).  Snakemake exports
+OMP_NUM_THREADS equal to the RULE's declared threads, i.e. the whole stage's
+budget, so every concurrent job built a stage-sized pool it never uses.  Duplo
+never calls BLAS at all.
+
+
+SYMPTOM
+-------
+htop showed ~19 threads per duplo_similarity_cluster process, and all 24 cores
+partially lit, while the design intended 4 jobs x 4 threads = 16.
+
+Measured thread count obeyed exactly:
+
+    peak threads = OMP_NUM_THREADS + (--threads) - 1
+
+    env=16 --threads=1  -> 16        env=16 --threads=16 -> 31
+    env=1  --threads=4  ->  4        env=4  --threads=16 -> 19
+    env=16 --threads=4  -> 19        env=4  --threads=4  ->  7
+    env=8  --threads=8  -> 15        env=2  --threads=2  ->  3
+
+Two independent pools: one sized by the environment variable, one by our
+num_threads() clause, sharing the main thread.
+
+
+HOW IT WAS ISOLATED
+-------------------
+1. Only ONE #pragma omp exists in all of Duplo
+   (cpp/src/similarity_cluster.cpp, the all-pairs edlib loop) and it already
+   carries num_threads(config_.threads).  So a second source had to exist.
+
+2. A bin with <2 reads returns before ANY parallel region is reached.  Run with
+   OMP_NUM_THREADS=16 it still cloned 15 threads =>  the threads are created at
+   STARTUP, not by our region.  (strace -f -c -e trace=clone,clone3)
+
+3. `duplo_similarity_cluster --help` -- which only prints usage and exits --
+   cloned 15 threads at OMP_NUM_THREADS=16.  Confirms load-time creation.
+
+4. Controls with a trivial `int main(){return 0;}`, forced with
+   -Wl,--no-as-needed (the linker drops unused libs otherwise, which invalidated
+   an earlier control of mine):
+
+       linked against            OMP_NUM_THREADS=16 -> threads cloned
+       ------------------------  --------------------------------
+       libgomp only                        0
+       libgomp + igraph                   15
+       libgomp + igraph + leidenalg       15   (unchanged => not leidenalg)
+       libblas ONLY                       15   <-- the source
+       libblas ONLY, env=4                 3
+       libblas ONLY, env=1                 0
+
+   libgomp alone spawns nothing.  libblas alone reproduces it exactly.
+
+5. libblas.so.3 -> libopenblasp-r0.3.34.so ("p" = pthread build).  Strings
+   include `openblas_num_threads_env`.  It also honours OPENBLAS_NUM_THREADS:
+
+       OPENBLAS_NUM_THREADS=16 (OMP unset) -> 15 cloned
+       OPENBLAS_NUM_THREADS=1  (OMP unset) ->  0 cloned
+
+
+HYPOTHESES THAT WERE WRONG (recorded so they are not re-tried)
+--------------------------------------------------------------
+* "Our pragma lacks a num_threads clause"      -- it has one.
+* "libgomp pre-spawns from OMP_NUM_THREADS"    -- disproved: libgomp-only
+                                                  control cloned 0.
+* "igraph's OpenMP regions run at default width" -- igraph does reference
+   GOMP_parallel, but the threads appear even when igraph is never called
+   (0-edge run: leiden_cpm returns before touching igraph, still 19 threads).
+* "omp_set_num_threads() in main will cap it"  -- cannot: OpenBLAS's pool
+   already exists before main() is entered.
+
+
+WHY IT WAS HARMLESS SO FAR (but should still be fixed)
+------------------------------------------------------
+The extra threads are parked, not spinning.  Sampled state was R=1, S=18, and
+system-wide CPU measured 15.9 of 24 cores during a real anchor-stage run --
+matching the intended 16-core budget.  So no result in any benchmark is
+affected.  The costs are: ~76 threads for 16 cores of work, and a pool built and
+torn down on every one of ~53,000 bin processes per accuracy (~353 spawns/sec).
+
+
+PROPOSED FIX
+------------
+In workflow/scripts/parallel_bin_cluster.sh and workflow/scripts/merge_loop.sh,
+before the `parallel` invocation:
+
+    export OMP_NUM_THREADS=1
+    export OPENBLAS_NUM_THREADS=1
+
+Safe because the single parallel region in the binary carries an explicit
+num_threads(--threads) clause and therefore ignores both variables.  Verified:
+env=1 with --threads=4 yields exactly 4 threads -- precisely what
+threads_per_job promises.  Net: 4 jobs x 4 = 16 threads, instead of 76.
+
+OMP_NUM_THREADS=1 alone suffices for the current OpenBLAS build; setting
+OPENBLAS_NUM_THREADS too states the intent and stays correct if conda ever
+swaps in the OpenMP-threaded OpenBLAS variant.
+
+Also in cpp/src/similarity_cluster.cpp, main() calls
+omp_set_num_threads(config.threads).  This is NOT the fix and cannot be -- keep
+it only as defence for any future parallel region added without an explicit
+num_threads clause, and label it as such.
+
+
+CAVEAT
+------
+Capping BLAS to one thread makes any igraph routine that calls BLAS
+single-threaded.  Leiden-CPM (the only igraph entry point Duplo uses) does not
+call BLAS; igraph needs it for eigenvector/ARPACK routines we never touch.  That
+assumption is what the fix rests on -- revisit if Duplo ever uses more of igraph.
+
+
+REPRODUCING
+-----------
+    # count threads created, without running the pipeline
+    OMP_NUM_THREADS=16 strace -f -c -e trace=clone,clone3 \
+        cpp/bin/duplo_similarity_cluster --help 2>&1 >/dev/null | grep clone
+
+    # minimal control
+    printf 'int main(){return 0;}' > t.cpp
+    g++ -O0 t.cpp -o t_blas -Wl,--no-as-needed -L$CONDA_PREFIX/lib -lblas \
+        -Wl,-rpath,$CONDA_PREFIX/lib
+    OMP_NUM_THREADS=16 strace -f -c -e trace=clone,clone3 ./t_blas 2>&1 \
+        >/dev/null | grep clone
+
+    # true CPU utilisation (robust to short-lived processes; ps/top are not)
+    awk '/^cpu /{i=$5+$6;t=0;for(j=2;j<=NF;j++)t+=$j;print t,i}' /proc/stat
+    # ...sleep N, read again, busy_cores = (dTotal - dIdle)/dTotal * nproc
+
+
+NOTE ON MEASUREMENT
+-------------------
+`ps pcpu` is a per-process LIFETIME average and `top -bn2` sums across two
+samples; both give misleading answers here because the anchor stage spawns ~353
+processes/sec.  Use /proc/stat deltas for utilisation and /proc/PID/task or
+strace clone counts for thread counts.
+================================================================================
