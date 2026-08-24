@@ -6,7 +6,7 @@
 # collect_merge_input + merge_loop reconnect across bins, assemble expands back to read ids.
 # The only difference between the two passes is what scores an edge --
 #   similarity clustering: dashing2 Jaccard over full reads
-#   endpoint filter:       edlib identity over anchor records (--use-edlib-ani)
+#   endpoint filter:       edlib identity over anchor records
 #
 #   emit_anchors            -> one anchor record per clustered read, PRE-GROUPED INTO ONE BIN
 #                              PER CLUSTER (the length_cluster analogue)
@@ -110,10 +110,12 @@ rule anchor_split_bins:
 
 
 rule anchor_similarity_cluster_all:
-    """Cluster anchors per capped sub-bin: dashing2 at anchor_kmer_size, then Leiden-CPM.
+    """Cluster anchors per capped sub-bin: all-pairs edlib identity, then Leiden-CPM.
 
-    Jaccard is the edge score here by construction (no --use-edlib-ani): an anchor_len record
-    is exactly what the sketch is meant to compare.
+    --no-sketch-prefilter, so dashing2 never runs here and edlib identity is the edge score,
+    floored at endpoint_ani_threshold. The prefilter only pays for itself when it rejects
+    candidates, and on 60bp anchor records it cannot: it would accept everything while still
+    costing a subprocess and a dense matrix per bin.
     """
     input:
         split_json=f"{ANCHOR_DIR}/split_bins.json",
@@ -154,7 +156,6 @@ rule anchor_similarity_cluster_all:
             --ani-threshold {params.ani_threshold} \
             --leiden-resolution {params.leiden_resolution} \
             --k-reps {params.k_reps} \
-            --use-edlib-ani \
             --no-sketch-prefilter \
             {params.cleanup_flag} \
             > {log} 2>&1
@@ -243,7 +244,6 @@ rule anchor_merge_loop:
             --k-reps {params.k_reps} \
             --ani-threshold {params.ani_threshold} \
             --leiden-resolution {params.leiden_resolution} \
-            --use-edlib-ani \
             --no-sketch-prefilter \
             --status-out {output.status} \
             --log-dir {params.log_dir} \

@@ -9,6 +9,7 @@ set -euo pipefail
 # the ones its edge-scoring mode actually reads.
 JACCARD_THRESHOLD=""
 ANI_THRESHOLD=""
+EDIT_FRAC=""
 KMER_SIZES=""
 TARGET_KMERS=""
 LEIDEN_RESOLUTION=""
@@ -30,7 +31,7 @@ while [[ $# -gt 0 ]]; do
         --target-kmers)     TARGET_KMERS="$2"; shift 2 ;;
         --k-reps)           K_REPS="$2"; shift 2 ;;
         --leiden-resolution)  LEIDEN_RESOLUTION="$2"; shift 2 ;;
-        --use-edlib-ani)      USE_EDLIB_ANI="true"; shift ;;
+        --edit-frac)          EDIT_FRAC="$2"; shift 2 ;;
         --no-sketch-prefilter) NO_PREFILTER="true"; shift ;;
         --cleanup-intermediates) CLEANUP="true"; shift ;;
         *) echo "Unknown argument: $1" >&2; exit 1 ;;
@@ -40,12 +41,6 @@ done
 CLEANUP_FLAG=""
 if [ "${CLEANUP:-false}" = "true" ]; then
     CLEANUP_FLAG="--cleanup-intermediates"
-fi
-
-# Off by default: dashing2 Jaccard is the edge score and edlib never runs.
-EDLIB_FLAG=""
-if [ "${USE_EDLIB_ANI:-false}" = "true" ]; then
-    EDLIB_FLAG="--use-edlib-ani"
 fi
 
 # Skip the dashing2 sketch prefilter and compare every pair in the bin directly. Only sensible
@@ -60,6 +55,7 @@ fi
 OPT_ARGS=""
 if [ -n "${JACCARD_THRESHOLD:-}" ]; then OPT_ARGS="$OPT_ARGS --jaccard-threshold ${JACCARD_THRESHOLD}"; fi
 if [ -n "${ANI_THRESHOLD:-}" ]; then OPT_ARGS="$OPT_ARGS --ani-threshold ${ANI_THRESHOLD}"; fi
+if [ -n "${EDIT_FRAC:-}" ]; then OPT_ARGS="$OPT_ARGS --edit-frac ${EDIT_FRAC}"; fi
 if [ -n "${KMER_SIZES:-}" ]; then OPT_ARGS="$OPT_ARGS --kmer-sizes ${KMER_SIZES}"; fi
 if [ -n "${TARGET_KMERS:-}" ]; then OPT_ARGS="$OPT_ARGS --target-kmers ${TARGET_KMERS}"; fi
 if [ -n "${LEIDEN_RESOLUTION:-}" ]; then OPT_ARGS="$OPT_ARGS --leiden-resolution ${LEIDEN_RESOLUTION}"; fi
@@ -105,7 +101,6 @@ echo "$BIN_IDS" | parallel -j "$MAX_JOBS" --halt now,fail=1 \
         --intermediate-dir '"${INTERMEDIATE_DIR}"'/{} \
         '"${OPT_ARGS}"' \
         --threads '"${THREADS_PER_JOB}"' \
-        '"${EDLIB_FLAG}"' \
         '"${PREFILTER_FLAG}"' \
         '"${CLEANUP_FLAG}"' \
         > '"${LOG_DIR}"'/{}_similarity_cluster.log 2>&1 \

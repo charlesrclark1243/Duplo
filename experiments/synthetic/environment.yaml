@@ -26,6 +26,16 @@ dependencies:
   - picard            # Picard MarkDuplicates
   - blat              # TLS-BLAT baseline (TELSVirus main-branch pipeline)
 
+  # Third-party deduplicators (Step 4). All are substitution- or exact-match based.
+  - fastx_toolkit     # fastx_collapser
+  - fastuniq          # fastuniq  (paired-end + fixed-length only; see run_full_1m.sh Step 4)
+  - cd-hit-auxtools   # cd-hit-dup
+  - seqkit            # seqkit rmdup
+  - bbmap             # clumpify.sh
+  - fastq-dupaway     # fastq-dupaway
+  # TrieDedup is not packaged anywhere; run_full_1m.sh clones it from GitHub. It is a Python
+  # tool and depends on pandas, which is already pulled in below for scoring.
+
   # --- scoring, plotting, and parent selection ---
   - pysam             # reads the sorted BAM to rebuild coordinate position-groups
   - numpy

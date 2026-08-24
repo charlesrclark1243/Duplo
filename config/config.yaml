@@ -26,15 +26,18 @@ seq_kmer_size: 15                   # k-mer size for sketching
 seq_max_bin_size: 40000             # split length bins larger than this before clustering
 seq_max_iterations: 10              # safety cap on iterative merge rounds for split bins
 
-# Optional: re-score dashing2 candidates with edlib indel-aware ANI (the August-11 behaviour).
-# false = dashing2 Jaccard is the edge score and edlib never runs on this path.
+# edlib re-scores every candidate dashing2 keeps, always. Jaccard selects candidates; it is
+# never an edge score in its own right.
 #
-# NOTE seq_ani_threshold is largely decorative. align_pair applies a flat 0.30 edit ceiling, so
-# any pair with edit distance > 30% of the longer read is rejected before the threshold is
-# consulted; the effective gate is ANI >= 0.70 and any value in [0, 0.70] gives identical output.
-# The 0.30 ceiling is the real knob, and it has never been tuned.
-seq_use_edlib_ani: false
-seq_ani_threshold: 0.05
+# seq_edit_frac is the maximum EDIT DISTANCE accepted between two reads, as a fraction of the
+# longer one -- a divergence budget, not an identity. It is edlib's early-exit budget and also
+# sets this path's edge floor to (1 - seq_edit_frac), so the aligner's ceiling and the graph's
+# floor cannot disagree. At 0.30 a pair must be at least 70% identical to become an edge.
+#
+# This replaces seq_ani_threshold, which was inert: the edit ceiling rejected pairs before any
+# threshold below 1-ceiling was consulted, so every value in [0, 0.70] gave identical output.
+# The ceiling was always the real knob, and it has never been tuned.
+seq_edit_frac: 0.30
 
 # --- Endpoint (end-anchor) filter (edlib identity edges, Leiden-CPM) ----------
 # Always on. Each clustered read contributes one 60bp record (its first and last 30 bases,
@@ -42,7 +45,11 @@ seq_ani_threshold: 0.05
 # resulting communities are intersected with the clusters, which can only subdivide them.
 # endpoint_max_bin_sizes needs to stay well below seq_max_bin_size as this step is more
 # computationally intensive.
-endpoint_ani_threshold: 0.5         # minimum anchor identity for an edge
+# 0.70 is the operating point the benchmark is run at. Note the anchor record is only 60bp, so
+# this threshold also sets edlib's edit budget for it (1-0.70 => 18 edits); an earlier build
+# capped that at a flat 0.30 (18 edits) regardless, which silently pinned the effective
+# threshold at 0.70 no matter what was configured here.
+endpoint_ani_threshold: 0.7         # minimum anchor identity for an edge
 endpoint_max_bin_size: 10000        # split anchor bins larger than this before all-pairs edlib
 endpoint_max_iterations: 15         # safety cap on merge rounds; more, smaller split bins need more
 

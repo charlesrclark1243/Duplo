@@ -21,11 +21,11 @@ while [[ $# -gt 0 ]]; do
         --overlap)            OVERLAP="$2"; shift 2 ;;
         --jaccard-threshold)  JACCARD_THRESHOLD="$2"; shift 2 ;;
         --ani-threshold)      ANI_THRESHOLD="$2"; shift 2 ;;
+        --edit-frac)          EDIT_FRAC="$2"; shift 2 ;;
         --leiden-resolution)  LEIDEN_RESOLUTION="$2"; shift 2 ;;
         --kmer-sizes)         KMER_SIZES="$2"; shift 2 ;;
         --target-kmers)       TARGET_KMERS="$2"; shift 2 ;;
         --k-reps)             K_REPS="$2"; shift 2 ;;
-        --use-edlib-ani)      USE_EDLIB_ANI="true"; shift ;;
         --no-sketch-prefilter) NO_PREFILTER="true"; shift ;;
         --status-out)         STATUS_OUT="$2"; shift 2 ;;
         --log-dir)            LOG_DIR="$2"; shift 2 ;;
@@ -33,11 +33,6 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Off by default: dashing2 Jaccard is the edge score and edlib never runs.
-EDLIB_FLAG=""
-if [ "${USE_EDLIB_ANI:-false}" = "true" ]; then
-    EDLIB_FLAG="--use-edlib-ani"
-fi
 PREFILTER_FLAG=""
 if [ "${NO_PREFILTER:-false}" = "true" ]; then
     PREFILTER_FLAG="--no-sketch-prefilter"
@@ -47,6 +42,7 @@ fi
 OPT_ARGS=""
 if [ -n "${JACCARD_THRESHOLD:-}" ]; then OPT_ARGS="$OPT_ARGS --jaccard-threshold ${JACCARD_THRESHOLD}"; fi
 if [ -n "${ANI_THRESHOLD:-}" ]; then OPT_ARGS="$OPT_ARGS --ani-threshold ${ANI_THRESHOLD}"; fi
+if [ -n "${EDIT_FRAC:-}" ]; then OPT_ARGS="$OPT_ARGS --edit-frac ${EDIT_FRAC}"; fi
 if [ -n "${KMER_SIZES:-}" ]; then OPT_ARGS="$OPT_ARGS --kmer-sizes ${KMER_SIZES}"; fi
 if [ -n "${TARGET_KMERS:-}" ]; then OPT_ARGS="$OPT_ARGS --target-kmers ${TARGET_KMERS}"; fi
 if [ -n "${LEIDEN_RESOLUTION:-}" ]; then OPT_ARGS="$OPT_ARGS --leiden-resolution ${LEIDEN_RESOLUTION}"; fi
@@ -127,7 +123,6 @@ while [ "$ITER" -lt "$MAX_ITERATIONS" ]; do
             --intermediate-dir ${ITER_DIR}/{}_intermediate \
             ${OPT_ARGS} \
             --threads ${THREADS_PER_JOB} \
-            ${EDLIB_FLAG} \
             ${PREFILTER_FLAG} \
             --cleanup-intermediates \
             > ${LOG_DIR}/{}_merge_cluster_iter${ITER}.log 2>&1 \

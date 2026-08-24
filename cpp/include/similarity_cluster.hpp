@@ -125,13 +125,20 @@ public:
 
         // Thresholds
         double jaccard_threshold = 0.17;
+
+        // Edge floor for the all-pairs (endpoint) path, where edlib identity IS the edge score.
         double ani_threshold = 0.91;
 
-        // Edge scoring. When false (default), dashing2's Jaccard IS the edge score: pairs that
-        // clear jaccard_threshold become graph edges directly and edlib never runs. When true,
-        // edlib scores every in-bin pair with indel-aware ANI and ani_threshold gates the edges.
-        // NOTE: ani_threshold is inert when this is false.
-        bool use_edlib_ani = false;
+        // Maximum accepted EDIT DISTANCE for the dashing2 path's edlib re-score, as a fraction
+        // of the longer read -- a divergence budget, not an identity. It is edlib's early-exit
+        // budget AND, as (1 - edit_frac), the edge floor, so the two can never disagree. A pair
+        // diverging by more than this makes edlib return -1, which maps to ANI 0 and drops the
+        // edge.
+        //
+        // This replaces a separate ani_threshold on that path, which was inert: the flat edit
+        // ceiling rejected pairs before any threshold below 1-ceiling was ever consulted, so
+        // every value in [0, 0.70] produced identical output.
+        double edit_frac = 0.30;
 
         // Skip the dashing2 sketch prefilter entirely and compare every pair in the bin.
         // The prefilter exists to shrink the candidate set before alignment; it is only worth

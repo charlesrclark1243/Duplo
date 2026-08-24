@@ -342,8 +342,8 @@ void SimilarityClusterer::run_single_bin() {
     std::cout << "Similarity Clustering (Single-Bin Mode)\n";
     std::cout << "  Bin ID: " << config_.bin_id << "\n";
     std::cout << "  FASTQ:  " << config_.bin_fastq << "\n";
-    std::cout << "  Edges:  " << (config_.use_edlib_ani ? "edlib ANI" : "dashing2 Jaccard")
-              << " >= " << (config_.use_edlib_ani ? config_.ani_threshold : config_.jaccard_threshold)
+    std::cout << "  Edges:  edlib ANI >= "
+              << (config_.no_sketch_prefilter ? config_.ani_threshold : 1.0 - config_.edit_frac)
               << "\n";
     std::cout << "========================================\n";
 
@@ -391,9 +391,8 @@ void SimilarityClusterer::run_single_bin() {
         std::string csv_path = config_.intermediate_dir + "/metrics_sparse.csv";
         {
             std::ofstream csv(csv_path);
-            csv << "query_id,ref_id," << (config_.use_edlib_ani ? "ani" : "jaccard") << "\n";
-            const double floor = config_.use_edlib_ani ? config_.ani_threshold
-                                                       : config_.jaccard_threshold;
+            csv << "query_id,ref_id,ani\n";
+            const double floor = config_.ani_threshold;
             // Give edlib exactly the floor's edit budget: at floor 0.5 on a 60bp anchor record
             // that is 30 edits, not the 18 a flat 0.30 cap would allow.
             EdlibAligner aligner(1.0 - floor);
@@ -426,9 +425,7 @@ void SimilarityClusterer::run_single_bin() {
         // community that large intersects each cluster whole, i.e. no split at all.
         std::unordered_map<std::string, int> labels =
             cluster_via_leiden(csv_path, seq_ids, config_.intermediate_dir,
-                               config_.use_edlib_ani ? config_.ani_threshold
-                                                     : config_.jaccard_threshold,
-                               config_.leiden_resolution);
+                               config_.ani_threshold, config_.leiden_resolution);
         if (config_.cleanup_intermediates) {
             fs::remove(csv_path);
             std::error_code ec; fs::remove(config_.intermediate_dir, ec);
@@ -473,24 +470,21 @@ void SimilarityClusterer::run_single_bin() {
     // straight to disk. This avoids storing all 14M+ pairs in memory (which was
     // causing OOM on large bins).
     //
-    // Two edge scores are possible here. Default: dashing2's Jaccard IS the edge score and
-    // edlib never runs. With --use-edlib-ani, edlib re-scores every candidate dashing2 kept
-    // and indel-aware ANI becomes the edge score, gated on --ani-threshold -- the behaviour
-    // the August-11 binary had unconditionally.
+    // dashing2's Jaccard selects CANDIDATES; edlib then re-scores every candidate it kept and
+    // indel-aware ANI is the edge score, gated by --edit-frac. Jaccard is never an edge score
+    // in its own right -- this is the August-11 behaviour, now unconditional.
     // =========================================================================
     std::string csv_path = config_.intermediate_dir + "/metrics_sparse.csv";
     {
         std::ofstream csv(csv_path);
-        csv << "query_id,ref_id," << (config_.use_edlib_ani ? "ani" : "jaccard") << "\n";
+        csv << "query_id,ref_id,ani\n";
 
-        // Flat 0.30 edit ceiling, NOT (1 - ani_threshold). That is deliberate and load-bearing:
-        // at the ani_threshold this path is used with (0.05) the threshold filters nothing, and
-        // the cap is what actually rejects pairs -- edit > 0.30*maxlen makes edlib return -1,
-        // which maps to ANI 0 and drops the edge. So the effective gate is "edit distance <= 30%
-        // of the longer read", and any ani_threshold in [0, 0.70] gives identical output.
-        // Passing (1 - floor) here, as the endpoint path does, would give a 0.95 cap and filter
-        // nothing at all.
-        EdlibAligner aligner;
+        // seq_edit_frac IS the gate on this path: a pair diverging by more than this fraction of
+        // the longer read makes edlib return -1, which maps to ANI 0 and drops the edge. The
+        // edge floor below is derived from the same number as (1 - edit_frac), so the ceiling
+        // and the floor cannot drift apart. Note this is the opposite convention to the endpoint
+        // path, which is given an identity floor and derives its edit budget from it.
+        EdlibAligner aligner(config_.edit_frac);
 
         // Parse the dense upper-triangular dashing2 output
         std::ifstream dfile(pairwise_path);
@@ -572,18 +566,6 @@ void SimilarityClusterer::run_single_bin() {
 
             size_t n_neighbors = neighbors.size();
 
-            if (!config_.use_edlib_ani) {
-                // Jaccard is the edge score -- emit the edges straight from dashing2. Both
-                // directions are written to match what align_pair used to produce.
-                for (size_t k = 0; k < n_neighbors; ++k) {
-                    csv << row_name << "," << neighbors[k].name << "," << neighbors[k].sim << "\n";
-                    csv << neighbors[k].name << "," << row_name << "," << neighbors[k].sim << "\n";
-                }
-                total_edlib_pairs += n_neighbors;
-                ++rows_processed;
-                continue;
-            }
-
             // Re-score this row's dashing2 candidates with indel-aware ANI. align_pair returns
             // BOTH directions, so unlike the Jaccard branch above we write one line per result
             // rather than mirroring by hand.
@@ -624,10 +606,10 @@ void SimilarityClusterer::run_single_bin() {
     }
 
     // Cluster from the metrics CSV on disk with single-linkage connected components.
-    // Column 3 of metrics_sparse.csv is edlib ANI or the dashing2 Jaccard depending on the
-    // mode, so the edge floor has to match what was written.
-    const double edge_floor = config_.use_edlib_ani ? config_.ani_threshold
-                                                    : config_.jaccard_threshold;
+    // Column 3 is edlib ANI, so the floor is the identity implied by the same edit budget the
+    // aligner was given -- one number governing both, rather than a second threshold that can
+    // silently contradict the ceiling.
+    const double edge_floor = 1.0 - config_.edit_frac;
     ConnectedComponentsClusterer clusterer(edge_floor);
     std::unordered_map<std::string, int> labels = clusterer.cluster(csv_path, seq_ids);
 
@@ -687,14 +669,16 @@ void print_usage(const char* prog) {
               << "  --bin-id STRING         Bin identifier\n"
               << "  --clusters-json FILE    Output clusters JSON\n"
               << "  --intermediate-dir DIR  Intermediate files directory\n"
-              << "  --jaccard-threshold F   Jaccard edge floor (default: 0.17)\n"
-              << "  --ani-threshold F       Indel-aware ANI edge floor; used only with\n"
-              << "                          --use-edlib-ani (default: 0.91)\n"
+              << "  --jaccard-threshold F   Jaccard floor for dashing2 CANDIDATE selection;\n"
+              << "                          edlib then re-scores what it keeps (default: 0.17)\n"
+              << "  --edit-frac F           Max edit distance for the dashing2 path's edlib\n"
+              << "                          re-score, as a fraction of the longer read. Also\n"
+              << "                          sets that path's edge floor to 1-F (default: 0.30)\n"
+              << "  --ani-threshold F       Indel-aware ANI edge floor for the all-pairs\n"
+              << "                          (--no-sketch-prefilter) path (default: 0.91)\n"
               << "  --no-sketch-prefilter   Skip dashing2 entirely; compare every pair in the bin.\n"
               << "                          Use when the prefilter threshold is 0 (it then rejects\n"
               << "                          nothing and only costs a subprocess per bin).\n"
-              << "  --use-edlib-ani         Score edges with edlib indel-aware ANI instead of\n"
-              << "                          Jaccard. Requires --no-sketch-prefilter.\n"
               << "  --leiden-resolution F   CPM resolution for the all-pairs mode (default: 0.86)\n"
               << "  --kmer-sizes INT        K-mer size (default: 21)\n"
               << "  --target-kmers INT      Target k-mers per sketch (default: 100)\n"
@@ -714,7 +698,7 @@ int main(int argc, char* argv[]) {
         {"kmer-sizes",         required_argument, nullptr, 'k'},
         {"target-kmers",       required_argument, nullptr, 'K'},
         {"threads",            required_argument, nullptr, 't'},
-        {"use-edlib-ani",      no_argument,       nullptr, 'U'},
+        {"edit-frac",          required_argument, nullptr, 'e'},
         {"no-sketch-prefilter", no_argument,      nullptr, 'N'},
         {"cleanup-intermediates", no_argument,    nullptr, 'X'},
         {"single-bin",         no_argument,       nullptr, '1'},
@@ -726,7 +710,7 @@ int main(int argc, char* argv[]) {
     };
 
     int opt;
-    while ((opt = getopt_long(argc, argv, "c:I:j:a:R:k:K:t:h",
+    while ((opt = getopt_long(argc, argv, "c:I:j:a:e:R:k:K:t:h",
                               long_options, nullptr)) != -1) {
         switch (opt) {
             case 'c': config.clusters_json = optarg; break;
@@ -736,7 +720,7 @@ int main(int argc, char* argv[]) {
             case 'k': config.kmer_size = std::stoi(optarg); break;
             case 'K': config.target_kmers = std::stoi(optarg); break;
             case 't': config.threads = std::stoi(optarg); break;
-            case 'U': config.use_edlib_ani = true; break;
+            case 'e': config.edit_frac = std::stod(optarg); break;
             case 'N': config.no_sketch_prefilter = true; break;
             case 'X': config.cleanup_intermediates = true; break;
             case '1': config.single_bin_mode = true; break;

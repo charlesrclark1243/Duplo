@@ -132,6 +132,17 @@ def marked_txt(p):
     return {ln.strip() for ln in open(p)} if os.path.exists(p) else None
 
 
+# (file-prefix, display label) for the third-party deduplicators, in table order.
+BASELINE_TOOLS = [
+    ("fastx",     "FASTX"),
+    ("fastuniq",  "FastUniq"),
+    ("cdhitdup",  "CD-HIT-DUP"),
+    ("seqkit",    "seqkit"),
+    ("clumpify",  "Clumpify"),
+    ("triededup", "TrieDedup"),
+    ("dupaway",   "dupaway"),
+]
+
 SCOPES = [
     ("viral",      lambda ft, r: ft.get(r) == "TELSEQ"),
     ("background", lambda ft, r: ft.get(r) == "BG"),
@@ -145,6 +156,9 @@ def main():
     ap.add_argument("--markdup-dir", required=True, help="holds {acc}.sorted.bam + {acc}.{picard,smdup}_dups.txt")
     ap.add_argument("--duplo-dir", required=True, help="holds {acc}_clusters.json from Duplo")
     ap.add_argument("--blat-dir", default="", help="holds {acc}_clusters.json from TLS-BLAT (optional)")
+    ap.add_argument("--baselines-dir", default="",
+                    help="holds {acc}_{tool}_dups.txt (+ optional _clusters.json) for the "
+                         "third-party deduplicators (optional)")
     ap.add_argument("--tsv", default="", help="also write the table here as TSV")
     ap.add_argument("--accs", nargs="+", default=["acc090", "acc095", "acc099"])
     args = ap.parse_args()
@@ -167,37 +181,48 @@ def main():
             "Duplo":    (cd2c, marked_from_clusters(cd2c) if cd2c is not None else None),
             "TLS-BLAT": (cblat, marked_from_clusters(cblat) if cblat is not None else None),
         }
+        # Third-party baselines. Each contributes a dups.txt (removed read IDs) and, when its
+        # partition could be established, a clusters.json. A tool with dups.txt but no
+        # clusters.json is scored read-level only -- see baselines/adapters.py, which refuses to
+        # invent a partition it could not verify against the tool's own removals.
+        if args.baselines_dir:
+            for tool, label in BASELINE_TOOLS:
+                dups = marked_txt(f"{args.baselines_dir}/{acc}_{tool}_dups.txt")
+                if dups is None:
+                    continue
+                cl = clusters_json(f"{args.baselines_dir}/{acc}_{tool}_clusters.json")
+                methods[label] = (cl, dups)
         for scope, pred in SCOPES:
             keep = (lambda p: (lambda r: pred(ftype, r)))(pred)
             size = sizes(fam, keep)
             for meth, (cl, marked) in methods.items():
-                if cl is None or marked is None:
+                # Pair- and read-level are reported independently: a tool whose partition could
+                # not be established still has a valid removal set, so it is scored read-level
+                # with pair-level left n/a rather than dropped from the table entirely.
+                if cl is None and marked is None:
                     rows.append((acc, scope, meth, None, None)); continue
-                rows.append((acc, scope, meth,
-                             pair_level(cl, fam, size, keep),
-                             read_level(marked, fam, size, keep)))
+                pl = pair_level(cl, fam, size, keep) if cl is not None else None
+                rl = read_level(marked, fam, size, keep) if marked is not None else None
+                rows.append((acc, scope, meth, pl, rl))
 
     if args.tsv:
         with open(args.tsv, "w") as fh:
             fh.write("accuracy\tscope\tmethod\tpair_P\tpair_R\tpair_F1\tread_P\tread_R\tread_F1\n")
             for acc, scope, meth, pl, rl in rows:
-                if pl is None:
-                    fh.write(f"{acc}\t{scope}\t{meth}\tNA\tNA\tNA\tNA\tNA\tNA\n")
-                else:
-                    fh.write(f"{acc}\t{scope}\t{meth}\t"
-                             f"{pl[0]:.4f}\t{pl[1]:.4f}\t{pl[2]:.4f}\t"
-                             f"{rl[0]:.4f}\t{rl[1]:.4f}\t{rl[2]:.4f}\n")
+                p = "NA\tNA\tNA" if pl is None else f"{pl[0]:.4f}\t{pl[1]:.4f}\t{pl[2]:.4f}"
+                r = "NA\tNA\tNA" if rl is None else f"{rl[0]:.4f}\t{rl[1]:.4f}\t{rl[2]:.4f}"
+                fh.write(f"{acc}\t{scope}\t{meth}\t{p}\t{r}\n")
 
     print_table(rows, args.accs)
 
 
 def print_table(rows, accs):
     """One block per accuracy x scope; methods as rows, pair- and read-level side by side."""
-    W = 78
+    W = 82
     print()
     print("=" * W)
     print("FULL 1M-READ SYNTHETIC BENCHMARK".center(W))
-    print("Duplo vs Picard vs samtools vs TLS-BLAT".center(W))
+    print("Duplo vs 10 deduplicators".center(W))
     print("=" * W)
     for acc in accs:
         for scope in [s for s, _ in SCOPES]:
@@ -205,21 +230,24 @@ def print_table(rows, accs):
             if not sel:
                 continue
             print(f"\n{acc}  |  scope: {scope}")
-            print(f"  {'method':10} {'':2}{'--------- PAIR ---------':>24}  {'--------- READ ---------':>24}")
-            print(f"  {'':10} {'':2}{'P':>7} {'R':>7} {'F1':>7}  {'P':>7} {'R':>7} {'F1':>7}")
+            print(f"  {'method':14} {'':2}{'--------- PAIR ---------':>24}  {'--------- READ ---------':>24}")
+            print(f"  {'':14} {'':2}{'P':>7} {'R':>7} {'F1':>7}  {'P':>7} {'R':>7} {'F1':>7}")
             print("  " + "-" * (W - 4))
             # best F1 per level gets a marker so the winner is readable at a glance
             best_p = max((r[3][2] for r in sel if r[3]), default=None)
             best_r = max((r[4][2] for r in sel if r[4]), default=None)
             for _, _, meth, pl, rl in sel:
                 if pl is None:
-                    print(f"  {meth:10} {'':2}{'n/a':>7} {'n/a':>7} {'n/a':>7}  "
-                          f"{'n/a':>7} {'n/a':>7} {'n/a':>7}")
-                    continue
-                mp = "*" if best_p is not None and pl[2] == best_p else " "
-                mr = "*" if best_r is not None and rl[2] == best_r else " "
-                print(f"  {meth:10} {'':2}{pl[0]:7.3f} {pl[1]:7.3f} {pl[2]:6.3f}{mp} "
-                      f"{rl[0]:7.3f} {rl[1]:7.3f} {rl[2]:6.3f}{mr}")
+                    pc = f"{'n/a':>7} {'n/a':>7} {'n/a':>7}"
+                else:
+                    mp = "*" if best_p is not None and pl[2] == best_p else " "
+                    pc = f"{pl[0]:7.3f} {pl[1]:7.3f} {pl[2]:6.3f}{mp}"
+                if rl is None:
+                    rc = f"{'n/a':>7} {'n/a':>7} {'n/a':>7}"
+                else:
+                    mr = "*" if best_r is not None and rl[2] == best_r else " "
+                    rc = f"{rl[0]:7.3f} {rl[1]:7.3f} {rl[2]:6.3f}{mr}"
+                print(f"  {meth:14} {'':2}{pc} {rc}")
     print("\n" + "=" * W)
     print("* = best F1 in that block.  pair = Rand-style over co-clustered read pairs;")
     print("  read = family-capped (a family of size k contributes at most k-1 duplicates).")
