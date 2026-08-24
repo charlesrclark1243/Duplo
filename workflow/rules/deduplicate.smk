@@ -40,6 +40,13 @@ LENGTH_TOLERANCE = config.get("length_tol", 0.045)
 JACCARD_THRESHOLD = config.get("seq_jaccard_threshold", 0.10)
 KMER_SIZE = config.get("seq_kmer_size", 15)
 SEQ_MAX_BIN_SIZE = config.get("seq_max_bin_size", 40000)
+# Optional edlib re-scoring of the dashing2 candidates (the August-11 behaviour). OFF by
+# default: dashing2 Jaccard is the edge score and edlib never runs on this path.
+# NOTE seq_ani_threshold is largely decorative -- align_pair's flat 0.30 edit ceiling
+# rejects any pair with edit > 30% of the longer read before the threshold is applied, so
+# the effective gate is ANI >= 0.70 and any value in [0, 0.70] behaves identically.
+SEQ_USE_EDLIB = bool(config.get("seq_use_edlib_ani", False))
+SEQ_ANI_THRESHOLD = config.get("seq_ani_threshold", 0.05)
 ENDPOINT_MAX_BIN_SIZE = config.get("endpoint_max_bin_size", 10000)
 MAX_MERGE_ITERATIONS = config.get("seq_max_iterations", 10)
 ENDPOINT_MAX_ITERATIONS = config.get("endpoint_max_iterations", 15)
@@ -214,6 +221,8 @@ rule similarity_cluster_all:
         max_jobs=seq_jobs,
         threads_per_job=THREADS_PER_JOB,
         jaccard_threshold=JACCARD_THRESHOLD,
+        ani_threshold=SEQ_ANI_THRESHOLD,
+        use_edlib_ani="--use-edlib-ani" if SEQ_USE_EDLIB else "",
         kmer_sizes=KMER_SIZE,
         target_kmers=TARGET_KMERS,
         k_reps=K_REPS,
@@ -238,6 +247,8 @@ rule similarity_cluster_all:
             --max-jobs {params.max_jobs} \
             --threads-per-job {params.threads_per_job} \
             --jaccard-threshold {params.jaccard_threshold} \
+            --ani-threshold {params.ani_threshold} \
+            {params.use_edlib_ani} \
             --kmer-sizes {params.kmer_sizes} \
             --target-kmers {params.target_kmers} \
             --k-reps {params.k_reps} \
@@ -315,6 +326,8 @@ rule merge_loop:
         overlap_factor=OVERLAP_FACTOR,
         k_reps=K_REPS,
         jaccard_threshold=JACCARD_THRESHOLD,
+        ani_threshold=SEQ_ANI_THRESHOLD,
+        use_edlib_ani="--use-edlib-ani" if SEQ_USE_EDLIB else "",
         kmer_sizes=KMER_SIZE,
         target_kmers=TARGET_KMERS,
         log_dir=f"{LOGDIR}/{{sample}}_merge_logs",
@@ -342,6 +355,8 @@ rule merge_loop:
             --overlap {params.overlap_factor} \
             --k-reps {params.k_reps} \
             --jaccard-threshold {params.jaccard_threshold} \
+            --ani-threshold {params.ani_threshold} \
+            {params.use_edlib_ani} \
             --kmer-sizes {params.kmer_sizes} \
             --target-kmers {params.target_kmers} \
             --status-out {output.status} \

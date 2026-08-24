@@ -1,0 +1,40 @@
+diff --git a/workflow/rules/deduplicate.smk b/workflow/rules/deduplicate.smk
+index dc8f4a4..29a8fde 100644
+--- a/workflow/rules/deduplicate.smk
++++ b/workflow/rules/deduplicate.smk
+@@ -97,7 +97,8 @@ rule merge_duplicates_lists:
+     input:
+         f"{OUTDIR}/{{sample}}_find_duplcates.done",
+     output:
+-        f"{OUTDIR}/{{sample}}_duplicates.txt",
++        txt=f"{OUTDIR}/{{sample}}_duplicates.txt",
++        clusters=f"{OUTDIR}/{{sample}}_clusters.json",
+     params:
+         indir=f"{OUTDIR}/{{sample}}_duplicate_txts",
+     conda:
+@@ -107,7 +108,10 @@ rule merge_duplicates_lists:
+     log:
+         f"{LOGDIR}/{{sample}}_merge_dup_lists_snakemake.log",
+     shell:
+-        "cat {params.indir}/* > {output}; "
++        "cat {params.indir}/*.txt > {output.txt}; "
++        "python -c \"import json, glob; d={{}}; "
++        "[d.update(json.load(open(f))) for f in glob.glob('{params.indir}/*_clusters.json')]; "
++        "json.dump(d, open('{output.clusters}','w'))\"; "
+         "rm -rf {params.indir}"
+ 
+ 
+diff --git a/workflow/scripts/find_duplicates.py b/workflow/scripts/find_duplicates.py
+index e0521d0..75d3341 100755
+--- a/workflow/scripts/find_duplicates.py
++++ b/workflow/scripts/find_duplicates.py
+@@ -49,6 +49,9 @@ def main():
+     qresults = read_psl(args.p)
+     skip_header(qresults)
+     dupes = find_dupes(qresults, args.s)
++    import json
++    with open(args.o.replace('_dupes.txt', '_clusters.json'), 'w') as j:
++        json.dump(dupes, j)
+     cleaned_dupes = remove_doubles(dupes)
+     write_out(args.o, cleaned_dupes)
+ 

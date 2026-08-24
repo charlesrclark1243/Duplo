@@ -92,6 +92,17 @@ if [[ ",$TOOLS," == *",BLAT,"* ]] && [ ! -d "$TELSVIRUS_REPO" ]; then
     || echo "  clone FAILED - BLAT rows will be skipped" >&2
 fi
 
+# TLS-BLAT is the MAIN-branch pipeline. The clone above is skipped when the directory already
+# exists, so this can resolve to a checkout on some other branch -- and on a Duplo-lineage
+# branch the BLAT config silently drives DUPLO's pipeline instead, producing rows that look
+# plausible because they ARE Duplo output. Force the branch before running BLAT.
+if [[ ",$TOOLS," == *",BLAT,"* ]] && [ -d "$TELSVIRUS_REPO" ]; then
+  git -C "$TELSVIRUS_REPO" checkout main 2>/dev/null \
+    || git -C "$TELSVIRUS_REPO" checkout master 2>/dev/null \
+    || echo "WARNING: cannot check out main/master in $TELSVIRUS_REPO - BLAT rows may be INVALID" >&2
+  echo "  BLAT baseline on branch: $(git -C "$TELSVIRUS_REPO" branch --show-current)"
+fi
+
 # ---- refuse to clobber a previous run's outputs ----------------------------
 if [ "$FORCE" != "1" ]; then
     clash=""

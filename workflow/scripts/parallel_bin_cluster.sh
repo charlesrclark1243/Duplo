@@ -64,11 +64,24 @@ if [ -n "${KMER_SIZES:-}" ]; then OPT_ARGS="$OPT_ARGS --kmer-sizes ${KMER_SIZES}
 if [ -n "${TARGET_KMERS:-}" ]; then OPT_ARGS="$OPT_ARGS --target-kmers ${TARGET_KMERS}"; fi
 if [ -n "${LEIDEN_RESOLUTION:-}" ]; then OPT_ARGS="$OPT_ARGS --leiden-resolution ${LEIDEN_RESOLUTION}"; fi
 
-# Snakemake exports OMP_NUM_THREADS equal to the RULE's declared threads -- the whole stage's
-# budget, not one job's. Several jobs run concurrently below, so leaving it would let libgomp
-# build a stage-sized pool inside every job. The binary pins this itself too; this keeps the
-# environment honest for anything else the job might spawn.
-export OMP_NUM_THREADS="${THREADS_PER_JOB}"
+# Suppress the OpenBLAS thread pool.
+#
+# duplo_similarity_cluster links igraph, which links libblas -> OpenBLAS (the pthread build).
+# OpenBLAS spawns N-1 threads in its LIBRARY INITIALISER, before main() runs, whether or not it
+# is ever called -- measured: `--help` alone clones 15 threads at OMP_NUM_THREADS=16, and a
+# trivial `int main(){return 0;}` linked against libblas alone reproduces it exactly, while the
+# same binary without BLAS clones 0. Snakemake exports OMP_NUM_THREADS equal to the RULE's
+# declared threads (the whole stage's budget), so every concurrent job below built a
+# stage-sized pool it never uses: 19 threads per process where 4 were intended, ~76 across the
+# stage.
+#
+# Setting these to 1 is safe: the one parallel region in the binary carries an explicit
+# num_threads(--threads) clause and therefore ignores both variables. Verified env=1 with
+# --threads=4 gives exactly 4 threads. Duplo never calls BLAS; igraph needs it only for
+# eigenvector/ARPACK routines, and Leiden-CPM -- the only igraph entry point used here -- does
+# not. See openblas_thread_investigation.txt.
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
 
 # --- Extract bin IDs from split JSON ---
 BIN_IDS=$("${CPP_BIN}/duplo_list_json_ids" --json "${SPLIT_JSON}" --field all_bin_ids)

@@ -26,6 +26,16 @@ seq_kmer_size: 15                   # k-mer size for sketching
 seq_max_bin_size: 40000             # split length bins larger than this before clustering
 seq_max_iterations: 10              # safety cap on iterative merge rounds for split bins
 
+# Optional: re-score dashing2 candidates with edlib indel-aware ANI (the August-11 behaviour).
+# false = dashing2 Jaccard is the edge score and edlib never runs on this path.
+#
+# NOTE seq_ani_threshold is largely decorative. align_pair applies a flat 0.30 edit ceiling, so
+# any pair with edit distance > 30% of the longer read is rejected before the threshold is
+# consulted; the effective gate is ANI >= 0.70 and any value in [0, 0.70] gives identical output.
+# The 0.30 ceiling is the real knob, and it has never been tuned.
+seq_use_edlib_ani: false
+seq_ani_threshold: 0.05
+
 # --- Endpoint (end-anchor) filter (edlib identity edges, Leiden-CPM) ----------
 # Always on. Each clustered read contributes one 60bp record (its first and last 30 bases,
 # concatenated); those records are clustered by the same size-capped machinery and the

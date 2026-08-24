@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cctype>
 #include <stack>
+#include <unordered_set>
 #include <getopt.h>
 #include <omp.h>
 #include <igraph.h>
@@ -267,10 +268,16 @@ static std::unordered_map<std::string, int> cluster_via_leiden(
     for (size_t i = 0; i < seq_ids.size(); ++i) id_to_idx[seq_ids[i]] = i;
 
     // Edges from the sparse metrics (skip header); weight = score, keeping only score >= floor.
-    // The CSV carries both directions of each pair, which is what the Python helper consumed
-    // too, so the graph handed to CPM is unchanged.
+    //
+    // The CSV carries BOTH directions of every pair, so one edge per row would hand igraph two
+    // parallel edges per pair -- a multigraph, not the simple graph CPM is meant to partition.
+    // That is not merely cosmetic: on a 13,768-node anchor bin at resolution 0.05 the doubled
+    // graph sent Optimiser::move_nodes into a non-terminating improvement cycle (52 h and still
+    // moving nodes, confirmed by backtrace); the same bin with one edge per pair partitions in
+    // 183 ms. Keep the first direction seen and drop the mirror.
     std::vector<std::pair<int,int>> edges;
     std::vector<double> weights;
+    std::unordered_set<uint64_t> seen_pairs;
     std::ifstream in(csv_path);
     std::string line;
     if (std::getline(in, line)) {                       // header
@@ -287,6 +294,9 @@ static std::unordered_map<std::string, int> cluster_via_leiden(
             auto ri = id_to_idx.find(line.substr(c1 + 1, c2 - c1 - 1));
             if (qi == id_to_idx.end() || ri == id_to_idx.end()) continue;
             if (qi->second == ri->second) continue;
+            uint64_t lo = std::min(qi->second, ri->second);
+            uint64_t hi = std::max(qi->second, ri->second);
+            if (!seen_pairs.insert((lo << 32) | hi).second) continue;   // mirror row
             edges.emplace_back(static_cast<int>(qi->second), static_cast<int>(ri->second));
             weights.push_back(score);
         }
@@ -462,11 +472,25 @@ void SimilarityClusterer::run_single_bin() {
     // STREAMING: Parse dashing2 output row by row and write the passing edges
     // straight to disk. This avoids storing all 14M+ pairs in memory (which was
     // causing OOM on large bins).
+    //
+    // Two edge scores are possible here. Default: dashing2's Jaccard IS the edge score and
+    // edlib never runs. With --use-edlib-ani, edlib re-scores every candidate dashing2 kept
+    // and indel-aware ANI becomes the edge score, gated on --ani-threshold -- the behaviour
+    // the August-11 binary had unconditionally.
     // =========================================================================
     std::string csv_path = config_.intermediate_dir + "/metrics_sparse.csv";
     {
         std::ofstream csv(csv_path);
-        csv << "query_id,ref_id,jaccard\n";
+        csv << "query_id,ref_id," << (config_.use_edlib_ani ? "ani" : "jaccard") << "\n";
+
+        // Flat 0.30 edit ceiling, NOT (1 - ani_threshold). That is deliberate and load-bearing:
+        // at the ani_threshold this path is used with (0.05) the threshold filters nothing, and
+        // the cap is what actually rejects pairs -- edit > 0.30*maxlen makes edlib return -1,
+        // which maps to ANI 0 and drops the edge. So the effective gate is "edit distance <= 30%
+        // of the longer read", and any ani_threshold in [0, 0.70] gives identical output.
+        // Passing (1 - floor) here, as the endpoint path does, would give a 0.95 cap and filter
+        // nothing at all.
+        EdlibAligner aligner;
 
         // Parse the dense upper-triangular dashing2 output
         std::ifstream dfile(pairwise_path);
@@ -548,14 +572,44 @@ void SimilarityClusterer::run_single_bin() {
 
             size_t n_neighbors = neighbors.size();
 
-            // Jaccard is the edge score -- emit the edges straight from dashing2. Both
-            // directions are written to match what align_pair used to produce.
-            for (size_t k = 0; k < n_neighbors; ++k) {
-                csv << row_name << "," << neighbors[k].name << "," << neighbors[k].sim << "\n";
-                csv << neighbors[k].name << "," << row_name << "," << neighbors[k].sim << "\n";
+            if (!config_.use_edlib_ani) {
+                // Jaccard is the edge score -- emit the edges straight from dashing2. Both
+                // directions are written to match what align_pair used to produce.
+                for (size_t k = 0; k < n_neighbors; ++k) {
+                    csv << row_name << "," << neighbors[k].name << "," << neighbors[k].sim << "\n";
+                    csv << neighbors[k].name << "," << row_name << "," << neighbors[k].sim << "\n";
+                }
+                total_edlib_pairs += n_neighbors;
+                ++rows_processed;
+                continue;
             }
+
+            // Re-score this row's dashing2 candidates with indel-aware ANI. align_pair returns
+            // BOTH directions, so unlike the Jaccard branch above we write one line per result
+            // rather than mirroring by hand.
+            std::vector<std::vector<EdlibAligner::Result>> batch_results(n_neighbors);
+
+            #pragma omp parallel for schedule(dynamic) num_threads(config_.threads)
+            for (size_t k = 0; k < n_neighbors; ++k) {
+                const std::string& query_seq = sequences.at(row_name);
+                const std::string& ref_seq = sequences.at(neighbors[k].name);
+                batch_results[k] = aligner.align_pair(
+                    row_name, neighbors[k].name, query_seq, ref_seq);
+            }
+
+            for (size_t k = 0; k < n_neighbors; ++k) {
+                for (const auto& r : batch_results[k]) {
+                    csv << r.query_id << "," << r.ref_id << "," << r.ani << "\n";
+                }
+            }
+
             total_edlib_pairs += n_neighbors;
             ++rows_processed;
+
+            if (rows_processed % 500 == 0) {
+                std::cout << "  Processed " << rows_processed << "/" << seq_ids.size()
+                          << " rows, " << total_edlib_pairs << " edlib pairs\n";
+            }
         }
 
         auto phase_end = std::chrono::high_resolution_clock::now();
@@ -570,8 +624,10 @@ void SimilarityClusterer::run_single_bin() {
     }
 
     // Cluster from the metrics CSV on disk with single-linkage connected components.
-    // Column 3 of metrics_sparse.csv is the dashing2 Jaccard, so the edge floor matches.
-    const double edge_floor = config_.jaccard_threshold;
+    // Column 3 of metrics_sparse.csv is edlib ANI or the dashing2 Jaccard depending on the
+    // mode, so the edge floor has to match what was written.
+    const double edge_floor = config_.use_edlib_ani ? config_.ani_threshold
+                                                    : config_.jaccard_threshold;
     ConnectedComponentsClusterer clusterer(edge_floor);
     std::unordered_map<std::string, int> labels = clusterer.cluster(csv_path, seq_ids);
 
@@ -708,26 +764,18 @@ int main(int argc, char* argv[]) {
         print_usage(argv[0]);
         return 1;
     }
-    // Edlib scoring lives on the all-pairs path only. Accepting --use-edlib-ani without
-    // --no-sketch-prefilter would silently fall through to the dashing2 path and emit Jaccard
-    // values against an ANI threshold, so reject the combination instead.
-    if (config.use_edlib_ani && !config.no_sketch_prefilter) {
-        std::cerr << "Error: --use-edlib-ani requires --no-sketch-prefilter\n";
-        return 1;
-    }
-
     // Default team size for any parallel region that does not carry its own num_threads clause.
     //
-    // This does NOT control how many threads libgomp spawns: measured, the pool tracks the
-    // OMP_NUM_THREADS environment variable regardless of this call (env 16 -> 19 threads, env 4
-    // -> 7, both with --threads 4). Snakemake exports OMP_NUM_THREADS equal to the RULE's
-    // declared threads -- the whole stage's budget, not one job's -- so capping the pool is the
-    // job of the callers, which export OMP_NUM_THREADS=$THREADS_PER_JOB before launching this
-    // binary under GNU parallel (parallel_bin_cluster.sh, merge_loop.sh).
+    // This is NOT what limits this process's thread count, and cannot be. The threads come from
+    // OpenBLAS (reached via igraph -> libblas), which builds its pool in the library
+    // INITIALISER -- before main() is entered, so this call runs far too late to affect it. The
+    // callers cap it instead, by exporting OMP_NUM_THREADS=1 and OPENBLAS_NUM_THREADS=1 before
+    // launching this binary (parallel_bin_cluster.sh, merge_loop.sh). See
+    // openblas_thread_investigation.txt for the measurements.
     //
     // What this call does buy: a future parallel region added without an explicit num_threads
-    // clause runs at the per-job width instead of inheriting whatever the environment says.
-    // The one region that exists today pins itself, so this is purely defensive.
+    // clause runs at the per-job width rather than inheriting the environment's 1. The one
+    // region that exists today pins itself, so this is purely defensive.
     omp_set_num_threads(config.threads > 0 ? config.threads : 1);
 
     try {
