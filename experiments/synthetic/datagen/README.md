@@ -82,7 +82,8 @@ conda activate dedup2
 ./run_pipeline.sh
 ```
 
-Outputs land in `/home/charlie/Documents/UF/PhD/Research/data/Synth_rampsim_v2`
+Outputs land in `$OUT_BASE` (default: `<workspace>/data/Synth_rampsim_v2`, where
+`<workspace>` is the directory containing the Duplo repo)
 (separate from the original pipeline's `Synth_rampsim`). Edit the `OUT_BASE`, `SEED`,
 `FLEN`, `NFRAG`, and `NREADS` variables at the top of `run_pipeline.sh` to taste.
 

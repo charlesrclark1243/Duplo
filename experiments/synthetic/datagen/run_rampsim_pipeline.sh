@@ -8,22 +8,55 @@ for tool in minimap2 samtools pbsim; do
 done
 if (( ${#missing[@]} > 0 )); then
     echo "ERROR: missing tools: ${missing[*]}" >&2
-    echo "  These live in the 'dedup2' conda env. Activate it first:" >&2
-    echo "      conda activate dedup2" >&2
+    echo "  These live in the benchmark conda env. Activate it first:" >&2
+    echo "      conda activate ${CONDA_ENV:-duplo-bench}" >&2
     exit 1
 fi
 
 # ----- Inputs -----
-RAMPSIM=/home/charlie/Documents/UF/PhD/Research/RAmpSim/target/release/read_sim
-TELS=/home/charlie/Documents/UF/PhD/Research/TELSVirus
-PROBES=$TELS/rampsim/SHIC30_probes.fasta   # SHIC30 capture baits (19,136 x 120 bp)
-VIRAL=$TELS/resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta
-HOST_GZ=$TELS/resources/downloaded_ref_files/Sus_Scrofa_ref_genome.fna.gz
+# Overridable with discoverable defaults; nothing is tied to one machine. See run_pipeline.sh,
+# which is the current pipeline -- this script is its predecessor and shares the conventions.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+WORKSPACE="$(dirname "$REPO")"
+
+# RAmpSim is a Rust program, not a conda package: use a sibling checkout, else clone and build.
+RAMPSIM_DIR="${RAMPSIM_DIR:-$WORKSPACE/RAmpSim}"
+RAMPSIM_URL="${RAMPSIM_URL:-https://github.com/az002/RAmpSim.git}"
+RAMPSIM="${RAMPSIM:-$RAMPSIM_DIR/target/release/read_sim}"
+if [[ ! -x "$RAMPSIM" ]]; then
+    if command -v read_sim >/dev/null 2>&1; then
+        RAMPSIM="$(command -v read_sim)"
+    else
+        [[ -d "$RAMPSIM_DIR" ]] || { echo "RAmpSim not found -> cloning $RAMPSIM_URL" >&2
+            git clone --depth 1 "$RAMPSIM_URL" "$RAMPSIM_DIR" >&2 \
+                || { echo "ERROR: RAmpSim clone failed. Set RAMPSIM=/path/to/read_sim." >&2; exit 1; }; }
+        command -v cargo >/dev/null 2>&1 \
+            || { echo "ERROR: cargo (Rust) is required to build RAmpSim and is not on PATH." >&2
+                 echo "  Install Rust, or set RAMPSIM=/path/to/an/existing/read_sim." >&2; exit 1; }
+        ( cd "$RAMPSIM_DIR" && cargo build --release ) >&2 \
+            || { echo "ERROR: RAmpSim build failed in $RAMPSIM_DIR." >&2; exit 1; }
+        RAMPSIM="$RAMPSIM_DIR/target/release/read_sim"
+    fi
+fi
+
+# Probe/reference assets live in the TELSVirus tree, not in this repo.
+ASSETS="${ASSETS:-${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus-main}}"
+[[ -d "$ASSETS/rampsim" ]] || for _c in "$WORKSPACE/TELSVirus" "$WORKSPACE/TELSVirus-main"; do
+    [[ -d "$_c/rampsim" ]] && { ASSETS="$_c"; break; }
+done
+PROBES="${PROBES:-$ASSETS/rampsim/SHIC30_probes.fasta}"   # SHIC30 baits (19,136 x 120 bp)
+VIRAL="${VIRAL:-$ASSETS/resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta}"
+HOST_GZ="${HOST_GZ:-$ASSETS/resources/downloaded_ref_files/Sus_Scrofa_ref_genome.fna.gz}"
+for f in "$PROBES" "$VIRAL" "$HOST_GZ"; do
+    [[ -e "$f" ]] || { echo "ERROR: missing input: $f" >&2
+                       echo "  Set ASSETS=/path/to/TELSVirus (currently '$ASSETS')." >&2; exit 1; }
+done
 
 # ----- Outputs -----
-OUT_BASE=/home/charlie/Documents/UF/PhD/Research/data/Synth_rampsim
+OUT_BASE="${OUT_BASE:-$WORKSPACE/data/Synth_rampsim}"
 mkdir -p "$OUT_BASE"
-THREADS=8
+THREADS="${THREADS:-8}"
 
 # Step 1: decompress host (RAmpSim/minimap2 want uncompressed)
 HOST="$OUT_BASE/host.fna"

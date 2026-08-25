@@ -28,34 +28,74 @@ for tool in minimap2 samtools pbsim python3; do
 done
 if (( ${#missing[@]} > 0 )); then
     echo "ERROR: missing tools: ${missing[*]}" >&2
-    echo "  These live in the 'dedup2' conda env. Activate it first:" >&2
-    echo "      conda activate dedup2" >&2
+    echo "  These live in the benchmark conda env. Activate it first:" >&2
+    echo "      conda env create -f $TELS/environment.yaml   # first time" >&2
+    echo "      conda activate ${CONDA_ENV:-duplo-bench}" >&2
     exit 1
 fi
 
-# ----- Inputs (raw data + existing, unchanged scripts) -----
-RAMPSIM=/home/charlie/Documents/UF/PhD/Research/RAmpSim/target/release/read_sim
-MKABUND="$TELS/rampsim/make_abundances.py"          # reused, unchanged
-PCRSIM="$TELS/rampsim/pcr_simulator.py"             # reused, unchanged (the amplifier)
+# ----- Inputs -----
+# Nothing below is hard-coded to one machine: each path is an override with a discoverable
+# default, so this runs from any checkout. REPO is the Duplo repo, WORKSPACE its parent -- the
+# same sibling-directory convention run_full_1m.sh uses for its TELSVirus and TrieDedup clones.
+REPO="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+WORKSPACE="$(dirname "$REPO")"
+
+# RAmpSim is a Rust program, not a conda package. Use a sibling checkout if there is one,
+# otherwise clone and build it -- same treatment as the other external tools.
+RAMPSIM_DIR="${RAMPSIM_DIR:-$WORKSPACE/RAmpSim}"
+RAMPSIM_URL="${RAMPSIM_URL:-https://github.com/az002/RAmpSim.git}"
+RAMPSIM="${RAMPSIM:-$RAMPSIM_DIR/target/release/read_sim}"
+if [[ ! -x "$RAMPSIM" ]]; then
+    if command -v read_sim >/dev/null 2>&1; then
+        RAMPSIM="$(command -v read_sim)"
+    else
+        if [[ ! -d "$RAMPSIM_DIR" ]]; then
+            echo "RAmpSim not found -> cloning $RAMPSIM_URL to $RAMPSIM_DIR" >&2
+            git clone --depth 1 "$RAMPSIM_URL" "$RAMPSIM_DIR" >&2 \
+                || { echo "ERROR: RAmpSim clone failed. Set RAMPSIM=/path/to/read_sim." >&2; exit 1; }
+        fi
+        command -v cargo >/dev/null 2>&1 \
+            || { echo "ERROR: cargo (Rust) is required to build RAmpSim, and it is not on PATH." >&2
+                 echo "  Install Rust, or set RAMPSIM=/path/to/an/existing/read_sim." >&2; exit 1; }
+        echo "building RAmpSim (cargo build --release) ..." >&2
+        ( cd "$RAMPSIM_DIR" && cargo build --release ) >&2 \
+            || { echo "ERROR: RAmpSim build failed in $RAMPSIM_DIR." >&2; exit 1; }
+        RAMPSIM="$RAMPSIM_DIR/target/release/read_sim"
+    fi
+fi
+
+# The probe/reference assets live in the TELSVirus tree, not in this repo. Default to the same
+# sibling clone run_full_1m.sh uses; override with ASSETS=/path/to/TELSVirus.
+ASSETS="${ASSETS:-${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus-main}}"
+[[ -d "$ASSETS/rampsim" ]] || for _c in "$WORKSPACE/TELSVirus" "$WORKSPACE/TELSVirus-main"; do
+    [[ -d "$_c/rampsim" ]] && { ASSETS="$_c"; break; }
+done
+
+MKABUND="$ASSETS/rampsim/make_abundances.py"        # reused, unchanged
+PCRSIM="$ASSETS/rampsim/pcr_simulator.py"           # reused, unchanged (the amplifier)
 ASSIGN="$SCRIPT_DIR/assign_founders.py"             # new (stage 2)
 BUILD_TRUTH="$SCRIPT_DIR/build_truth.py"            # new (stage 5)
 MAKE_OBS="$SCRIPT_DIR/make_obs_family.py"           # new (stage 5, optional)
 CHECK_ACC="$SCRIPT_DIR/check_accuracy.py"           # new (post-pbsim accuracy gate)
 
-PROBES="$TELS/rampsim/SHIC30_probes.fasta"
-VIRAL="$TELS/resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta"
-HOST_GZ="$TELS/resources/downloaded_ref_files/Sus_Scrofa_ref_genome.fna.gz"
-STRAIN_DB="$TELS/resources/test/strain_db.tsv"
+PROBES="${PROBES:-$ASSETS/rampsim/SHIC30_probes.fasta}"
+VIRAL="${VIRAL:-$ASSETS/resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta}"
+HOST_GZ="${HOST_GZ:-$ASSETS/resources/downloaded_ref_files/Sus_Scrofa_ref_genome.fna.gz}"
+STRAIN_DB="${STRAIN_DB:-$ASSETS/resources/test/strain_db.tsv}"
 
 for f in "$RAMPSIM" "$MKABUND" "$PCRSIM" "$PROBES" "$VIRAL" "$HOST_GZ" "$STRAIN_DB"; do
-    [[ -e "$f" ]] || { echo "ERROR: missing input: $f" >&2; exit 1; }
+    [[ -e "$f" ]] || { echo "ERROR: missing input: $f" >&2
+                       echo "  Set ASSETS=/path/to/TELSVirus (currently '$ASSETS'), or point at" >&2
+                       echo "  the individual file with PROBES=/VIRAL=/HOST_GZ=/STRAIN_DB=." >&2
+                       exit 1; }
 done
 
 # ----- Outputs -----
-OUT_BASE=/home/charlie/Documents/UF/PhD/Research/data/Synth_rampsim_v2
+OUT_BASE="${OUT_BASE:-$WORKSPACE/data/Synth_rampsim_v2}"
 mkdir -p "$OUT_BASE"
-THREADS=8
-SEED=42
+THREADS="${THREADS:-8}"
+SEED="${SEED:-42}"
 
 # RAmpSim fragment sizing. dedup_benchmark_pipeline.md §6: do NOT leave the 8 kb
 # default on small viral genomes -- it manufactures coordinate collisions via
