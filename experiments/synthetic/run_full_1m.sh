@@ -110,15 +110,45 @@ if [ "$BASELINES_ONLY" = "1" ]; then
     UPDATE_GROUPS="${UPDATE_GROUPS:+$UPDATE_GROUPS,}baselines"
 fi
 
-source ~/miniconda3/etc/profile.d/conda.sh
-conda activate "$CONDA_ENV"
+# Activate $CONDA_ENV, wherever conda lives.
+#
+# The old form hard-coded ~/miniconda3/etc/profile.d/conda.sh, which does not exist on an HPC
+# where conda comes from `module load conda` -- the source failed, `conda activate` then died
+# with "Run 'conda init' before 'conda activate'", and the run continued into a confusing
+# dataset error. Locate conda from the environment instead, and treat an already-active
+# environment as success so a job script that activates it beforehand just works.
+if [ "${CONDA_DEFAULT_ENV:-}" != "$CONDA_ENV" ]; then
+    _conda_sh=""
+    if [ -n "${CONDA_EXE:-}" ]; then
+        _conda_sh="$(dirname "$(dirname "$CONDA_EXE")")/etc/profile.d/conda.sh"
+    elif command -v conda >/dev/null 2>&1; then
+        _conda_sh="$(conda info --base 2>/dev/null)/etc/profile.d/conda.sh"
+    fi
+    [ -f "$_conda_sh" ] || _conda_sh="$HOME/miniconda3/etc/profile.d/conda.sh"
+    # shellcheck disable=SC1090
+    [ -f "$_conda_sh" ] && source "$_conda_sh"
+    conda activate "$CONDA_ENV" || {
+        echo "ERROR: could not activate conda env '$CONDA_ENV'." >&2
+        echo "  Activate it yourself before running this script, or set CONDA_ENV=<name>." >&2
+        echo "  On an HPC that usually means: module load conda && conda activate $CONDA_ENV" >&2
+        exit 1; }
+fi
 cd "$REPO"
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
 # ---- prerequisites ---------------------------------------------------------
+# DATASET defaults to a sibling of the repo, which is right on a workstation and usually wrong
+# on a cluster, where the data often lives elsewhere on scratch. Say so rather than only
+# suggesting regeneration.
 [ -d "$DATASET" ] || { echo "ERROR: dataset $DATASET missing." >&2
-                       echo "  Generate it with experiments/synthetic/datagen/run_pipeline.sh" >&2; exit 1; }
+                       echo "  Point at an existing copy:  DATASET=/path/to/Synth_rampsim_v2 $0 $*" >&2
+                       echo "  Or generate it with experiments/synthetic/datagen/run_pipeline.sh" >&2
+                       exit 1; }
+for _acc in "${ACCS[@]}"; do
+    [ -f "$DATASET/$_acc/truth.tsv" ] || { echo "ERROR: $DATASET/$_acc/truth.tsv missing." >&2
+        echo "  DATASET must hold acc0{90,95,99}/{dedup.fq.gz,truth.tsv}." >&2; exit 1; }
+done
 
 if [ ! -d "$TELSVIRUS_REPO" ] && { [ "$SELECTIVE" != "1" ] || [ "$STEP1_ONLY" = "1" ]; }; then
   log "cloning TELSVirus (TLS-BLAT baseline) -> $TELSVIRUS_REPO"

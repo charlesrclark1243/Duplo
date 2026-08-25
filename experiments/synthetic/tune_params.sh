@@ -103,8 +103,29 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 [ -f "$BARCODES" ]     || die "barcodes not found: $BARCODES"
 [ -x "$REPO/cpp/bin/duplo_similarity_cluster" ] || die "Duplo binaries not built (make -C cpp)"
 
-source ~/miniconda3/etc/profile.d/conda.sh
-conda activate "$CONDA_ENV"
+# Activate $CONDA_ENV, wherever conda lives.
+#
+# The old form hard-coded ~/miniconda3/etc/profile.d/conda.sh, which does not exist on an HPC
+# where conda comes from `module load conda` -- the source failed, `conda activate` then died
+# with "Run 'conda init' before 'conda activate'", and the run continued into a confusing
+# dataset error. Locate conda from the environment instead, and treat an already-active
+# environment as success so a job script that activates it beforehand just works.
+if [ "${CONDA_DEFAULT_ENV:-}" != "$CONDA_ENV" ]; then
+    _conda_sh=""
+    if [ -n "${CONDA_EXE:-}" ]; then
+        _conda_sh="$(dirname "$(dirname "$CONDA_EXE")")/etc/profile.d/conda.sh"
+    elif command -v conda >/dev/null 2>&1; then
+        _conda_sh="$(conda info --base 2>/dev/null)/etc/profile.d/conda.sh"
+    fi
+    [ -f "$_conda_sh" ] || _conda_sh="$HOME/miniconda3/etc/profile.d/conda.sh"
+    # shellcheck disable=SC1090
+    [ -f "$_conda_sh" ] && source "$_conda_sh"
+    conda activate "$CONDA_ENV" || {
+        echo "ERROR: could not activate conda env '$CONDA_ENV'." >&2
+        echo "  Activate it yourself before running this script, or set CONDA_ENV=<name>." >&2
+        echo "  On an HPC that usually means: module load conda && conda activate $CONDA_ENV" >&2
+        exit 1; }
+fi
 mkdir -p "$OUTDIR"
 
 # ---- optional subset -------------------------------------------------------
