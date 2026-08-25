@@ -20,6 +20,18 @@ from collections import Counter, defaultdict
 
 ACCS = ["acc090", "acc095", "acc099"]
 
+# (file-prefix, display label) for the third-party deduplicators. Same set and same labels as
+# score_full_1m.py so a tool means the same thing in both figures.
+BASELINE_TOOLS = [
+    ("pbmarkdup", "pbmarkdup"),
+    ("fastx",     "FASTX"),
+    ("cdhitdup",  "CD-HIT-DUP"),
+    ("seqkit",    "seqkit"),
+    ("clumpify",  "Clumpify"),
+    ("triededup", "TrieDedup"),
+    ("dupaway",   "dupaway"),
+]
+
 
 def load_truth(p):
     fam, size = {}, Counter()
@@ -171,6 +183,8 @@ def main():
             if os.path.exists(pic): marks["Picard"] = marked_txt(pic)
             smd = os.path.join(args.out_root, lbl, f"pos_{acc}.smdup_dups.txt")
             if os.path.exists(smd): marks["samtools"] = marked_txt(smd)
+            fdp = os.path.join(args.out_root, lbl, f"pos_{acc}.fastdup_dups.txt")
+            if os.path.exists(fdp): marks["FastDup"] = marked_txt(fdp)
             for tool, mk in marks.items():
                 emit(tool, "read", *read_level(mk, fam, size))
             # pair-level
@@ -180,10 +194,28 @@ def main():
             tls_cl = first_existing([os.path.join(r, f"sweep_blat_{lbl}", f"{acc}_clusters.json") for r in blat_roots])
             if tls_cl:
                 emit("TLS", "pair", *pair_level(cc_partition(clusters_json(tls_cl)), fam, size))
-            for tool, suf in (("Picard", "picard"), ("samtools", "smdup")):
+            # FastDup reimplements Picard, so it shares Picard's coordinate
+            # position-groups for pair-level (same sorted BAM).
+            for tool, suf in (("Picard", "picard"), ("samtools", "smdup"),
+                              ("FastDup", "picard")):
                 bam = os.path.join(args.out_root, lbl, f"pos_{acc}.{suf}.bam")
                 if os.path.exists(bam):
                     emit(tool, "pair", *pair_level(clusters_bam(bam), fam, size))
+
+            # Third-party baselines, written per cell by run_gradient.sh in the same two-file
+            # convention the full-1M benchmark uses: a dups.txt (removed read IDs) always, and a
+            # clusters.json only where the tool's partition could be established. A tool with
+            # dups.txt but no clusters.json is scored read-level only rather than dropped --
+            # see baselines/adapters.py, which refuses to invent an unverifiable partition.
+            for tool, label in BASELINE_TOOLS:
+                base = os.path.join(args.out_root, lbl, f"{acc}_{tool}")
+                dups = f"{base}_dups.txt"
+                if not os.path.exists(dups):
+                    continue
+                emit(label, "read", *read_level(marked_txt(dups), fam, size))
+                cl = f"{base}_clusters.json"
+                if os.path.exists(cl):
+                    emit(label, "pair", *pair_level(clusters_json(cl), fam, size))
 
     with open(args.out, "w") as o:
         o.write("label\tx\ty\tseed\tachieved\tsim_mean\taccuracy\ttool\tlevel\tprecision\trecall\tf1\n")

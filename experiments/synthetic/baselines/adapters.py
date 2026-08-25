@@ -4,7 +4,7 @@ already reads: {prefix}_clusters.json (partition) and {prefix}_dups.txt (removed
 
 Why this exists
 ---------------
-The baselines disagree about what they emit. Three report their grouping natively; the rest
+The baselines disagree about what they emit. Four report their grouping natively; the rest
 only hand back the surviving reads, which is enough for read-level scoring but not pair-level.
 For those, the partition is RECONSTRUCTED by grouping input reads on exact sequence identity --
 which is precisely the criterion those tools use -- and then VERIFIED: the reconstruction's
@@ -12,8 +12,19 @@ implied removal set must equal the set the tool actually removed, read for read.
 match, no clusters.json is written and the tool scores read-level only rather than being given
 a partition it did not produce.
 
-  native partition   : cd-hit-dup (.clstr), seqkit (-D), triededup (uniq2dup)
-  reconstruct+verify : fastx, fastuniq, fastq-dupaway, clumpify
+  native partition   : cd-hit-dup (.clstr), seqkit (-D), triededup (uniq2dup),
+                       pbmarkdup (DUPLICATE=<representative> in the read name)
+  reconstruct+verify : fastx, fastq-dupaway
+  read-level only    : clumpify
+
+Reconstruction is applied ONLY where grouping by identical sequence is the tool's DOCUMENTED
+criterion: FASTX Collapser "collapses identical sequences ... maintaining reads counts"
+(FASTX-Toolkit docs), and fastq-dupaway's `tight` mode "compare sequences directly, sequences of
+different lengths are considered different" (its own --help).
+
+It is NOT applied to clumpify, whose documented criterion is a substitution budget (subs=N)
+rather than identity. Grouping by identical sequence would report a partition it never produced,
+so it is scored read-level only with pair-level left n/a.
 
 Sequences are compared by 128-bit blake2b digest, not by storing the sequence, so a 1M-read
 722bp dataset costs ~16 MB of keys instead of ~1 GB.
@@ -28,7 +39,14 @@ from collections import OrderedDict, defaultdict
 
 
 def _open(p):
-    return gzip.open(p, "rt") if p.endswith(".gz") else open(p)
+    """Open text, gzipped or not, decided by the MAGIC BYTES rather than the extension.
+
+    pbmarkdup requires an output name ending .fq.gz but writes it uncompressed, so trusting the
+    suffix raises "not in gzip format" on a file that is perfectly readable.
+    """
+    with open(p, "rb") as fh:
+        magic = fh.read(2)
+    return gzip.open(p, "rt") if magic == b"\x1f\x8b" else open(p)
 
 
 def digest(seq):
@@ -100,6 +118,44 @@ def parse_seqkit_dupnum(path):
             if len(ids) >= 2:
                 clusters.append((ids[0], ids))
     return clusters
+
+
+def parse_pbmarkdup(path):
+    """pbmarkdup's marked output, where each duplicate names its representative in the header:
+
+        @<read id> du:Z:<representative read id> ds:i:<molecule count>
+
+    du:Z: is the documented "representative read name" tag and ds:i: the molecule count; the
+    released tool writes them into FASTQ headers as well as BAM. Some versions/formats spell the
+    same thing as DUPLICATE=<rep> DS=<count>, so both are accepted.
+
+    Only duplicates carry the tag and it never points at the read's own id, so the mapping is
+    unambiguous: a tagged read was removed and belongs to the cluster of the read it names. That
+    is a native partition -- no reconstruction, and nothing inferred about pbmarkdup's criterion.
+    """
+    reps, removed = OrderedDict(), set()
+    with _open(path) as f:
+        while True:
+            h = f.readline()
+            if not h:
+                break
+            f.readline(); f.readline(); f.readline()      # seq, +, qual
+            fields = h[1:].rstrip("\n").split()
+            if not fields:
+                continue
+            rid = fields[0]
+            rep = None
+            for t in fields[1:]:
+                if t.startswith("du:Z:"):
+                    rep = t[5:]; break
+                if t.startswith("DUPLICATE="):
+                    rep = t.split("=", 1)[1]; break
+            if rep is None or rep == rid:
+                continue
+            removed.add(rid)
+            reps.setdefault(rep, [rep]).append(rid)
+    clusters = [(r, m) for r, m in reps.items() if len(m) >= 2]
+    return clusters, removed
 
 
 def parse_triededup_uniq2dup(path):
@@ -194,8 +250,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tool", required=True,
-                    choices=["fastx", "fastuniq", "cdhitdup", "seqkit",
-                             "clumpify", "dupaway", "triededup"])
+                    choices=["fastx", "cdhitdup", "seqkit", "clumpify", "dupaway",
+                             "triededup", "pbmarkdup"])
     ap.add_argument("--reads", required=True, help="the input FASTQ the tool was run on")
     ap.add_argument("--survivors", default="", help="tool's deduplicated FASTQ/FASTA output")
     ap.add_argument("--native", default="", help="tool's native grouping file (.clstr / -D / uniq2dup)")
@@ -204,6 +260,14 @@ def main():
     args = ap.parse_args()
 
     print(f"[{args.tool}] adapting -> {args.out_prefix}_{{clusters.json,dups.txt}}")
+
+    # ---- pbmarkdup: representative named in each duplicate's read name ------------------
+    if args.tool == "pbmarkdup":
+        if not os.path.exists(args.marked):
+            sys.exit(f"ERROR: --marked {args.marked} not found")
+        clusters, removed = parse_pbmarkdup(args.marked)
+        write_outputs(args.out_prefix, clusters, removed, "native grouping")
+        return
 
     # ---- tools that report their own grouping -----------------------------------------
     if args.tool in ("cdhitdup", "seqkit", "triededup"):
@@ -230,7 +294,7 @@ def main():
                     f.readline(); f.readline(); f.readline()
         survivors = set(all_read_ids(args.reads)) - removed
     else:
-        # ---- survivor-set tools: fastx, fastuniq, dupaway ------------------------------
+        # ---- survivor-set tools: fastx, dupaway ----------------------------------------
         if not os.path.exists(args.survivors):
             sys.exit(f"ERROR: --survivors {args.survivors} not found")
         if args.tool == "fastx":

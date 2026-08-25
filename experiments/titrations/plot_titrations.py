@@ -34,12 +34,31 @@ import numpy as np
 import pandas as pd
 
 # Panel order; labels match the synthetic-benchmark figures so the two read as one set.
+# Duplo first, then the reference-based tools, then the exact/substitution matchers.
 TOOL_ORDER = OrderedDict([
     ("duplo", "Duplo"),
     ("picard", "Picard"),
     ("samtools", "samtools"),
     ("blat", "TLS-BLAT"),
+    ("pbmarkdup", "pbmarkdup"),
+    ("fastx", "FASTX"),
+    ("cdhitdup", "CD-HIT-DUP"),
+    ("seqkit", "seqkit"),
+    ("clumpify", "Clumpify"),
+    ("triededup", "TrieDedup"),
+    ("dupaway", "dupaway"),
 ])
+
+
+# The headline 2x2: Duplo against the three reference-based deduplicators. Fixed rather than
+# derived from what ran, so this figure means the same thing regardless of --tools. Every tool,
+# these four included, additionally gets its own standalone figure.
+CORE_TOOLS = [
+    ("duplo", "Duplo"),
+    ("blat", "TLS-BLAT"),
+    ("picard", "Picard"),
+    ("samtools", "samtools"),
+]
 
 SAMPLE_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*"]
 
@@ -133,8 +152,18 @@ def main():
 
     global_anchor = anchor_of(df)
 
-    fig, axes = plt.subplots(2, 2, figsize=(13, 9), sharex=True, sharey=True)
-    for ax, (tool, label) in zip(axes.ravel(), TOOL_ORDER.items()):
+    # Y bounds computed once from ALL tools and applied to every figure, so a per-tool plot can
+    # be laid beside the 4-panel one -- or beside another tool's -- and read on the same scale.
+    # The ideal-decay reference keeps falling past the last data point; left to autoscale it
+    # would add several empty decades below the data.
+    obs = df[args.metric].to_numpy(dtype=float)
+    obs = obs[np.isfinite(obs) & (obs > 0)]
+    ylim = ((10 ** np.floor(np.log10(obs.min())) / 2,
+             10 ** np.ceil(np.log10(obs.max())) * 2) if obs.size else None)
+
+    def draw_panel(ax, tool, label):
+        """Render one tool onto ax. Shared by the 4-panel figure and the per-tool figures so
+        the two can never drift apart in styling or in what they draw."""
         sub_tool = df[df["Tool"] == tool]
         ax.set_title(label, fontsize=12, loc="left", fontweight="bold")
         ax.set_yscale("log")
@@ -142,11 +171,13 @@ def main():
         ax.set_xticks(xs)
         ax.set_xticklabels([name for _, name in ticks], rotation=45, ha="right")
         ax.margins(x=0.03)
+        if ylim:
+            ax.set_ylim(*ylim)
 
         if sub_tool.empty:
             ax.text(0.5, 0.5, "no data", transform=ax.transAxes,
                     ha="center", va="center", color="0.5")
-            continue
+            return
 
         for i, smp in enumerate(samples):
             s = sub_tool[sub_tool["SampleGroup"] == smp]
@@ -165,19 +196,17 @@ def main():
                 ax.plot(xs, decay, color="0.35", linestyle=(0, (4, 3)), linewidth=1.4,
                         zorder=1, label="ideal 10x decay")
 
-    # Bound y to the observed counts. The ideal-decay reference keeps falling past the last
-    # data point, and left to autoscale it would add several empty decades below the data.
-    obs = df[args.metric].to_numpy(dtype=float)
-    obs = obs[np.isfinite(obs) & (obs > 0)]
-    if obs.size:
-        axes[0, 0].set_ylim(10 ** np.floor(np.log10(obs.min())) / 2,
-                            10 ** np.ceil(np.log10(obs.max())) * 2)
+    ylabel = f"{args.metric}\n(post-dedup, log$_{{10}}$)"
+    present = set(df["Tool"].unique())
 
+    # ---- the headline figure: Duplo against the three reference-based tools ----------------
+    fig, axes = plt.subplots(2, 2, figsize=(13, 9), sharex=True, sharey=True, squeeze=False)
+    for ax, (tool, label) in zip(axes.ravel(), CORE_TOOLS):
+        draw_panel(ax, tool, label)
     for ax in axes[1, :]:
         ax.set_xlabel("titration point")
     for ax in axes[:, 0]:
-        ax.set_ylabel(f"{args.metric}\n(post-dedup, log$_{{10}}$)")
-
+        ax.set_ylabel(ylabel)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     if handles:
         fig.legend(handles, labels, loc="lower center", ncol=min(len(labels), 6),
@@ -185,7 +214,30 @@ def main():
     fig.suptitle("Serum titration: post-deduplication on-target read counts", y=0.98)
     fig.tight_layout(rect=(0, 0.05, 1, 0.96))
     fig.savefig(args.out_png, dpi=120, bbox_inches="tight")
-    print(f"wrote {args.out_png}")
+    plt.close(fig)
+    print(f"wrote {args.out_png}  ({', '.join(l for _, l in CORE_TOOLS)})")
+
+    # ---- one standalone figure per tool -----------------------------------------------------
+    # Every tool that produced rows, including the four above, so each has a full-size figure
+    # that can be dropped into a supplement on its own.
+    ordered = [(t, l) for t, l in TOOL_ORDER.items() if t in present]
+    ordered += [(t, t) for t in sorted(present - set(TOOL_ORDER))]
+    stem, ext = os.path.splitext(args.out_png)
+    for tool, label in ordered:
+        f1, ax = plt.subplots(figsize=(7.0, 4.6))
+        draw_panel(ax, tool, label)
+        ax.set_xlabel("titration point")
+        ax.set_ylabel(ylabel)
+        h, l = ax.get_legend_handles_labels()
+        if h:
+            f1.legend(h, l, loc="lower center", ncol=min(len(l), 6), frameon=False,
+                      bbox_to_anchor=(0.5, -0.02))
+        f1.suptitle("Serum titration: post-deduplication on-target read counts", y=0.99)
+        f1.tight_layout(rect=(0, 0.06, 1, 0.95))
+        out = f"{stem}_{tool}{ext}"
+        f1.savefig(out, dpi=120, bbox_inches="tight")
+        plt.close(f1)
+        print(f"wrote {out}")
 
 
 if __name__ == "__main__":

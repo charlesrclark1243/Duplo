@@ -19,3 +19,14 @@ dependencies:
   - matplotlib
   - requests          # get_ref.py (optional host-reference download)
   - beautifulsoup4    # get_ref.py
+
+  # Third-party deduplicators. Each emits a deduplicated FASTQ that goes through the same
+  # host/viral chain as Duplo, Picard and samtools, so the curves are directly comparable.
+  # TrieDedup is not packaged anywhere; run_titrations.sh clones it from GitHub and it depends
+  # on pandas, already required above.
+  - fastx_toolkit     # fastx_collapser
+  - cd-hit-auxtools   # cd-hit-dup
+  - seqkit            # seqkit rmdup, and read filtering by ID
+  - bbmap             # clumpify.sh
+  - fastq-dupaway     # fastq-dupaway
+  - pbmarkdup         # PacBio reference-free duplicate marking (HiFi-oriented)

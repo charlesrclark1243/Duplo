@@ -1,8 +1,22 @@
 # Serum titration experiment
 
 Measures how much on-target signal each deduplicator preserves across a log-10 titration
-series, comparing **Duplo**, **Picard MarkDuplicates**, **samtools markdup**, and
-**TELSVirus-BLAT**.
+series, comparing **Duplo** against nine others:
+
+- **reference-based** — Picard MarkDuplicates, samtools markdup, TELSVirus-BLAT
+- **exact / substitution** — FASTX Collapser, CD-HIT-DUP, seqkit rmdup, BBTools Clumpify,
+  TrieDedup, fastq-dupaway
+
+FastUniq is deliberately **not** included: it is documented as a short-read tool ("FastUniq: A
+Fast De Novo Duplicates Removal Tool for Paired Short Reads", Xu et al. 2012, PLoS ONE
+7(12):e52249, evaluated on 35–75 bp Illumina reads) and its released source fixes the maximum
+sequence length at 2000 characters (`FASTQ_SEQUENCE_MAX_LENGTH` in `source/fastq.h`), so it
+cannot process reads of this length.
+
+Every tool goes through the **same** host-removal and viral-alignment chain, so the curves are
+directly comparable; `--tools` selects a subset. The exact-match group deliberately decides on
+an IUPAC→N normalised copy of the reads but emits the **original** reads for the IDs it keeps,
+so each tool feeds minimap2 byte-identical sequences and only the surviving subset differs.
 
 This analysis needs a host genome and a viral panel — exactly the references Duplo itself
 deliberately does not use. Rather than reintroduce them into the workflow, the 13 TELSVirus
@@ -86,11 +100,16 @@ an interrupted run resumes.
 SAM/BAM intermediates are deleted as soon as they are consumed; pass `--keep-intermediates` to
 retain them (they are large).
 
-## The figure
+## The figures
 
-A **2×2 grid, one panel per deduplicator**; within a panel, **one line per sample**. x =
-titration points, y = post-dedup on-target read count on a **log₁₀** axis. All four panels
-share both axes, so they compare directly.
+`titrations_on_target.png` is a **2×2 grid** of the four reference-based tools — Duplo,
+TLS-BLAT, Picard, samtools — with **one line per sample**. x = titration points, y = post-dedup
+on-target read count on a **log₁₀** axis. All four panels share both axes.
+
+Alongside it, **every tool also gets its own full-size figure**,
+`titrations_on_target_<tool>.png`, including the four above. The y-axis bounds are computed once
+across all tools and applied to every figure, so any two can be laid side by side and read on
+the same scale.
 
 ### Ideal decay
 

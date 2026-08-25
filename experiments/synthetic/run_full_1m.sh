@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Full 1M-read deduplication benchmark: Duplo against ten other deduplicators.
+# Full 1M-read deduplication benchmark: Duplo against eleven other deduplicators.
 #
-#   coordinate-based : Picard MarkDuplicates, samtools markdup
+#   coordinate-based : Picard MarkDuplicates, samtools markdup, FastDup
 #   alignment-based  : TLS-BLAT (the TELSVirus main-branch pipeline)
-#   exact / substitution : FASTX Collapser, FastUniq, CD-HIT-DUP, seqkit rmdup,
-#                          BBTools Clumpify, TrieDedup, fastq-dupaway
+#   reference-free   : pbmarkdup
+#   exact / substitution : FASTX Collapser, CD-HIT-DUP, seqkit rmdup, BBTools Clumpify,
+#                          TrieDedup, fastq-dupaway
 #
 # Runs them all on the RAmpSim synthetic dataset (1M reads x 3 read-accuracy levels), scores
 # pair-level AND read-level precision/recall/F1 for each, writes the numbers to a TSV, and
@@ -67,7 +68,8 @@ ENDPOINT_ANI="${ENDPOINT_ANI:-0.70}"
 SEQ_EDIT_FRAC="${SEQ_EDIT_FRAC:-0.30}"
 
 # ---- third-party baselines (Step 4) ----------------------------------------
-# Seven further deduplicators, all substitution- or exact-match based. They ship in
+# Seven further deduplicators. pbmarkdup is alignment-based but reference-free; the rest are
+# substitution- or exact-match based. They ship in
 # experiments/synthetic/environment.yaml alongside the rest of the benchmark stack.
 # RUN_BASELINES=0 skips the whole step.
 RUN_BASELINES="${RUN_BASELINES:-1}"
@@ -76,6 +78,37 @@ CLUMPIFY_SUBS="${CLUMPIFY_SUBS:-2}"     # clumpify max substitutions (its own de
 CLUMPIFY_MEM="${CLUMPIFY_MEM:-16g}"
 TRIEDEDUP_DIR="${TRIEDEDUP_DIR:-$WORKSPACE/TrieDedup}"
 TRIEDEDUP_URL="${TRIEDEDUP_URL:-https://github.com/lolrenceH/TrieDedup.git}"
+
+# Selective re-runs. --step1-only and --baselines-only each restrict the run to their own step
+# and are STACKABLE; giving both runs Steps 1 and 4 and skips 2 and 3. Whatever is skipped is
+# read back out of SCORES.tsv rather than recomputed, so it cannot be disturbed -- and Duplo and
+# TLS-BLAT, the expensive rows, are never re-scored. Only the selected methods' rows are
+# rewritten; SCORES.txt is regenerated from the merged file and the FULL table (every method) is
+# printed either way.
+BASELINES_ONLY="${BASELINES_ONLY:-0}"
+STEP1_ONLY="${STEP1_ONLY:-0}"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --baselines-only) BASELINES_ONLY=1; shift ;;
+        --step1-only)     STEP1_ONLY=1; shift ;;
+        -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+                   echo
+                   echo "  --step1-only       re-run only Picard / samtools / FastDup"
+                   echo "  --baselines-only   re-run only the third-party baselines"
+                   echo "                     (stackable; each updates just its own rows in SCORES.tsv)"
+                   exit 0 ;;
+        *) echo "Unknown argument: $1" >&2; exit 1 ;;
+    esac
+done
+# SELECTIVE means "some steps were explicitly chosen"; anything not chosen is skipped.
+SELECTIVE=0
+[ "$BASELINES_ONLY" = "1" ] || [ "$STEP1_ONLY" = "1" ] && SELECTIVE=1
+UPDATE_GROUPS=""
+if [ "$STEP1_ONLY" = "1" ]; then UPDATE_GROUPS="markdup"; fi
+if [ "$BASELINES_ONLY" = "1" ]; then
+    RUN_BASELINES=1        # the whole point of the flag
+    UPDATE_GROUPS="${UPDATE_GROUPS:+$UPDATE_GROUPS,}baselines"
+fi
 
 source ~/miniconda3/etc/profile.d/conda.sh
 conda activate "$CONDA_ENV"
@@ -87,13 +120,14 @@ log() { echo "[$(date +%H:%M:%S)] $*"; }
 [ -d "$DATASET" ] || { echo "ERROR: dataset $DATASET missing." >&2
                        echo "  Generate it with experiments/synthetic/datagen/run_pipeline.sh" >&2; exit 1; }
 
-if [ ! -d "$TELSVIRUS_REPO" ]; then
+if [ ! -d "$TELSVIRUS_REPO" ] && { [ "$SELECTIVE" != "1" ] || [ "$STEP1_ONLY" = "1" ]; }; then
   log "cloning TELSVirus (TLS-BLAT baseline) -> $TELSVIRUS_REPO"
   git clone --branch main "$TELSVIRUS_URL" "$TELSVIRUS_REPO" || log "  clone FAILED - BLAT will be skipped"
 fi
 
 RUN_BLAT=1
 [ -d "$TELSVIRUS_REPO" ] || RUN_BLAT=0
+[ "$SELECTIVE" = "1" ] && RUN_BLAT=0
 
 # TLS-BLAT is the MAIN-branch pipeline. The clone above is skipped when the directory already
 # exists, so this can resolve to a checkout sitting on some other branch -- and on a
@@ -153,13 +187,15 @@ done
 # ----------------------------------------------------------------------------
 # Step 1: Picard MarkDuplicates + samtools markdup (align to the viral ref, mark).
 # ----------------------------------------------------------------------------
-if [ "$RUN_MARKDUP" = "1" ]; then
-  log "Step 1: Picard + samtools"
+if [ "$RUN_MARKDUP" = "1" ] && { [ "$SELECTIVE" != "1" ] || [ "$STEP1_ONLY" = "1" ]; }; then
+  log "Step 1: Picard + samtools + FastDup"
   for acc in "${ACCS[@]}"; do
     log "  markdup $acc"
     bash "$HERE/markdup.sh" "$DATASET/$acc/dedup.fq.gz" "$MARKDUP_DIR/$acc" "$VIRAL_REF" \
       || log "  markdup $acc FAILED"
   done
+elif [ "$SELECTIVE" = "1" ]; then
+  log "Step 1: SKIPPED (not selected)"
 else
   log "Step 1: SKIPPED (no viral reference)"
 fi
@@ -167,6 +203,9 @@ fi
 # ----------------------------------------------------------------------------
 # Step 2: Duplo.
 # ----------------------------------------------------------------------------
+if [ "$SELECTIVE" = "1" ]; then
+  log "Step 2: SKIPPED (not selected)"
+else
 log "Step 2: Duplo"
 for acc in "${ACCS[@]}"; do
   log "  Duplo $acc (length_tol=${LT[$acc]} jaccard=${JAC[$acc]} seq_edit_frac=$SEQ_EDIT_FRAC endpoint_ani=$ENDPOINT_ANI)"
@@ -180,6 +219,7 @@ for acc in "${ACCS[@]}"; do
       "$REPO/results/full_1m_duplo/fullbench/${acc}_clusters.json" \
     || log "  Duplo $acc FAILED"
 done
+fi
 
 # ----------------------------------------------------------------------------
 # Step 3: TLS-BLAT (all-vs-all BLAT within read-length clusters, TELSVirus main).
@@ -208,6 +248,8 @@ EOF
         "results/full_1m_blat/fullbench/${acc}_clusters.json" ) \
       || log "  BLAT $acc FAILED"
   done
+elif [ "$SELECTIVE" = "1" ]; then
+  log "Step 3: SKIPPED (not selected)"
 else
   log "Step 3: SKIPPED (no TELSVirus clone)"
 fi
@@ -215,22 +257,29 @@ fi
 # ----------------------------------------------------------------------------
 # Step 4: seven third-party deduplicators.
 #
-# FASTX Collapser, FastUniq, CD-HIT-DUP, seqkit rmdup, BBTools Clumpify, TrieDedup,
-# fastq-dupaway. Each emits, per accuracy, the two artifacts the scorer consumes:
+# pbmarkdup, FASTX Collapser, CD-HIT-DUP, seqkit rmdup, BBTools Clumpify, TrieDedup,
+# fastq-dupaway.
+# Each emits, per accuracy, the two artifacts the scorer consumes:
 #     {acc}_{tool}_dups.txt        read IDs the tool removed   -> read-level
 #     {acc}_{tool}_clusters.json   the tool's partition        -> pair-level
 #
 # cd-hit-dup (.clstr), seqkit (-D) and TrieDedup (uniq2dup) report their grouping natively.
-# The rest return only survivors, so baselines/adapters.py reconstructs the partition by exact
-# sequence and VERIFIES it reproduces that tool's own removal set read-for-read; on a mismatch
-# it writes no clusters.json and the tool is scored read-level only rather than credited with
-# a partition it never produced.
+# FASTX and fastq-dupaway return only survivors, so baselines/adapters.py reconstructs the
+# partition by exact sequence -- which is those two tools' DOCUMENTED criterion -- and VERIFIES
+# it reproduces the tool's own removal set read-for-read; on a mismatch it writes no
+# clusters.json and the tool is scored read-level only.
+#
+# FastUniq is NOT included. It is documented as a short-read tool ("FastUniq: A Fast De Novo
+# Duplicates Removal Tool for Paired Short Reads", Xu et al. 2012, PLoS ONE 7(12):e52249,
+# evaluated on 35-75bp Illumina reads) and its released source fixes the maximum sequence length
+# at 2000 characters (FASTQ_SEQUENCE_MAX_LENGTH in source/fastq.h), so it cannot process reads
+# of this length at all.
 #
 # ----------------------------------------------------------------------------
 ADAPT="$HERE/baselines/adapters.py"
-if [ "$RUN_BASELINES" = "1" ]; then
+if [ "$RUN_BASELINES" = "1" ] && { [ "$SELECTIVE" != "1" ] || [ "$BASELINES_ONLY" = "1" ]; }; then
   log "Step 4: third-party baselines"
-  for b in seqkit cd-hit-dup fastq-dupaway fastx_collapser fastuniq clumpify.sh; do
+  for b in seqkit cd-hit-dup fastq-dupaway fastx_collapser clumpify.sh pbmarkdup; do
     command -v "$b" >/dev/null || { log "  $b not on PATH - skipping baselines"
       log "  update the env: conda env update -f $HERE/environment.yaml"; RUN_BASELINES=0; break; }
   done
@@ -258,68 +307,48 @@ if [ "$RUN_BASELINES" = "1" ]; then
     # data reverse-complement matching finds exactly 0 additional duplicates (measured: 4391
     # either way over 50k reads) -- RAmpSim emits reads in a consistent orientation. The flag
     # bought nothing and only added an unexplained deviation to the method record.
-    log "  $acc [1/7] seqkit rmdup"
+    # pbmarkdup, PacBio's reference-free duplicate marker. It is the closest baseline to Duplo
+    # in approach -- its documented scheme compares reads of similar length, checks minimiser
+    # similarity, aligns the first and last 250bp in both directions, and clusters -- and it
+    # names the representative of every duplicate in the read itself
+    # (DUPLICATE=<rep> DS=<count>), so it yields a native partition.
+    #
+    # SCOPE: documented for HiFi reads ("pbmarkdup takes ... HiFi reads"), and explicitly not
+    # CLR. acc099 is HiFi-grade; acc090 and acc095 are below that accuracy, so its rows there
+    # are outside its stated design range and should be read as such.
+    #
+    # The output extension must be .bam/.xml/.fa.gz/.fq.gz -- a plain .fastq is rejected.
+    log "  $acc [1/7] pbmarkdup"
+    rm -f "$WORK/pbmarkdup_out.fq.gz"
+    if pbmarkdup "$FQ" "$WORK/pbmarkdup_out.fq.gz" --clobber -j "$CORES" \
+         > "$WORK/pbmarkdup.log" 2>&1 && [ -s "$WORK/pbmarkdup_out.fq.gz" ]; then
+      python3 "$ADAPT" --tool pbmarkdup --reads "$FQ" --marked "$WORK/pbmarkdup_out.fq.gz" \
+          --out-prefix "$BASELINES_DIR/${acc}_pbmarkdup" || log "    pbmarkdup adapter FAILED"
+    else
+      log "    pbmarkdup FAILED on this dataset - no rows will be scored for it"
+      log "    (see $WORK/pbmarkdup.log)"
+    fi
+
+    log "  $acc [2/7] seqkit rmdup"
     seqkit rmdup -s -D "$WORK/seqkit_dup.txt" -o "$WORK/seqkit_out.fq" "$FQ" 2>&1 | tail -1
     python3 "$ADAPT" --tool seqkit --reads "$FQ" --native "$WORK/seqkit_dup.txt" \
         --out-prefix "$BASELINES_DIR/${acc}_seqkit" || log "    seqkit adapter FAILED"
 
-    log "  $acc [2/7] cd-hit-dup (-e $CDHIT_E)"
+    log "  $acc [3/7] cd-hit-dup (-e $CDHIT_E)"
     cd-hit-dup -i "$FQ" -o "$WORK/cdhit_out.fq" -e "$CDHIT_E" > "$WORK/cdhit.log" 2>&1
     python3 "$ADAPT" --tool cdhitdup --reads "$FQ" --native "$WORK/cdhit_out.fq.clstr" \
         --out-prefix "$BASELINES_DIR/${acc}_cdhitdup" || log "    cd-hit-dup adapter FAILED"
 
-    log "  $acc [3/7] fastq-dupaway"
+    log "  $acc [4/7] fastq-dupaway"
     fastq-dupaway -i "$FQ" -o "$WORK/dupaway_out.fq" --format fastq \
         --compare-seq tight > "$WORK/dupaway.log" 2>&1
     python3 "$ADAPT" --tool dupaway --reads "$FQ" --survivors "$WORK/dupaway_out.fq" \
         --out-prefix "$BASELINES_DIR/${acc}_dupaway" || log "    dupaway adapter FAILED"
 
-    log "  $acc [4/7] fastx_collapser"
+    log "  $acc [5/7] fastx_collapser"
     fastx_collapser -i "$FQ" -o "$WORK/fastx_out.fa" -Q33 > "$WORK/fastx.log" 2>&1
     python3 "$ADAPT" --tool fastx --reads "$FQ" --survivors "$WORK/fastx_out.fa" \
         --out-prefix "$BASELINES_DIR/${acc}_fastx" || log "    fastx adapter FAILED"
-
-    # FastUniq needs two deviations, both recorded here so they are visible in the method log
-    # rather than implied by the numbers:
-    #
-    #  1. It is PAIRED-END ONLY -- -i names two FASTQ files whose reads are in the same order,
-    #     and a pair is a duplicate when BOTH mates match. There is no single-end mode.
-    #     Supplying the reads as both mates reduces that criterion to exact single-end sequence
-    #     identity, which is the faithful single-end reading of the tool.
-    #  2. It requires FIXED-LENGTH reads and errors out on a variable-length file ("Error in
-    #     Reading pair-end FASTQ sequence!"). Reads are therefore binned by exact length and the
-    #     tool run per bin. This is LOSSLESS, not an approximation: FastUniq removes reads whose
-    #     sequences are byte-identical, and byte-identical sequences necessarily have equal
-    #     length, so no cross-bin duplicate can exist for it to miss.
-    #
-    # A bin that fails is counted and reported -- never silently passed through as "no
-    # duplicates", which would understate FastUniq's removals and flatter it on precision.
-    log "  $acc [5/7] fastuniq (paired-mate substitution + per-length bins -- see comment)"
-    FUB="$WORK/fastuniq_bins"; rm -rf "$FUB"; mkdir -p "$FUB"
-    awk -v d="$FUB" 'NR%4==1{h=$0} NR%4==2{s=$0} NR%4==3{p=$0} NR%4==0{
-        f=d "/len_" length(s) ".fq"
-        print h >> f; print s >> f; print p >> f; print $0 >> f; close(f)}' "$FQ"
-    : > "$WORK/fastuniq_out.fq"
-    fu_fail=0; fu_bins=0
-    for b in "$FUB"/len_*.fq; do
-      fu_bins=$((fu_bins+1))
-      if [ "$(( $(wc -l < "$b") / 4 ))" -lt 2 ]; then cat "$b" >> "$WORK/fastuniq_out.fq"; continue; fi
-      cp "$b" "$FUB/mate2.fq"
-      printf '%s\n%s\n' "$b" "$FUB/mate2.fq" > "$FUB/list.txt"
-      if fastuniq -i "$FUB/list.txt" -t q -o "$FUB/o1.fq" -p "$FUB/o2.fq" 2>>"$WORK/fastuniq.log" \
-         && [ -s "$FUB/o1.fq" ]; then
-        cat "$FUB/o1.fq" >> "$WORK/fastuniq_out.fq"
-      else
-        fu_fail=$((fu_fail+1)); cat "$b" >> "$WORK/fastuniq_out.fq"
-      fi
-    done
-    if [ "$fu_fail" -gt 0 ]; then
-      log "    WARNING: fastuniq failed on $fu_fail of $fu_bins length bins; those reads were"
-      log "             passed through undeduplicated, so its recall here is a LOWER BOUND."
-    fi
-    python3 "$ADAPT" --tool fastuniq --reads "$FQ" --survivors "$WORK/fastuniq_out.fq" \
-        --out-prefix "$BASELINES_DIR/${acc}_fastuniq" || log "    fastuniq adapter FAILED"
-    rm -rf "$FUB"
 
     log "  $acc [6/7] clumpify (subs=$CLUMPIFY_SUBS)"
     clumpify.sh -Xmx"$CLUMPIFY_MEM" in="$FQ" out="$WORK/clumpify_marked.fq" \
@@ -327,39 +356,75 @@ if [ "$RUN_BASELINES" = "1" ]; then
     python3 "$ADAPT" --tool clumpify --reads "$FQ" --marked "$WORK/clumpify_marked.fq" \
         --out-prefix "$BASELINES_DIR/${acc}_clumpify" || log "    clumpify adapter FAILED"
 
-    log "  $acc [7/7] TrieDedup"
+    # TrieDedup, on the WHOLE file, using the C++ implementation.
+    #
+    # Not per length bin: whether the trie can merge reads of unequal length is not stated in
+    # the paper or the tool's docs, so binning by length cannot be justified as lossless and
+    # would risk suppressing merges the tool would otherwise make.
+    #
+    # 'cpp' rather than 'python': the Python trie recurses once per base and dies with
+    # RecursionError on any read longer than Python's 1000-frame limit, which is 16% of reads
+    # here. Both implementations ship with the tool and support the same uniq2dup output.
+    #
+    # If it cannot process the dataset (its paper reports ~32x the memory of pairwise
+    # comparison), that is reported as a failure rather than worked around.
+    log "  $acc [7/7] TrieDedup (cpp, whole file -- see comment)"
     if [ ! -d "$TRIEDEDUP_DIR" ]; then
       log "    cloning $TRIEDEDUP_URL"
       git clone --depth 1 "$TRIEDEDUP_URL" "$TRIEDEDUP_DIR" >/dev/null 2>&1 \
         || log "    clone FAILED"
     fi
     if [ -d "$TRIEDEDUP_DIR" ]; then
-      ( cd "$TRIEDEDUP_DIR" && python3 TrieDedupWrapper.py python trie "$FQ" \
-          uniq2dup "$WORK/triededup_uniq2dup.txt" ) > "$WORK/triededup.log" 2>&1
-      if [ -s "$WORK/triededup_uniq2dup.txt" ]; then
+      # TrieDedupWrapper SKIPS its run and exits 0 when the output already exists and is >=100
+      # bytes (a resume feature), so a stale file would be silently reused.
+      rm -f "$WORK/triededup_uniq2dup.txt"
+      if ( cd "$TRIEDEDUP_DIR" && python3 TrieDedupWrapper.py cpp trie "$FQ" \
+             uniq2dup "$WORK/triededup_uniq2dup.txt" ) > "$WORK/triededup.log" 2>&1 \
+         && [ -s "$WORK/triededup_uniq2dup.txt" ]; then
         python3 "$ADAPT" --tool triededup --reads "$FQ" \
             --native "$WORK/triededup_uniq2dup.txt" \
             --out-prefix "$BASELINES_DIR/${acc}_triededup" || log "    triededup adapter FAILED"
       else
-        log "    TrieDedup produced no output - see $WORK/triededup.log"
+        log "    TrieDedup FAILED on this dataset - no rows will be scored for it"
+        log "    (see $WORK/triededup.log)"
       fi
     fi
+
   done
 else
   log "Step 4: baselines SKIPPED"
 fi
 
 # ----------------------------------------------------------------------------
-# Step 5: score every tool at pair- and read-level, write TSV, print the table.
+# Step 5: score, write TSV, print the table.
+#
+# In a selective run this MERGES: only the selected groups' rows are recomputed and rewritten,
+# every other method's rows are carried over from the file, and the table printed and saved to
+# SCORES.txt is rendered from the merged result -- so it shows all methods, not just the ones
+# that were re-run. The scorer names anything that ends up with no rows at all.
 # ----------------------------------------------------------------------------
-log "Step 5: scoring"
-python3 "$HERE/score_full_1m.py" \
-  --dataset "$DATASET" \
-  --markdup-dir "$MARKDUP_DIR" \
-  --duplo-dir "$DUPLO_DIR" \
-  --blat-dir "$([ "$RUN_BLAT" = "1" ] && echo "$BLAT_DIR")" \
-  --baselines-dir "$([ "$RUN_BASELINES" = "1" ] && echo "$BASELINES_DIR")" \
-  --tsv "$OUTDIR/SCORES.tsv" \
-  | tee "$OUTDIR/SCORES.txt"
+if [ "$SELECTIVE" = "1" ]; then
+  [ -s "$OUTDIR/SCORES.tsv" ] || { echo "ERROR: a selective re-run needs an existing $OUTDIR/SCORES.tsv" >&2
+                                   echo "  run the full benchmark once first." >&2; exit 1; }
+  log "Step 5: scoring (updating: $UPDATE_GROUPS)"
+  python3 "$HERE/score_full_1m.py" \
+    --dataset "$DATASET" \
+    --markdup-dir "$MARKDUP_DIR" \
+    --duplo-dir "$DUPLO_DIR" \
+    --baselines-dir "$BASELINES_DIR" \
+    --tsv "$OUTDIR/SCORES.tsv" \
+    --update "$UPDATE_GROUPS" \
+    | tee "$OUTDIR/SCORES.txt"
+else
+  log "Step 5: scoring"
+  python3 "$HERE/score_full_1m.py" \
+    --dataset "$DATASET" \
+    --markdup-dir "$MARKDUP_DIR" \
+    --duplo-dir "$DUPLO_DIR" \
+    --blat-dir "$([ "$RUN_BLAT" = "1" ] && echo "$BLAT_DIR")" \
+    --baselines-dir "$([ "$RUN_BASELINES" = "1" ] && echo "$BASELINES_DIR")" \
+    --tsv "$OUTDIR/SCORES.tsv" \
+    | tee "$OUTDIR/SCORES.txt"
+fi
 
 log "Done -> $OUTDIR/SCORES.tsv (machine-readable), $OUTDIR/SCORES.txt (table)"

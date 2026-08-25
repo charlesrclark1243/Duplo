@@ -24,4 +24,20 @@ samtools markdup "${PREFIX}.sorted.bam" "${PREFIX}.smdup.bam"
 
 samtools view -f 0x400 "${PREFIX}.picard.bam" | cut -f1 | sort -u > "${PREFIX}.picard_dups.txt"
 samtools view -f 0x400 "${PREFIX}.smdup.bam"  | cut -f1 | sort -u > "${PREFIX}.smdup_dups.txt"
-echo "${PREFIX}: picard=$(wc -l < "${PREFIX}.picard_dups.txt") samtools=$(wc -l < "${PREFIX}.smdup_dups.txt")"
+
+# FastDup: a third coordinate-based marker over the same sorted BAM. Its own --help states it
+# "Use[s] the same algorithm as picard MarkDuplicates and output[s] identical results", so it is
+# a performance reimplementation rather than a different criterion -- its rows are EXPECTED to
+# match Picard's, and a divergence would mean one of the two is not behaving as documented.
+FASTDUP_N="skipped"
+if command -v fastdup >/dev/null 2>&1; then
+  if fastdup --input "${PREFIX}.sorted.bam" --output "${PREFIX}.fastdup.bam" \
+             --metrics "${PREFIX}.fastdup_metrics.txt" --num-threads 8 >/dev/null 2>&1; then
+    samtools view -f 0x400 "${PREFIX}.fastdup.bam" | cut -f1 | sort -u > "${PREFIX}.fastdup_dups.txt"
+    FASTDUP_N=$(wc -l < "${PREFIX}.fastdup_dups.txt")
+  else
+    FASTDUP_N="FAILED"
+  fi
+fi
+
+echo "${PREFIX}: picard=$(wc -l < "${PREFIX}.picard_dups.txt") samtools=$(wc -l < "${PREFIX}.smdup_dups.txt") fastdup=${FASTDUP_N}"

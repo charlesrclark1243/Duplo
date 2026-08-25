@@ -134,8 +134,8 @@ def marked_txt(p):
 
 # (file-prefix, display label) for the third-party deduplicators, in table order.
 BASELINE_TOOLS = [
+    ("pbmarkdup", "pbmarkdup"),
     ("fastx",     "FASTX"),
-    ("fastuniq",  "FastUniq"),
     ("cdhitdup",  "CD-HIT-DUP"),
     ("seqkit",    "seqkit"),
     ("clumpify",  "Clumpify"),
@@ -143,11 +143,82 @@ BASELINE_TOOLS = [
     ("dupaway",   "dupaway"),
 ]
 
+# Coordinate-based markers, all scored off the same sorted BAM (Step 1 of run_full_1m.sh).
+MARKDUP_METHODS = ["picard", "samtools", "FastDup"]
+BASELINE_LABELS = [l for _, l in BASELINE_TOOLS]
+
+# Method groups that can be recomputed on their own and merged back into an existing TSV.
+UPDATE_GROUPS = {"markdup": MARKDUP_METHODS, "baselines": BASELINE_LABELS}
+
+# Row order within each accuracy x scope block, so a merged table reads like a full run.
+METHOD_ORDER = MARKDUP_METHODS + ["Duplo", "TLS-BLAT"] + BASELINE_LABELS
+
 SCOPES = [
     ("viral",      lambda ft, r: ft.get(r) == "TELSEQ"),
     ("background", lambda ft, r: ft.get(r) == "BG"),
     ("overall",    lambda ft, r: r in ft),
 ]
+
+
+def rows_from_tsv(path):
+    """Read a previously written SCORES.tsv back into the in-memory row form.
+
+    'NA' triples become None, so a method that was pair-level n/a stays n/a rather than being
+    resurrected as zeros.
+    """
+    out = []
+    with open(path) as fh:
+        next(fh, None)
+        for ln in fh:
+            c = ln.rstrip("\n").split("\t")
+            if len(c) < 9:
+                continue
+            trio = lambda a, b, d: None if c[a] == "NA" else (float(c[a]), float(c[b]), float(c[d]))
+            out.append((c[0], c[1], c[2], trio(3, 4, 5), trio(6, 7, 8)))
+    return out
+
+
+def merge_rows(old_rows, new_rows, recomputed):
+    """Replace rows for the recomputed methods, keeping every other method's rows from the file.
+
+    Ordering is rebuilt canonically (accuracy, then scope, then METHOD_ORDER) so the merged file
+    and the table read the same as a full run, regardless of the order rows were written in.
+    """
+    # Drop rows for any method no longer in METHOD_ORDER as well as the ones being replaced.
+    # Without that, retiring a tool leaves its rows in the TSV for good: FastUniq was removed
+    # from the harness and its stale rows still merged forward, so the table kept reporting a
+    # tool that is no longer run.
+    retired = sorted({r[2] for r in old_rows if r[2] not in METHOD_ORDER})
+    if retired:
+        print(f"note: dropping rows for retired method(s): {', '.join(retired)}")
+    kept = [r for r in old_rows if r[2] in METHOD_ORDER and r[2] not in recomputed]
+    merged = kept + list(new_rows)
+
+    scope_order = [s for s, _ in SCOPES]
+    def key(r):
+        acc, scope, meth = r[0], r[1], r[2]
+        return (acc,
+                scope_order.index(scope) if scope in scope_order else len(scope_order),
+                METHOD_ORDER.index(meth) if meth in METHOD_ORDER else len(METHOD_ORDER),
+                meth)
+    merged.sort(key=key)
+
+    # A method neither re-run nor present in the file vanishes from the table silently. That is
+    # how FastDup -- a Step 1 method, which --baselines-only skips -- produced no rows at all
+    # after it was added. Name anything missing and say which group would populate it.
+    present = {r[2] for r in merged}
+    missing = [m for m in METHOD_ORDER if m not in present]
+    if missing:
+        print(f"WARNING: no rows for {', '.join(missing)} -- absent from the TSV and not "
+              f"recomputed here.")
+        for grp, members in UPDATE_GROUPS.items():
+            need = [m for m in missing if m in members]
+            if need:
+                print(f"         {', '.join(need)}: re-run with --update {grp}")
+        other = [m for m in missing if not any(m in v for v in UPDATE_GROUPS.values())]
+        if other:
+            print(f"         {', '.join(other)}: only produced by a full run.")
+    return merged
 
 
 def main():
@@ -161,31 +232,69 @@ def main():
                          "third-party deduplicators (optional)")
     ap.add_argument("--tsv", default="", help="also write the table here as TSV")
     ap.add_argument("--accs", nargs="+", default=["acc090", "acc095", "acc099"])
+    ap.add_argument("--update", default="",
+                    help="comma list of method GROUPS to recompute and merge into an existing "
+                         "--tsv: 'markdup' (picard, samtools, FastDup) and/or 'baselines'. Rows "
+                         "for every other method are carried over from the file untouched, and "
+                         "the printed table is rendered from the merged result so it still shows "
+                         "all methods. Requires --tsv to exist.")
     args = ap.parse_args()
 
     base = args.markdup_dir
     d2c = args.duplo_dir
     blat = args.blat_dir
 
+    # Re-scoring only the baselines must not silently drop the other tools: their rows are read
+    # back from the existing TSV rather than recomputed, which also avoids re-reading the
+    # multi-GB sorted BAMs that picard/samtools scoring needs.
+    update = [g.strip() for g in args.update.split(",") if g.strip()]
+    bad = [g for g in update if g not in UPDATE_GROUPS]
+    if bad:
+        raise SystemExit(f"--update: unknown group(s) {', '.join(bad)}; "
+                         f"choose from {', '.join(UPDATE_GROUPS)}")
+    if update:
+        if not args.tsv or not os.path.exists(args.tsv):
+            raise SystemExit("--update needs an existing --tsv to merge into")
+        if "baselines" in update and not args.baselines_dir:
+            raise SystemExit("--update baselines needs --baselines-dir")
+    recomputed = {m for g in update for m in UPDATE_GROUPS[g]}
+
     rows = []
     for acc in args.accs:
         fam, ftype = load_truth(f"{args.dataset}/{acc}/truth.tsv")
-        cbam = clusters_bam(f"{base}/{acc}.sorted.bam")
-        cd2c = clusters_json(f"{d2c}/{acc}_clusters.json")
-        cblat = clusters_json(f"{blat}/{acc}_clusters.json") if blat else None
-        if cblat is not None:
-            cblat = cc_partition(cblat)
-        methods = {
-            "picard":   (cbam, marked_txt(f"{base}/{acc}.picard_dups.txt")),
-            "samtools": (cbam, marked_txt(f"{base}/{acc}.smdup_dups.txt")),
-            "Duplo":    (cd2c, marked_from_clusters(cd2c) if cd2c is not None else None),
-            "TLS-BLAT": (cblat, marked_from_clusters(cblat) if cblat is not None else None),
-        }
+        if update:
+            # Selective mode: build only the groups being refreshed. Duplo and TLS-BLAT are
+            # never in a group, so they are always carried over from the TSV rather than
+            # recomputed -- which is the point, since re-scoring them is the expensive part.
+            methods = {}
+            if "markdup" in update:
+                cbam = clusters_bam(f"{base}/{acc}.sorted.bam")
+                methods["picard"]   = (cbam, marked_txt(f"{base}/{acc}.picard_dups.txt"))
+                methods["samtools"] = (cbam, marked_txt(f"{base}/{acc}.smdup_dups.txt"))
+                methods["FastDup"]  = (cbam, marked_txt(f"{base}/{acc}.fastdup_dups.txt"))
+        else:
+            cbam = clusters_bam(f"{base}/{acc}.sorted.bam")
+            cd2c = clusters_json(f"{d2c}/{acc}_clusters.json")
+            cblat = clusters_json(f"{blat}/{acc}_clusters.json") if blat else None
+            if cblat is not None:
+                cblat = cc_partition(cblat)
+            methods = {
+                "picard":   (cbam, marked_txt(f"{base}/{acc}.picard_dups.txt")),
+                "samtools": (cbam, marked_txt(f"{base}/{acc}.smdup_dups.txt")),
+                # FastDup's own --help states it "Use[s] the same algorithm as picard
+                # MarkDuplicates and output[s] identical results", so it shares Picard's
+                # pair-level source (coordinate position-groups from the same sorted BAM) and
+                # differs only in its own flagged-read set. Its rows are expected to match
+                # Picard's; a divergence means one of the two is not behaving as documented.
+                "FastDup":  (cbam, marked_txt(f"{base}/{acc}.fastdup_dups.txt")),
+                "Duplo":    (cd2c, marked_from_clusters(cd2c) if cd2c is not None else None),
+                "TLS-BLAT": (cblat, marked_from_clusters(cblat) if cblat is not None else None),
+            }
         # Third-party baselines. Each contributes a dups.txt (removed read IDs) and, when its
         # partition could be established, a clusters.json. A tool with dups.txt but no
         # clusters.json is scored read-level only -- see baselines/adapters.py, which refuses to
         # invent a partition it could not verify against the tool's own removals.
-        if args.baselines_dir:
+        if args.baselines_dir and (not update or "baselines" in update):
             for tool, label in BASELINE_TOOLS:
                 dups = marked_txt(f"{args.baselines_dir}/{acc}_{tool}_dups.txt")
                 if dups is None:
@@ -205,12 +314,27 @@ def main():
                 rl = read_level(marked, fam, size, keep) if marked is not None else None
                 rows.append((acc, scope, meth, pl, rl))
 
+    if update:
+        rows = merge_rows(rows_from_tsv(args.tsv), rows, recomputed)
+
+    # A selective run rewrites the canonical results file IN PLACE, carrying most of its rows
+    # over from the copy being replaced. Keep the previous version so a bad merge is recoverable.
+    if update and args.tsv and os.path.exists(args.tsv):
+        bak = args.tsv + ".bak"
+        with open(args.tsv) as src, open(bak, "w") as dst:
+            dst.write(src.read())
+        print(f"backed up previous scores -> {bak}")
+
     if args.tsv:
         with open(args.tsv, "w") as fh:
             fh.write("accuracy\tscope\tmethod\tpair_P\tpair_R\tpair_F1\tread_P\tread_R\tread_F1\n")
             for acc, scope, meth, pl, rl in rows:
-                p = "NA\tNA\tNA" if pl is None else f"{pl[0]:.4f}\t{pl[1]:.4f}\t{pl[2]:.4f}"
-                r = "NA\tNA\tNA" if rl is None else f"{rl[0]:.4f}\t{rl[1]:.4f}\t{rl[2]:.4f}"
+                # 6dp, not 4: --update-baselines re-reads the non-recomputed rows from this file
+                # and prints them at 3dp, and 4dp storage can round the other way on the way back
+                # (0.99949 -> "0.9995" -> prints 1.000 instead of 0.999). 6dp makes the round
+                # trip display-stable, so a merged table matches a full run digit for digit.
+                p = "NA\tNA\tNA" if pl is None else f"{pl[0]:.6f}\t{pl[1]:.6f}\t{pl[2]:.6f}"
+                r = "NA\tNA\tNA" if rl is None else f"{rl[0]:.6f}\t{rl[1]:.6f}\t{rl[2]:.6f}"
                 fh.write(f"{acc}\t{scope}\t{meth}\t{p}\t{r}\n")
 
     print_table(rows, args.accs)

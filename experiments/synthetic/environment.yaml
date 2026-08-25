@@ -28,11 +28,12 @@ dependencies:
 
   # Third-party deduplicators (Step 4). All are substitution- or exact-match based.
   - fastx_toolkit     # fastx_collapser
-  - fastuniq          # fastuniq  (paired-end + fixed-length only; see run_full_1m.sh Step 4)
   - cd-hit-auxtools   # cd-hit-dup
   - seqkit            # seqkit rmdup
   - bbmap             # clumpify.sh
   - fastq-dupaway     # fastq-dupaway
+  - pbmarkdup         # PacBio reference-free duplicate marking (HiFi-oriented)
+  - fastdup           # coordinate-based; reimplements Picard MarkDuplicates
   # TrieDedup is not packaged anywhere; run_full_1m.sh clones it from GitHub. It is a Python
   # tool and depends on pandas, which is already pulled in below for scoring.
 

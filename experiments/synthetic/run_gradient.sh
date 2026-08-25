@@ -57,7 +57,13 @@ SCORES="${SCORES:-$OUTDIR/gradient_scores${TAG}.tsv}"
 PLOT_PREFIX="${PLOT_PREFIX:-gradient_grid${TAG}}"
 
 # The only Duplo knob the endpoint filter still exposes.
-export ENDPOINT_ANI_THRESHOLD="${ENDPOINT_ANI_THRESHOLD:-0.5}"
+#
+# 0.70, matching the full-1M benchmark. This was 0.5, which was harmless only while the binary
+# applied a flat 0.30 edit ceiling that pinned the effective threshold at 0.70 no matter what
+# was configured. The current binary derives the edit budget from the threshold, so 0.5 now
+# means 0.5 -- and on a 60bp anchor record that admits 30 edits, which makes the anchor graph
+# dense enough that Leiden stops subdividing at all.
+export ENDPOINT_ANI_THRESHOLD="${ENDPOINT_ANI_THRESHOLD:-0.7}"
 
 # Cells are seed-deterministic, so a re-run with different Duplo params should reuse them
 # rather than re-extract (faster, and it cannot disturb data other runs are scored against).
@@ -66,7 +72,15 @@ REUSE_CELLS="${REUSE_CELLS:-1}"
 # Which tools to run. markdup and BLAT do not depend on any Duplo parameter, so when only the
 # Duplo config changed, TOOLS=Duplo reuses their existing outputs (scoring reads them off disk)
 # instead of recomputing them for hours.
-TOOLS="${TOOLS:-markdup,Duplo,BLAT}"
+TOOLS="${TOOLS:-markdup,Duplo,BLAT,baselines}"
+
+# Third-party baselines (step 2b). They read only the cell's reads, never a Duplo parameter,
+# so a sweep that varies only Duplo settings can drop "baselines" from TOOLS and reuse them.
+CDHIT_E="${CDHIT_E:-0}"                 # cd-hit-dup max mismatches (its own default)
+CLUMPIFY_SUBS="${CLUMPIFY_SUBS:-2}"     # clumpify max substitutions (its own default)
+CLUMPIFY_MEM="${CLUMPIFY_MEM:-16g}"
+TRIEDEDUP_DIR="${TRIEDEDUP_DIR:-$WORKSPACE/TrieDedup}"
+TRIEDEDUP_URL="${TRIEDEDUP_URL:-https://github.com/lolrenceH/TrieDedup.git}"
 
 # Snakemake tracks neither the config file nor the C++ binaries as rule inputs, so an existing
 # {acc}_clusters.json looks up to date even when the parameters or the binary changed -- a
@@ -152,6 +166,8 @@ fi
 
 IFS=',' read -ra TOOL_LIST <<< "$TOOLS"
 for tool in "${TOOL_LIST[@]}"; do
+    # baselines are not RUNLIST-driven; step 2b below runs them directly
+    [ "$tool" = "baselines" ] && continue
     case "$tool" in
         markdup) jobs="$MARKDUP_JOBS" ;;
         *)       jobs="$SNAKE_JOBS" ;;
@@ -159,6 +175,96 @@ for tool in "${TOOL_LIST[@]}"; do
     echo "  -> $tool (jobs=$jobs)"
     python3 "$HERE/run_batches.py" --runlist "$RUNLIST" --repo "$REPO" --tools "$tool" --jobs "$jobs"
 done
+
+# ---- 2b. third-party baselines, per cell x accuracy ----
+# Seven deduplicators (pbmarkdup is reference-free; the rest exact/substitution), emitting the same two artifacts the full-1M
+# benchmark uses: {acc}_{tool}_dups.txt (removed read IDs) and, where the partition could be
+# established, {acc}_{tool}_clusters.json. They land beside markdup's outputs in the cell dir,
+# which is where score_gradient.py looks.
+#
+# These do not depend on any Duplo parameter, so a sweep that only varies Duplo settings can
+# skip them with BASELINES=0 and reuse what is already there.
+if [[ ",$TOOLS," == *",baselines,"* ]]; then
+  echo "[2b/4] third-party baselines ..."
+  ADAPT="$HERE/baselines/adapters.py"
+  _missing=""
+  for b in seqkit cd-hit-dup fastq-dupaway fastx_collapser clumpify.sh pbmarkdup; do
+    command -v "$b" >/dev/null || _missing="$_missing $b"
+  done
+  if [ -n "$_missing" ]; then
+    echo "      missing:$_missing - skipping baselines (conda env update -f $HERE/environment.yaml)" >&2
+  else
+    if [ ! -d "$TRIEDEDUP_DIR" ]; then
+      git clone --depth 1 "$TRIEDEDUP_URL" "$TRIEDEDUP_DIR" >/dev/null 2>&1 \
+        || echo "      TrieDedup clone FAILED - it will be skipped" >&2
+    fi
+    while IFS=$'\t' read -r lbl _rest; do
+      [ "$lbl" = "label" ] && continue
+      for acc in acc090 acc095 acc099; do
+        RFQ="$CHAIN/$lbl/reads/$acc/reads.fq.gz"
+        [ -s "$RFQ" ] || continue
+        CELL="$CHAIN/$lbl"
+        # Skip a cell/accuracy already done: unlike Duplo these outputs cannot go stale from a
+        # config change, since no baseline reads the Duplo config.
+        [ -s "$CELL/${acc}_seqkit_dups.txt" ] && [ "$FORCE" != "1" ] && continue
+        W="$CELL/_bl_$acc"; mkdir -p "$W"
+        FQ="$W/norm.fastq"
+        [ -s "$FQ" ] || zcat "$RFQ" \
+          | awk 'NR%4==2 { gsub(/[^ACGTNacgtn]/, "N") } { print }' > "$FQ"
+
+        # pbmarkdup: reference-free, and names each duplicate's representative in the read
+        # header (du:Z:), so it yields a native partition. Documented for HiFi reads, so acc090
+        # and acc095 are below its stated design accuracy.
+        rm -f "$W/pbmarkdup.fq.gz"
+        if pbmarkdup "$FQ" "$W/pbmarkdup.fq.gz" --clobber -j 8 >>"$W/log" 2>&1 \
+           && [ -s "$W/pbmarkdup.fq.gz" ]; then
+          python3 "$ADAPT" --tool pbmarkdup --reads "$FQ" --marked "$W/pbmarkdup.fq.gz" \
+              --out-prefix "$CELL/${acc}_pbmarkdup" >>"$W/log" 2>&1
+        else
+          echo "      pbmarkdup FAILED on $lbl/$acc (see $W/log)" >&2
+        fi
+
+        seqkit rmdup -s -D "$W/seqkit_dup.txt" -o /dev/null "$FQ" >>"$W/log" 2>&1
+        python3 "$ADAPT" --tool seqkit --reads "$FQ" --native "$W/seqkit_dup.txt" \
+            --out-prefix "$CELL/${acc}_seqkit" >>"$W/log" 2>&1
+
+        cd-hit-dup -i "$FQ" -o "$W/cdhit.fq" -e "$CDHIT_E" >>"$W/log" 2>&1
+        python3 "$ADAPT" --tool cdhitdup --reads "$FQ" --native "$W/cdhit.fq.clstr" \
+            --out-prefix "$CELL/${acc}_cdhitdup" >>"$W/log" 2>&1
+
+        fastq-dupaway -i "$FQ" -o "$W/dupaway.fq" --format fastq --compare-seq tight >>"$W/log" 2>&1
+        python3 "$ADAPT" --tool dupaway --reads "$FQ" --survivors "$W/dupaway.fq" \
+            --out-prefix "$CELL/${acc}_dupaway" >>"$W/log" 2>&1
+
+        fastx_collapser -i "$FQ" -o "$W/fastx.fa" -Q33 >>"$W/log" 2>&1
+        python3 "$ADAPT" --tool fastx --reads "$FQ" --survivors "$W/fastx.fa" \
+            --out-prefix "$CELL/${acc}_fastx" >>"$W/log" 2>&1
+
+        clumpify.sh -Xmx"$CLUMPIFY_MEM" in="$FQ" out="$W/clumped.fq" \
+            markduplicates=t subs="$CLUMPIFY_SUBS" threads=8 >>"$W/log" 2>&1
+        python3 "$ADAPT" --tool clumpify --reads "$FQ" --marked "$W/clumped.fq" \
+            --out-prefix "$CELL/${acc}_clumpify" >>"$W/log" 2>&1
+
+        # TrieDedup: whole file, 'cpp' implementation. Not binned -- whether the trie can merge
+        # reads of unequal length is undocumented, so binning cannot be justified as lossless.
+        # 'cpp' because the Python trie recurses once per base and hits Python's 1000-frame
+        # limit on long reads. The wrapper SKIPS and exits 0 if the output already exists and is
+        # >=100 bytes, so it is removed first.
+        if [ -d "$TRIEDEDUP_DIR" ]; then
+          rm -f "$W/td.txt"
+          if ( cd "$TRIEDEDUP_DIR" && python3 TrieDedupWrapper.py cpp trie "$FQ" \
+                 uniq2dup "$W/td.txt" ) >>"$W/log" 2>&1 && [ -s "$W/td.txt" ]; then
+            python3 "$ADAPT" --tool triededup --reads "$FQ" \
+                --native "$W/td.txt" --out-prefix "$CELL/${acc}_triededup" >>"$W/log" 2>&1
+          else
+            echo "      TrieDedup FAILED on $lbl/$acc (see $W/log)" >&2
+          fi
+        fi
+        rm -f "$W/norm.fastq" "$W"/*.fq "$W"/*.fq.gz "$W"/*.fa "$W"/*.clstr 2>/dev/null
+      done
+    done < "$CHAIN/grid.tsv"
+  fi
+fi
 
 # ---- 3. score all four at pair- and read-level ----
 echo "[3/4] scoring ..."

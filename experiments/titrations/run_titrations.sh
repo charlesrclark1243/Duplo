@@ -42,8 +42,18 @@ STRAIN_DB=""
 SFTCLP_CUTOFF="0.5"
 THREADS="$(nproc 2>/dev/null || echo 8)"
 OUTDIR="$REPO/results/titrations"
-TOOLS="duplo,picard,samtools"
+TOOLS="duplo,picard,samtools,pbmarkdup,seqkit,cdhitdup,dupaway,fastx,clumpify,triededup"
 KEEP_INTERMEDIATES=0
+
+# Third-party baselines. adapters.py is shared with the synthetic benchmark -- it is the one
+# place that knows each tool's output format, so the two experiments cannot disagree about
+# what a given tool removed.
+ADAPT="${ADAPT:-$REPO/experiments/synthetic/baselines/adapters.py}"
+CDHIT_E="${CDHIT_E:-0}"                 # cd-hit-dup max mismatches (its own default)
+CLUMPIFY_SUBS="${CLUMPIFY_SUBS:-2}"     # clumpify max substitutions (its own default)
+CLUMPIFY_MEM="${CLUMPIFY_MEM:-16g}"
+TRIEDEDUP_DIR="${TRIEDEDUP_DIR:-$(dirname "$REPO")/TrieDedup}"
+TRIEDEDUP_URL="${TRIEDEDUP_URL:-https://github.com/lolrenceH/TrieDedup.git}"
 
 usage() {
     sed -n '3,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -119,6 +129,29 @@ for t in minimap2 samtools bgzip python3; do
 done
 if [[ ",$TOOLS," == *",picard,"* ]] && ! command -v picard >/dev/null; then
     die "picard not on PATH but requested in --tools"
+fi
+
+# Each requested baseline must be present BEFORE any alignment starts: a missing binary
+# discovered on the last titration point would waste the whole run.
+declare -A _BL_BIN=( [seqkit]=seqkit [cdhitdup]=cd-hit-dup [dupaway]=fastq-dupaway
+                     [fastx]=fastx_collapser [clumpify]=clumpify.sh [pbmarkdup]=pbmarkdup )
+for t in "${!_BL_BIN[@]}"; do
+    if [[ ",$TOOLS," == *",$t,"* ]] && ! command -v "${_BL_BIN[$t]}" >/dev/null; then
+        die "${_BL_BIN[$t]} not on PATH but '$t' requested in --tools
+  update the env: conda env update -f $HERE/environment.yaml"
+    fi
+done
+if [[ ",$TOOLS," == *",seqkit,"* ]] || [[ ",$TOOLS," == *",cdhitdup,"* ]] \
+   || [[ ",$TOOLS," == *",dupaway,"* ]] || [[ ",$TOOLS," == *",fastx,"* ]] \
+   || [[ ",$TOOLS," == *",clumpify,"* ]] || [[ ",$TOOLS," == *",pbmarkdup,"* ]] \
+   || [[ ",$TOOLS," == *",triededup,"* ]]; then
+    command -v seqkit >/dev/null || die "seqkit is required to filter survivor reads by ID"
+    [ -f "$ADAPT" ] || die "adapters.py not found at $ADAPT (set ADAPT=...)"
+fi
+if [[ ",$TOOLS," == *",triededup,"* ]] && [ ! -d "$TRIEDEDUP_DIR" ]; then
+    log "cloning TrieDedup -> $TRIEDEDUP_DIR"
+    git clone --depth 1 "$TRIEDEDUP_URL" "$TRIEDEDUP_DIR" >/dev/null 2>&1 \
+        || die "TrieDedup clone failed; drop 'triededup' from --tools or set TRIEDEDUP_DIR"
 fi
 
 # ---------------------------------------------------------------------------
@@ -208,6 +241,97 @@ markdup_fastq() {
 }
 
 # ---------------------------------------------------------------------------
+# baseline_fastq <trimmed.fq.gz> <workdir> <titration> <tool> <shared_work_dir>
+#
+# The six third-party deduplicators, each reduced to the same artifact the other tools
+# produce: a deduplicated FASTQ for the host/viral chain.
+#
+# Two properties are deliberate:
+#
+#  * The tool DECIDES on an IUPAC->N normalised copy (fastx_collapser aborts on any non-ACGTN
+#    base), but the emitted FASTQ contains the ORIGINAL reads for the surviving IDs. Every
+#    tool therefore feeds minimap2 byte-identical sequences and only the SUBSET differs, so a
+#    curve can never move because of normalisation.
+#  * Survivors are derived from the tool's removal set via adapters.py rather than from the
+#    tool's own output file, so tools that rewrite headers (fastx_collapser emits '>N-count')
+#    or emit FASTA still yield a valid FASTQ.
+#
+# Nothing here may write to stdout: the caller captures it to get the output path.
+# ---------------------------------------------------------------------------
+baseline_fastq() {
+    local reads="$1" wd="$2" s="$3" tool="$4" shared="$5"
+    local out="$wd/${s}_dedup.fastq.gz"
+    [ -s "$out" ] && { echo "$out"; return 0; }
+
+    local log="$wd/${s}_${tool}.log"
+    local fq="$shared/${s}_norm.fastq"
+
+    # Normalised copy, built once per titration point and reused by all seven tools.
+    if [ ! -s "$fq" ]; then
+        zcat "$reads" | awk 'NR%4==2 { gsub(/[^ACGTNacgtn]/, "N") } { print }' > "$fq" || return 1
+    fi
+
+    local pfx="$wd/${s}_${tool}"
+    case "$tool" in
+        seqkit)
+            seqkit rmdup -s -D "$wd/${s}_seqkit_dup.txt" -o /dev/null "$fq" >>"$log" 2>&1
+            python3 "$ADAPT" --tool seqkit --reads "$fq" \
+                --native "$wd/${s}_seqkit_dup.txt" --out-prefix "$pfx" >>"$log" 2>&1 || return 1 ;;
+        cdhitdup)
+            cd-hit-dup -i "$fq" -o "$wd/${s}_cdhit.fq" -e "$CDHIT_E" >>"$log" 2>&1
+            python3 "$ADAPT" --tool cdhitdup --reads "$fq" \
+                --native "$wd/${s}_cdhit.fq.clstr" --out-prefix "$pfx" >>"$log" 2>&1 || return 1 ;;
+        dupaway)
+            fastq-dupaway -i "$fq" -o "$wd/${s}_dupaway.fq" --format fastq \
+                --compare-seq tight >>"$log" 2>&1
+            python3 "$ADAPT" --tool dupaway --reads "$fq" \
+                --survivors "$wd/${s}_dupaway.fq" --out-prefix "$pfx" >>"$log" 2>&1 || return 1 ;;
+        fastx)
+            fastx_collapser -i "$fq" -o "$wd/${s}_fastx.fa" -Q33 >>"$log" 2>&1
+            python3 "$ADAPT" --tool fastx --reads "$fq" \
+                --survivors "$wd/${s}_fastx.fa" --out-prefix "$pfx" >>"$log" 2>&1 || return 1 ;;
+        pbmarkdup)
+            # Reference-free; names each duplicate's representative in the read header (du:Z:).
+            # Documented for HiFi reads. Output extension must be .fq.gz (it may still write
+            # uncompressed; the adapter sniffs the magic bytes).
+            rm -f "$wd/${s}_pbmd.fq.gz"
+            pbmarkdup "$fq" "$wd/${s}_pbmd.fq.gz" --clobber -j "$THREADS" >>"$log" 2>&1 \
+                && [ -s "$wd/${s}_pbmd.fq.gz" ] || return 1
+            python3 "$ADAPT" --tool pbmarkdup --reads "$fq" \
+                --marked "$wd/${s}_pbmd.fq.gz" --out-prefix "$pfx" >>"$log" 2>&1 || return 1 ;;
+        clumpify)
+            clumpify.sh -Xmx"$CLUMPIFY_MEM" in="$fq" out="$wd/${s}_clumped.fq" \
+                markduplicates=t subs="$CLUMPIFY_SUBS" threads="$THREADS" >>"$log" 2>&1
+            python3 "$ADAPT" --tool clumpify --reads "$fq" \
+                --marked "$wd/${s}_clumped.fq" --out-prefix "$pfx" >>"$log" 2>&1 || return 1 ;;
+        triededup)
+            # Whole file, 'cpp' implementation. Not binned: whether the trie can merge reads of
+            # unequal length is undocumented, so binning cannot be justified as lossless. 'cpp'
+            # because the Python trie recurses once per base and hits Python's 1000-frame limit.
+            # The wrapper SKIPS and exits 0 if the output exists and is >=100 bytes, so remove it.
+            [ -d "$TRIEDEDUP_DIR" ] || return 1
+            rm -f "$wd/${s}_td.txt"
+            ( cd "$TRIEDEDUP_DIR" && python3 TrieDedupWrapper.py cpp trie "$fq" \
+                uniq2dup "$wd/${s}_td.txt" ) >>"$log" 2>&1 || return 1
+            [ -s "$wd/${s}_td.txt" ] || return 1
+            python3 "$ADAPT" --tool triededup --reads "$fq" \
+                --native "$wd/${s}_td.txt" --out-prefix "$pfx" >>"$log" 2>&1 || return 1 ;;
+        *) return 1 ;;
+    esac
+
+    # Emit the ORIGINAL reads for everything the tool did not remove.
+    [ -s "${pfx}_dups.txt" ] || : > "${pfx}_dups.txt"
+    seqkit grep -v -f "${pfx}_dups.txt" "$reads" 2>>"$log" \
+        | bgzip -@ "$THREADS" -c > "$out" || return 1
+
+    if [ "$KEEP_INTERMEDIATES" != "1" ]; then
+        rm -f "$wd/${s}_seqkit_dup.txt" "$wd/${s}_cdhit.fq"* "$wd/${s}_dupaway.fq" \
+              "$wd/${s}_fastx.fa" "$wd/${s}_clumped.fq" "$wd/${s}_td.txt"
+    fi
+    echo "$out"
+}
+
+# ---------------------------------------------------------------------------
 IFS=',' read -ra TOOL_LIST <<< "$TOOLS"
 MERGED="$OUTDIR/titrations.tsv"
 : > "$MERGED.parts"
@@ -224,6 +348,9 @@ for ddir in "${DUPLO_DIRS[@]}"; do
     log "  ${#TITR[@]} titration points: ${TITR[*]}"
 
     swd="$OUTDIR/$sample"; mkdir -p "$swd/pre_dedup"
+    # Normalised copies, built once per titration point and shared by all six baselines
+    # (the tool loop is tools-outer, so each point is revisited seven times).
+    BLSHARED="$swd/_baseline_shared"; mkdir -p "$BLSHARED"
 
     # ---- pre-dedup pass (the trimmed reads, before any deduplication) ----
     log "  [pre-dedup] host removal + viral alignment"
@@ -255,6 +382,11 @@ for ddir in "${DUPLO_DIRS[@]}"; do
                     log "    $s: $tool markdup"
                     dfq="$(markdup_fastq "$ddir/${s}_trimmed.fastq.gz" "$twd" "$s" "$tool")" \
                         || { log "    $s: $tool markdup FAILED"; continue; }
+                    ;;
+                seqkit|cdhitdup|dupaway|fastx|clumpify|triededup|pbmarkdup)
+                    log "    $s: $tool"
+                    dfq="$(baseline_fastq "$ddir/${s}_trimmed.fastq.gz" "$twd" "$s" "$tool" "$BLSHARED")" \
+                        || { log "    $s: $tool FAILED (see $twd/${s}_${tool}.log)"; continue; }
                     ;;
                 *) log "    unknown tool '$tool'"; continue ;;
             esac
