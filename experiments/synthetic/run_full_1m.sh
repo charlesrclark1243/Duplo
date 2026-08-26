@@ -87,15 +87,23 @@ TRIEDEDUP_URL="${TRIEDEDUP_URL:-https://github.com/lolrenceH/TrieDedup.git}"
 # printed either way.
 BASELINES_ONLY="${BASELINES_ONLY:-0}"
 STEP1_ONLY="${STEP1_ONLY:-0}"
+# --exclude: skip named tools entirely. Their EXISTING rows in SCORES.tsv are preserved rather
+# than dropped, so excluding a tool never destroys a result you already have -- it just does not
+# refresh it. Names are the artifact prefixes: pbmarkdup, seqkit, cdhitdup, dupaway, fastx,
+# clumpify, triededup.
+EXCLUDE="${EXCLUDE:-}"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --baselines-only) BASELINES_ONLY=1; shift ;;
         --step1-only)     STEP1_ONLY=1; shift ;;
+        --exclude)        EXCLUDE="${EXCLUDE:+$EXCLUDE,}$2"; shift 2 ;;
         -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
                    echo
                    echo "  --step1-only       re-run only Picard / samtools / FastDup"
                    echo "  --baselines-only   re-run only the third-party baselines"
                    echo "                     (stackable; each updates just its own rows in SCORES.tsv)"
+                   echo "  --exclude LIST     skip these tools, e.g. --exclude triededup"
+                   echo "                     (their existing rows are preserved, not dropped)"
                    exit 0 ;;
         *) echo "Unknown argument: $1" >&2; exit 1 ;;
     esac
@@ -136,6 +144,8 @@ fi
 cd "$REPO"
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
+# want_tool <name> -- false when the tool is in --exclude
+want_tool() { case ",$EXCLUDE," in *",$1,"*) return 1 ;; esac; return 0; }
 
 # ---- prerequisites ---------------------------------------------------------
 # DATASET defaults to a sibling of the repo, which is right on a workstation and usually wrong
@@ -151,8 +161,18 @@ for _acc in "${ACCS[@]}"; do
 done
 
 if [ ! -d "$TELSVIRUS_REPO" ] && { [ "$SELECTIVE" != "1" ] || [ "$STEP1_ONLY" = "1" ]; }; then
-  log "cloning TELSVirus (TLS-BLAT baseline) -> $TELSVIRUS_REPO"
-  git clone --branch main "$TELSVIRUS_URL" "$TELSVIRUS_REPO" || log "  clone FAILED - BLAT will be skipped"
+  log "cloning TELSVirus (TLS-BLAT baseline + viral panel) -> $TELSVIRUS_REPO"
+  if git clone --branch main "$TELSVIRUS_URL" "$TELSVIRUS_REPO"; then
+    # The viral panel is git-lfs tracked (*.fasta in .gitattributes). A plain clone leaves a
+    # ~130-byte pointer, minimap2 then "aligns" against that text stub, and every coordinate
+    # based tool reports ZERO duplicates -- which looks like a result rather than a broken
+    # input. Fetch the real objects.
+    log "  fetching git-lfs objects (the viral panel is LFS-tracked)"
+    ( cd "$TELSVIRUS_REPO" && git lfs install --local >/dev/null 2>&1; git lfs pull ) \
+      || log "  git lfs pull FAILED - the viral reference will be a pointer, not a FASTA"
+  else
+    log "  clone FAILED - BLAT will be skipped"
+  fi
 fi
 
 RUN_BLAT=1
@@ -190,12 +210,21 @@ if [ "$RUN_BLAT" = "1" ]; then
     RUN_BLAT=0
   fi
 fi
+# Validate the reference is a real FASTA, not an unfetched git-lfs pointer. Checking only for
+# existence is not enough: a pointer file exists, passes -f, and silently produces a BAM with no
+# alignments, so Picard/samtools/FastDup all report 0 duplicates as though that were the answer.
+RUN_MARKDUP=1
 if [ ! -f "$VIRAL_REF" ]; then
-  echo "WARNING: viral reference $VIRAL_REF missing (needs git-lfs in the TELSVirus clone)." >&2
-  echo "         Picard and samtools will be skipped." >&2
+  echo "WARNING: viral reference $VIRAL_REF missing." >&2
+  echo "         Picard, samtools and FastDup will be skipped." >&2
   RUN_MARKDUP=0
-else
-  RUN_MARKDUP=1
+elif [ "$(head -c 1 "$VIRAL_REF" 2>/dev/null)" != ">" ]; then
+  echo "ERROR: $VIRAL_REF is not a FASTA -- it is almost certainly an unfetched git-lfs pointer" >&2
+  echo "       ($(head -c 60 "$VIRAL_REF" 2>/dev/null | tr -d '\n'))" >&2
+  echo "  Fetch it:  git -C $TELSVIRUS_REPO lfs install --local && git -C $TELSVIRUS_REPO lfs pull" >&2
+  echo "  Aligning against a pointer yields an empty BAM and a spurious '0 duplicates' result," >&2
+  echo "  so this is fatal rather than a warning." >&2
+  exit 1
 fi
 
 READS="$OUTDIR/reads"
@@ -348,76 +377,105 @@ if [ "$RUN_BASELINES" = "1" ]; then
     # are outside its stated design range and should be read as such.
     #
     # The output extension must be .bam/.xml/.fa.gz/.fq.gz -- a plain .fastq is rejected.
-    log "  $acc [1/7] pbmarkdup"
-    rm -f "$WORK/pbmarkdup_out.fq.gz"
-    if pbmarkdup "$FQ" "$WORK/pbmarkdup_out.fq.gz" --clobber -j "$CORES" \
-         > "$WORK/pbmarkdup.log" 2>&1 && [ -s "$WORK/pbmarkdup_out.fq.gz" ]; then
-      python3 "$ADAPT" --tool pbmarkdup --reads "$FQ" --marked "$WORK/pbmarkdup_out.fq.gz" \
-          --out-prefix "$BASELINES_DIR/${acc}_pbmarkdup" || log "    pbmarkdup adapter FAILED"
-    else
-      log "    pbmarkdup FAILED on this dataset - no rows will be scored for it"
-      log "    (see $WORK/pbmarkdup.log)"
-    fi
-
-    log "  $acc [2/7] seqkit rmdup"
-    seqkit rmdup -s -D "$WORK/seqkit_dup.txt" -o "$WORK/seqkit_out.fq" "$FQ" 2>&1 | tail -1
-    python3 "$ADAPT" --tool seqkit --reads "$FQ" --native "$WORK/seqkit_dup.txt" \
-        --out-prefix "$BASELINES_DIR/${acc}_seqkit" || log "    seqkit adapter FAILED"
-
-    log "  $acc [3/7] cd-hit-dup (-e $CDHIT_E)"
-    cd-hit-dup -i "$FQ" -o "$WORK/cdhit_out.fq" -e "$CDHIT_E" > "$WORK/cdhit.log" 2>&1
-    python3 "$ADAPT" --tool cdhitdup --reads "$FQ" --native "$WORK/cdhit_out.fq.clstr" \
-        --out-prefix "$BASELINES_DIR/${acc}_cdhitdup" || log "    cd-hit-dup adapter FAILED"
-
-    log "  $acc [4/7] fastq-dupaway"
-    fastq-dupaway -i "$FQ" -o "$WORK/dupaway_out.fq" --format fastq \
-        --compare-seq tight > "$WORK/dupaway.log" 2>&1
-    python3 "$ADAPT" --tool dupaway --reads "$FQ" --survivors "$WORK/dupaway_out.fq" \
-        --out-prefix "$BASELINES_DIR/${acc}_dupaway" || log "    dupaway adapter FAILED"
-
-    log "  $acc [5/7] fastx_collapser"
-    fastx_collapser -i "$FQ" -o "$WORK/fastx_out.fa" -Q33 > "$WORK/fastx.log" 2>&1
-    python3 "$ADAPT" --tool fastx --reads "$FQ" --survivors "$WORK/fastx_out.fa" \
-        --out-prefix "$BASELINES_DIR/${acc}_fastx" || log "    fastx adapter FAILED"
-
-    log "  $acc [6/7] clumpify (subs=$CLUMPIFY_SUBS)"
-    clumpify.sh -Xmx"$CLUMPIFY_MEM" in="$FQ" out="$WORK/clumpify_marked.fq" \
-        markduplicates=t subs="$CLUMPIFY_SUBS" threads="$CORES" > "$WORK/clumpify.log" 2>&1
-    python3 "$ADAPT" --tool clumpify --reads "$FQ" --marked "$WORK/clumpify_marked.fq" \
-        --out-prefix "$BASELINES_DIR/${acc}_clumpify" || log "    clumpify adapter FAILED"
-
-    # TrieDedup, on the WHOLE file, using the C++ implementation.
-    #
-    # Not per length bin: whether the trie can merge reads of unequal length is not stated in
-    # the paper or the tool's docs, so binning by length cannot be justified as lossless and
-    # would risk suppressing merges the tool would otherwise make.
-    #
-    # 'cpp' rather than 'python': the Python trie recurses once per base and dies with
-    # RecursionError on any read longer than Python's 1000-frame limit, which is 16% of reads
-    # here. Both implementations ship with the tool and support the same uniq2dup output.
-    #
-    # If it cannot process the dataset (its paper reports ~32x the memory of pairwise
-    # comparison), that is reported as a failure rather than worked around.
-    log "  $acc [7/7] TrieDedup (cpp, whole file -- see comment)"
-    if [ ! -d "$TRIEDEDUP_DIR" ]; then
-      log "    cloning $TRIEDEDUP_URL"
-      git clone --depth 1 "$TRIEDEDUP_URL" "$TRIEDEDUP_DIR" >/dev/null 2>&1 \
-        || log "    clone FAILED"
-    fi
-    if [ -d "$TRIEDEDUP_DIR" ]; then
-      # TrieDedupWrapper SKIPS its run and exits 0 when the output already exists and is >=100
-      # bytes (a resume feature), so a stale file would be silently reused.
-      rm -f "$WORK/triededup_uniq2dup.txt"
-      if ( cd "$TRIEDEDUP_DIR" && python3 TrieDedupWrapper.py cpp trie "$FQ" \
-             uniq2dup "$WORK/triededup_uniq2dup.txt" ) > "$WORK/triededup.log" 2>&1 \
-         && [ -s "$WORK/triededup_uniq2dup.txt" ]; then
-        python3 "$ADAPT" --tool triededup --reads "$FQ" \
-            --native "$WORK/triededup_uniq2dup.txt" \
-            --out-prefix "$BASELINES_DIR/${acc}_triededup" || log "    triededup adapter FAILED"
+    if want_tool pbmarkdup; then
+      log "  $acc [1/7] pbmarkdup"
+      rm -f "$WORK/pbmarkdup_out.fq.gz"
+      if pbmarkdup "$FQ" "$WORK/pbmarkdup_out.fq.gz" --clobber -j "$CORES" \
+           > "$WORK/pbmarkdup.log" 2>&1 && [ -s "$WORK/pbmarkdup_out.fq.gz" ]; then
+        python3 "$ADAPT" --tool pbmarkdup --reads "$FQ" --marked "$WORK/pbmarkdup_out.fq.gz" \
+            --out-prefix "$BASELINES_DIR/${acc}_pbmarkdup" || log "    pbmarkdup adapter FAILED"
       else
-        log "    TrieDedup FAILED on this dataset - no rows will be scored for it"
-        log "    (see $WORK/triededup.log)"
+        log "    pbmarkdup FAILED on this dataset - no rows will be scored for it"
+        log "    (see $WORK/pbmarkdup.log)"
       fi
+    else
+      log "  $acc pbmarkdup SKIPPED (--exclude)"
+    fi
+
+    if want_tool seqkit; then
+      log "  $acc [2/7] seqkit rmdup"
+      seqkit rmdup -s -D "$WORK/seqkit_dup.txt" -o "$WORK/seqkit_out.fq" "$FQ" 2>&1 | tail -1
+      python3 "$ADAPT" --tool seqkit --reads "$FQ" --native "$WORK/seqkit_dup.txt" \
+          --out-prefix "$BASELINES_DIR/${acc}_seqkit" || log "    seqkit adapter FAILED"
+    else
+      log "  $acc seqkit SKIPPED (--exclude)"
+    fi
+
+    if want_tool cdhitdup; then
+      log "  $acc [3/7] cd-hit-dup (-e $CDHIT_E)"
+      cd-hit-dup -i "$FQ" -o "$WORK/cdhit_out.fq" -e "$CDHIT_E" > "$WORK/cdhit.log" 2>&1
+      python3 "$ADAPT" --tool cdhitdup --reads "$FQ" --native "$WORK/cdhit_out.fq.clstr" \
+          --out-prefix "$BASELINES_DIR/${acc}_cdhitdup" || log "    cd-hit-dup adapter FAILED"
+    else
+      log "  $acc cdhitdup SKIPPED (--exclude)"
+    fi
+
+    if want_tool dupaway; then
+      log "  $acc [4/7] fastq-dupaway"
+      fastq-dupaway -i "$FQ" -o "$WORK/dupaway_out.fq" --format fastq \
+          --compare-seq tight > "$WORK/dupaway.log" 2>&1
+      python3 "$ADAPT" --tool dupaway --reads "$FQ" --survivors "$WORK/dupaway_out.fq" \
+          --out-prefix "$BASELINES_DIR/${acc}_dupaway" || log "    dupaway adapter FAILED"
+    else
+      log "  $acc dupaway SKIPPED (--exclude)"
+    fi
+
+    if want_tool fastx; then
+      log "  $acc [5/7] fastx_collapser"
+      fastx_collapser -i "$FQ" -o "$WORK/fastx_out.fa" -Q33 > "$WORK/fastx.log" 2>&1
+      python3 "$ADAPT" --tool fastx --reads "$FQ" --survivors "$WORK/fastx_out.fa" \
+          --out-prefix "$BASELINES_DIR/${acc}_fastx" || log "    fastx adapter FAILED"
+    else
+      log "  $acc fastx SKIPPED (--exclude)"
+    fi
+
+    if want_tool clumpify; then
+      log "  $acc [6/7] clumpify (subs=$CLUMPIFY_SUBS)"
+      clumpify.sh -Xmx"$CLUMPIFY_MEM" in="$FQ" out="$WORK/clumpify_marked.fq" \
+          markduplicates=t subs="$CLUMPIFY_SUBS" threads="$CORES" > "$WORK/clumpify.log" 2>&1
+      python3 "$ADAPT" --tool clumpify --reads "$FQ" --marked "$WORK/clumpify_marked.fq" \
+          --out-prefix "$BASELINES_DIR/${acc}_clumpify" || log "    clumpify adapter FAILED"
+
+      # TrieDedup, on the WHOLE file, using the C++ implementation.
+      #
+      # Not per length bin: whether the trie can merge reads of unequal length is not stated in
+      # the paper or the tool's docs, so binning by length cannot be justified as lossless and
+      # would risk suppressing merges the tool would otherwise make.
+      #
+      # 'cpp' rather than 'python': the Python trie recurses once per base and dies with
+      # RecursionError on any read longer than Python's 1000-frame limit, which is 16% of reads
+      # here. Both implementations ship with the tool and support the same uniq2dup output.
+      #
+      # If it cannot process the dataset (its paper reports ~32x the memory of pairwise
+      # comparison), that is reported as a failure rather than worked around.
+    else
+      log "  $acc clumpify SKIPPED (--exclude)"
+    fi
+
+    if want_tool triededup; then
+      log "  $acc [7/7] TrieDedup (cpp, whole file -- see comment)"
+      if [ ! -d "$TRIEDEDUP_DIR" ]; then
+        log "    cloning $TRIEDEDUP_URL"
+        git clone --depth 1 "$TRIEDEDUP_URL" "$TRIEDEDUP_DIR" >/dev/null 2>&1 \
+          || log "    clone FAILED"
+      fi
+      if [ -d "$TRIEDEDUP_DIR" ]; then
+        # TrieDedupWrapper SKIPS its run and exits 0 when the output already exists and is >=100
+        # bytes (a resume feature), so a stale file would be silently reused.
+        rm -f "$WORK/triededup_uniq2dup.txt"
+        if ( cd "$TRIEDEDUP_DIR" && python3 TrieDedupWrapper.py cpp trie "$FQ" \
+               uniq2dup "$WORK/triededup_uniq2dup.txt" ) > "$WORK/triededup.log" 2>&1 \
+           && [ -s "$WORK/triededup_uniq2dup.txt" ]; then
+          python3 "$ADAPT" --tool triededup --reads "$FQ" \
+              --native "$WORK/triededup_uniq2dup.txt" \
+              --out-prefix "$BASELINES_DIR/${acc}_triededup" || log "    triededup adapter FAILED"
+        else
+          log "    TrieDedup FAILED on this dataset - no rows will be scored for it"
+          log "    (see $WORK/triededup.log)"
+        fi
+      fi
+    else
+      log "  $acc triededup SKIPPED (--exclude)"
     fi
 
   done
@@ -444,6 +502,7 @@ if [ "$SELECTIVE" = "1" ]; then
     --baselines-dir "$BASELINES_DIR" \
     --tsv "$OUTDIR/SCORES.tsv" \
     --update "$UPDATE_GROUPS" \
+    --exclude "$EXCLUDE" \
     | tee "$OUTDIR/SCORES.txt"
 else
   log "Step 5: scoring"
@@ -453,6 +512,7 @@ else
     --duplo-dir "$DUPLO_DIR" \
     --blat-dir "$([ "$RUN_BLAT" = "1" ] && echo "$BLAT_DIR")" \
     --baselines-dir "$([ "$RUN_BASELINES" = "1" ] && echo "$BASELINES_DIR")" \
+    --exclude "$EXCLUDE" \
     --tsv "$OUTDIR/SCORES.tsv" \
     | tee "$OUTDIR/SCORES.txt"
 fi

@@ -232,6 +232,11 @@ def main():
                          "third-party deduplicators (optional)")
     ap.add_argument("--tsv", default="", help="also write the table here as TSV")
     ap.add_argument("--accs", nargs="+", default=["acc090", "acc095", "acc099"])
+    ap.add_argument("--exclude", default="",
+                    help="comma list of baseline tool prefixes that were NOT run (e.g. "
+                         "triededup). They are not loaded, and in --update mode their existing "
+                         "rows are KEPT rather than replaced -- skipping a tool must not destroy "
+                         "a result already in the file.")
     ap.add_argument("--update", default="",
                     help="comma list of method GROUPS to recompute and merge into an existing "
                          "--tsv: 'markdup' (picard, samtools, FastDup) and/or 'baselines'. Rows "
@@ -257,7 +262,13 @@ def main():
             raise SystemExit("--update needs an existing --tsv to merge into")
         if "baselines" in update and not args.baselines_dir:
             raise SystemExit("--update baselines needs --baselines-dir")
-    recomputed = {m for g in update for m in UPDATE_GROUPS[g]}
+    excluded = {t.strip() for t in args.exclude.split(",") if t.strip()}
+    excluded_labels = {l for t, l in BASELINE_TOOLS if t in excluded}
+    # An excluded tool was not re-run, so it must not be in the replaced set: otherwise the merge
+    # drops its old rows and the tool silently disappears from the table.
+    recomputed = {m for g in update for m in UPDATE_GROUPS[g]} - excluded_labels
+    if excluded_labels:
+        print(f"note: excluded (existing rows preserved): {', '.join(sorted(excluded_labels))}")
 
     rows = []
     for acc in args.accs:
@@ -296,6 +307,8 @@ def main():
         # invent a partition it could not verify against the tool's own removals.
         if args.baselines_dir and (not update or "baselines" in update):
             for tool, label in BASELINE_TOOLS:
+                if tool in excluded:
+                    continue
                 dups = marked_txt(f"{args.baselines_dir}/{acc}_{tool}_dups.txt")
                 if dups is None:
                     continue

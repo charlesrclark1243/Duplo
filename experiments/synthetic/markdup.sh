@@ -15,7 +15,13 @@ fi
 # Cache the minimap2 index next to the ref (built once, reused across all datasets)
 IDX="${REF}.map-ont.mmi"
 [ -f "$IDX" ] || minimap2 -x map-ont -d "$IDX" "$REF" 2>/dev/null
-minimap2 -ax map-ont "$IDX" "$READS" -t 8 2>/dev/null | samtools sort -o "${PREFIX}.sorted.bam" -
+# The @RG line is REQUIRED, not cosmetic: minimap2 emits none, and fastdup SEGFAULTS on a BAM
+# without one (verified -- core dump on a valid 2.5M-record BAM, clean run once a read group is
+# present). A single read group means one library, so Picard and samtools markdup behave exactly
+# as they did without it; their flagged sets were confirmed unchanged.
+SAMPLE="$(basename "$PREFIX")"
+minimap2 -ax map-ont -R "@RG\tID:bench\tSM:${SAMPLE}\tPL:ONT" "$IDX" "$READS" -t 8 2>/dev/null \
+  | samtools sort -o "${PREFIX}.sorted.bam" -
 samtools index "${PREFIX}.sorted.bam"
 
 picard MarkDuplicates I="${PREFIX}.sorted.bam" O="${PREFIX}.picard.bam" \
