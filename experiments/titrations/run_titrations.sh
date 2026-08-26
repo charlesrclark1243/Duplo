@@ -275,6 +275,8 @@ baseline_fastq() {
     case "$tool" in
         seqkit)
             seqkit rmdup -s -D "$wd/${s}_seqkit_dup.txt" -o /dev/null "$fq" >>"$log" 2>&1
+            # seqkit writes no -D file when nothing is duplicated; that is a valid result.
+            [ -f "$wd/${s}_seqkit_dup.txt" ] || : > "$wd/${s}_seqkit_dup.txt"
             python3 "$ADAPT" --tool seqkit --reads "$fq" \
                 --native "$wd/${s}_seqkit_dup.txt" --out-prefix "$pfx" >>"$log" 2>&1 || return 1 ;;
         cdhitdup)

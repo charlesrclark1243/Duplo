@@ -139,8 +139,14 @@ def main():
     # edlib on a concatenated first+last 30bp record, and always partitions with Leiden-CPM at
     # resolution 0.05 -- the configuration these sweeps selected. The only thing still tunable
     # is its identity threshold.
+    # 0.70 fallback, matching run_gradient.sh and config/config.yaml. It was 0.5, which was
+    # harmless only while the binary applied a flat 0.30 edit ceiling that pinned the effective
+    # threshold at 0.70 regardless. The current binary derives the edit budget from the
+    # threshold, so 0.5 now means 0.5 -- 30 edits on a 60bp anchor record, dense enough that
+    # Leiden stops subdividing at all. run_gradient.sh exports the value, so this only bites
+    # when sample_chain.py is invoked directly.
     sfg.DUPLO_PARAMS = {**sfg.DUPLO_PARAMS,
-                        "endpoint_ani_threshold": os.environ.get("ENDPOINT_ANI_THRESHOLD", "0.5")}
+                        "endpoint_ani_threshold": os.environ.get("ENDPOINT_ANI_THRESHOLD", "0.7")}
     sfg.EXTRA_BY_ACC = {}
     # DFS coordinate-descent optima, PER ACCURACY (datagen/dfsopt_params.tsv). These are what
     # the reported grids used; acc090 specifically needs jaccard 0.10 -- 0.15 is too tight at

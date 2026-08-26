@@ -48,7 +48,10 @@ SEQ_EDIT_FRAC = config.get("seq_edit_frac", 0.30)
 ENDPOINT_MAX_BIN_SIZE = config.get("endpoint_max_bin_size", 10000)
 MAX_MERGE_ITERATIONS = config.get("seq_max_iterations", 10)
 ENDPOINT_MAX_ITERATIONS = config.get("endpoint_max_iterations", 15)
-ENDPOINT_ANI_THRESHOLD = config.get("endpoint_ani_threshold", 0.5)
+# 0.70 default, matching config/config.yaml. A config omitting this key used to fall back to
+# 0.5, which on the current binary means a genuine 0.5 -- 30 edits on a 60bp anchor record,
+# dense enough that Leiden stops subdividing and the endpoint filter silently does nothing.
+ENDPOINT_ANI_THRESHOLD = config.get("endpoint_ani_threshold", 0.7)
 RUN_VISUALIZATION = config.get("run_visualization", False)
 
 # --- Hard-coded: tuned constants, not knobs ----------------------------------

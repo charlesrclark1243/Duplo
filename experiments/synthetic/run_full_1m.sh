@@ -395,6 +395,9 @@ if [ "$RUN_BASELINES" = "1" ]; then
     if want_tool seqkit; then
       log "  $acc [2/7] seqkit rmdup"
       seqkit rmdup -s -D "$WORK/seqkit_dup.txt" -o "$WORK/seqkit_out.fq" "$FQ" 2>&1 | tail -1
+      # seqkit omits its -D file entirely when nothing is duplicated -- a valid "0
+      # duplicates" result, not a failure. Make sure it exists for the adapter.
+      [ -f "$WORK/seqkit_dup.txt" ] || : > "$WORK/seqkit_dup.txt"
       python3 "$ADAPT" --tool seqkit --reads "$FQ" --native "$WORK/seqkit_dup.txt" \
           --out-prefix "$BASELINES_DIR/${acc}_seqkit" || log "    seqkit adapter FAILED"
     else

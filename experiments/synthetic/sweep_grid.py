@@ -46,7 +46,9 @@ DUPLO_PARAMS = {
     "seq_kmer_size": "15",
     "seq_max_bin_size": "40000",
     "seq_max_iterations": "10",
-    "endpoint_ani_threshold": "0.5",
+    # 0.70: see sample_chain.py. 0.5 only ever "worked" because an older binary clamped the
+    # edit budget to a flat 0.30, pinning the effective threshold at 0.70 regardless.
+    "endpoint_ani_threshold": "0.7",
     "endpoint_max_bin_size": "10000",
     "endpoint_max_iterations": "15",
     "threads_per_job": "4",

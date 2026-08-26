@@ -31,8 +31,12 @@ ANI_IDS="${ANI_IDS:-$WORKSPACE/data/founder_ani_matrix.tsv.ids}"
 OUTDIR="${OUTDIR:-$REPO/results/gradient}"
 export BASE U8 CHAIN ANI_IDS
 
-# TLS-BLAT is the TELSVirus main-branch pipeline; it is cloned into the workspace root.
-TELSVIRUS_REPO="${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus}"
+# TLS-BLAT is the TELSVirus MAIN-branch pipeline, cloned into the workspace root.
+# Deliberately a DEDICATED path, not a working checkout: pointing this at a repo you are editing
+# runs BLAT against whatever branch happens to be checked out. That is exactly what happened --
+# it resolved to the no-edlib branch, which has no {sample}_duplicates.txt rule, and all 130
+# cells died with MissingRuleException. Same path run_full_1m.sh uses.
+TELSVIRUS_REPO="${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus-main}"
 TELSVIRUS_URL="${TELSVIRUS_URL:-https://github.com/jonathan-bravo/TELSVirus.git}"
 export TELSVIRUS_REPO
 VIRAL_REF="${VIRAL_REF:-$TELSVIRUS_REPO/resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta}"
@@ -122,9 +126,30 @@ mkdir -p "$OUTDIR"
                     echo "  Build it with datagen/parent_ani.py + datagen/build_u8_matrix.py" >&2; exit 1; }
 
 if [[ ",$TOOLS," == *",BLAT,"* ]] && [ ! -d "$TELSVIRUS_REPO" ]; then
-  echo "Cloning TELSVirus (TLS-BLAT baseline) -> $TELSVIRUS_REPO"
-  git clone --branch main "$TELSVIRUS_URL" "$TELSVIRUS_REPO" \
-    || echo "  clone FAILED - BLAT rows will be skipped" >&2
+  echo "Cloning TELSVirus (TLS-BLAT baseline + viral panel) -> $TELSVIRUS_REPO"
+  if git clone --branch main "$TELSVIRUS_URL" "$TELSVIRUS_REPO"; then
+    # The viral panel is git-lfs tracked; a plain clone leaves a pointer, and aligning against
+    # that yields an empty BAM and a spurious "0 duplicates".
+    ( cd "$TELSVIRUS_REPO" && git lfs install --local >/dev/null 2>&1; git lfs pull ) \
+      || echo "  git lfs pull FAILED - the viral reference will be a pointer, not a FASTA" >&2
+  else
+    echo "  clone FAILED - BLAT rows will be skipped" >&2
+  fi
+fi
+
+# TELSVirus main ends its dedup chain at {sample}_duplicates.txt and emits no clusters.json, so
+# BLAT cannot be scored pair-wise without this instrumentation-only patch (it dumps the per-read
+# duplicate lists find_duplicates.py already builds, before remove_doubles(); the dedup decisions
+# and output FASTQs are untouched). run_full_1m.sh applies the same patch.
+if [[ ",$TOOLS," == *",BLAT,"* ]] && [ -d "$TELSVIRUS_REPO" ]; then
+  _patch="$HERE/blat_clusters_json.patch"
+  if git -C "$TELSVIRUS_REPO" apply --reverse --check "$_patch" 2>/dev/null; then
+    echo "  BLAT clusters.json patch: already applied"
+  elif git -C "$TELSVIRUS_REPO" apply "$_patch" 2>/dev/null; then
+    echo "  BLAT clusters.json patch: applied"
+  else
+    echo "  BLAT clusters.json patch FAILED to apply - BLAT rows will be unscorable" >&2
+  fi
 fi
 
 # TLS-BLAT is the MAIN-branch pipeline. The clone above is skipped when the directory already
@@ -245,7 +270,11 @@ if [[ ",$TOOLS," == *",baselines,"* ]]; then
           echo "      pbmarkdup FAILED on $lbl/$acc (see $W/log)" >&2
         fi
 
+        # seqkit omits its -D file entirely when nothing is duplicated, which is the common
+        # case in a small cell. That is a valid "0 duplicates" result, not a failure, so make
+        # sure the file exists before the adapter reads it.
         seqkit rmdup -s -D "$W/seqkit_dup.txt" -o /dev/null "$FQ" >>"$W/log" 2>&1
+        [ -f "$W/seqkit_dup.txt" ] || : > "$W/seqkit_dup.txt"
         python3 "$ADAPT" --tool seqkit --reads "$FQ" --native "$W/seqkit_dup.txt" \
             --out-prefix "$CELL/${acc}_seqkit" >>"$W/log" 2>&1
 
