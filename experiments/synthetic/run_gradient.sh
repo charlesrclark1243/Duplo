@@ -57,6 +57,23 @@ MARKDUP_JOBS="${MARKDUP_JOBS:-4}"; SNAKE_JOBS="${SNAKE_JOBS:-2}"   # keep snakem
 TAG="${TAG:-}"
 LABEL="${LABEL:-}"
 FORCE="${FORCE:-0}"
+
+# This script is configured entirely through the ENVIRONMENT, not flags. Silently ignoring a
+# stray argument is how `./run_gradient.sh FORCE=1` ran with FORCE still 0 and then refused to
+# overwrite -- the setting looked applied but never was. Reject anything positional and say how.
+if [ "$#" -gt 0 ]; then
+    case "$1" in
+        -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+                   echo "All settings are environment variables, e.g.:"
+                   echo "  FORCE=1 $0"
+                   echo "  TAG=_variant TOOLS=Duplo $0"
+                   exit 0 ;;
+    esac
+    echo "ERROR: unexpected argument '$1'." >&2
+    echo "  This script takes no positional arguments -- settings are environment variables." >&2
+    echo "  Did you mean:  ${1} $0" >&2
+    exit 1
+fi
 SCORES="${SCORES:-$OUTDIR/gradient_scores${TAG}.tsv}"
 PLOT_PREFIX="${PLOT_PREFIX:-gradient_grid${TAG}}"
 
@@ -171,7 +188,9 @@ if [ "$FORCE" != "1" ]; then
     done
     if [ -n "$clash" ]; then
         printf "ERROR: these outputs already exist:\n%b" "$clash" >&2
-        echo "Set TAG=_something for a new run, or FORCE=1 to overwrite." >&2
+        echo "Set TAG for a new run, or FORCE to overwrite -- both are ENV VARS, not flags:" >&2
+        echo "  TAG=_variant $0" >&2
+        echo "  FORCE=1 $0" >&2
         exit 1
     fi
 fi
