@@ -213,8 +213,15 @@ fi
 # Validate the reference is a real FASTA, not an unfetched git-lfs pointer. Checking only for
 # existence is not enough: a pointer file exists, passes -f, and silently produces a BAM with no
 # alignments, so Picard/samtools/FastDup all report 0 duplicates as though that were the answer.
+#
+# ONLY when Step 1 will actually run. The viral panel is used by nothing else -- the Step 4
+# baselines read the FASTQ directly -- so a --baselines-only run must not be blocked by it.
 RUN_MARKDUP=1
-if [ ! -f "$VIRAL_REF" ]; then
+_NEED_REF=0
+{ [ "$SELECTIVE" != "1" ] || [ "$STEP1_ONLY" = "1" ]; } && _NEED_REF=1
+if [ "$_NEED_REF" = "0" ]; then
+  RUN_MARKDUP=0        # Step 1 is not running; the reference is irrelevant
+elif [ ! -f "$VIRAL_REF" ]; then
   echo "WARNING: viral reference $VIRAL_REF missing." >&2
   echo "         Picard, samtools and FastDup will be skipped." >&2
   RUN_MARKDUP=0
