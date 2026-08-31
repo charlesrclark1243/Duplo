@@ -42,8 +42,29 @@ STRAIN_DB=""
 SFTCLP_CUTOFF="0.5"
 THREADS="$(nproc 2>/dev/null || echo 8)"
 OUTDIR="$REPO/results/titrations"
-TOOLS="duplo,picard,samtools,pbmarkdup,seqkit,cdhitdup,dupaway,fastx,clumpify,triededup"
+TOOLS="duplo,blat,picard,samtools,fastdup,seqkit,cdhitdup,dupaway,fastx,clumpify,triededup,pbmarkdup"
+
+# Processing order, independent of the order given in --tools. Duplo first so the headline
+# numbers land early; TELSVirus next as the direct comparator; then the coordinate-based
+# markdup tools; then the rest. TrieDedup and pbmarkdup go last because they are the two that
+# routinely run for hours, so a run that is interrupted still has everything else finished.
+TOOL_ORDER="duplo blat picard samtools fastdup seqkit cdhitdup dupaway fastx clumpify triededup pbmarkdup"
+EXCLUDE="${EXCLUDE:-}"
 KEEP_INTERMEDIATES=0
+
+# Table 2 / Figure 4 reproduction (see experiments/common/README.md). Off by default: it adds a
+# second alignment pass per tool per titration point.
+TARGET_STATS=0
+TARGETS_PANEL=""                # defaults to --viral-genomes
+TARGETS_DEFAULT_STRAIN=""
+TARGETS_VIRUS=""
+# Score every tool on the accession the PRE-DEDUP arm selected, per titration point. Without it
+# each cell picks its own best-covered reference, and on a panel of near-identical genomes the
+# top candidates are separated by hundredths of a coverage point while their mean depth differs
+# several-fold -- so two arms get compared on different references and the depth ratio moves by
+# ~4x. Set to "" to restore per-cell selection.
+TARGETS_PIN_ARM="pre_dedup"
+BLAT_READS=()
 
 # Third-party baselines. adapters.py is shared with the synthetic benchmark -- it is the one
 # place that knows each tool's output format, so the two experiments cannot disagree about
@@ -69,13 +90,41 @@ Options:
                           (e.g. "Sus Scrofa"); uses get_ref.py.
   --email ADDR            Contact address for the NCBI download. Only used with
                           --host-organism.
-  --strain-db FILE        Accepted for parity with the TELSVirus config. NOT consumed by any
-                          of the 13 rules above -- it drives strain-level breakdown, which is a
-                          different rule set -- so passing it changes nothing here.
+  --strain-db FILE        Accession->virus-name table. Only consumed by --target-stats; the
+                          on-target chain itself does not use it.
   --blat-stats S=FILE     Precomputed TELSVirus-BLAT on_target_stats.tsv for sample S
                           (S = basename of its --duplo-dir). Repeatable.
+  --blat-reads S=DIR      Directory of TELSVirus-deduplicated {titration}_dedup.fastq.gz for
+                          sample S. Repeatable. Only needed for --target-stats: --blat-stats
+                          supplies read counts, but genome fraction and depth need the reads.
+  --target-stats          Also compute per-target genome fraction and mean depth for every
+                          tool, reproducing Table 2 and the Figure 4 coverage profiles of the
+                          TELSVirus paper. Requires --strain-db. Adds one alignment pass per
+                          tool per titration point.
+  --targets-panel FILE    Reference panel for --target-stats (default: --viral-genomes). The
+                          paper aligned the dilution series to the full 58,221-accession NCBI
+                          panel used for probe design, which is not necessarily the panel you
+                          want for on-target counting -- hence the separate flag.
+  --targets-default-strain NAME
+                          Virus name for panel sequences absent from --strain-db. Needed for a
+                          panel the strain db does not key on, e.g. the PRRSV-only reference
+                          whose MVDL-PRRSv-* names appear in no strain db. See
+                          experiments/common/README.md for why this changes the grouping.
+  --targets-virus NAME    Follow this virus in the target table and coverage profiles
+                          (substring match on the strain name, e.g. "reproductive and
+                          respiratory"). Strongly recommended on a multi-virus panel: without
+                          it the best-covered target is followed, which in a porcine sample can
+                          be an incidental co-infection rather than the virus under study.
+  --targets-pin-arm ARM   Score every tool on the accession ARM selected, per titration point
+                          (default: pre_dedup). Without a pin each cell picks its own
+                          best-covered reference, so two arms can be compared on different
+                          genomes -- worth ~4x in the reported depth ratio on a panel of
+                          near-identical references. Pass "" for the old per-cell behaviour.
   --sftclp-cutoff F       Soft-clip fraction cutoff for on-target calling (default 0.5).
-  --tools LIST            Comma list from duplo,picard,samtools (default: all three).
+  --tools LIST            Comma list of tools to run (default: all).
+  --exclude LIST          Skip these tools, e.g. --exclude triededup. Their EXISTING
+                          on_target_<tool>.tsv tables are still merged into titrations.tsv,
+                          so excluding a tool never drops results you already have.
   --threads N             Threads for minimap2/samtools (default: nproc).
   --outdir DIR            Output root (default: results/titrations).
   --keep-intermediates    Keep the per-titration SAM/BAM files (they are large).
@@ -93,7 +142,14 @@ while [[ $# -gt 0 ]]; do
         --email)             EMAIL="$2"; shift 2 ;;
         --strain-db)         STRAIN_DB="$2"; shift 2 ;;
         --sftclp-cutoff)     SFTCLP_CUTOFF="$2"; shift 2 ;;
+        --target-stats)      TARGET_STATS=1; shift ;;
+        --targets-panel)     TARGETS_PANEL="$2"; shift 2 ;;
+        --targets-default-strain) TARGETS_DEFAULT_STRAIN="$2"; shift 2 ;;
+        --targets-virus)     TARGETS_VIRUS="$2"; shift 2 ;;
+        --targets-pin-arm)   TARGETS_PIN_ARM="$2"; shift 2 ;;
+        --blat-reads)        BLAT_READS+=("$2"); shift 2 ;;
         --tools)             TOOLS="$2"; shift 2 ;;
+        --exclude)           EXCLUDE="${EXCLUDE:+$EXCLUDE,}$2"; shift 2 ;;
         --threads)           THREADS="$2"; shift 2 ;;
         --outdir)            OUTDIR="$2"; shift 2 ;;
         --keep-intermediates) KEEP_INTERMEDIATES=1; shift ;;
@@ -104,11 +160,22 @@ done
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
+# want_tool <name> -- false when the tool is in --exclude
+want_tool() { case ",$EXCLUDE," in *",$1,"*) return 1 ;; esac; return 0; }
 
 [ ${#DUPLO_DIRS[@]} -gt 0 ] || die "at least one --duplo-dir is required"
 [ -n "$VIRAL_GENOMES" ] || die "--viral-genomes is required"
 [ -f "$VIRAL_GENOMES" ] || die "viral panel not found: $VIRAL_GENOMES"
-[ -n "$STRAIN_DB" ] && log "NOTE: --strain-db is accepted but unused by this analysis (see --help)"
+if [ "$TARGET_STATS" = 1 ]; then
+    [ -n "$STRAIN_DB" ] || die "--target-stats requires --strain-db"
+    [ -f "$STRAIN_DB" ] || die "strain db not found: $STRAIN_DB"
+    [ -n "$TARGETS_PANEL" ] || TARGETS_PANEL="$VIRAL_GENOMES"
+    [ -f "$TARGETS_PANEL" ] || die "targets panel not found: $TARGETS_PANEL"
+    VT="$REPO/experiments/common/viral_targets.sh"
+    [ -x "$VT" ] || die "not executable: $VT"
+elif [ -n "$STRAIN_DB" ]; then
+    log "NOTE: --strain-db is only used by --target-stats, which is off (see --help)"
+fi
 
 mkdir -p "$OUTDIR"
 
@@ -129,6 +196,9 @@ for t in minimap2 samtools bgzip python3; do
 done
 if [[ ",$TOOLS," == *",picard,"* ]] && ! command -v picard >/dev/null; then
     die "picard not on PATH but requested in --tools"
+fi
+if [[ ",$TOOLS," == *",fastdup,"* ]] && ! command -v fastdup >/dev/null; then
+    die "fastdup not on PATH but requested in --tools"
 fi
 
 # Each requested baseline must be present BEFORE any alignment starts: a missing binary
@@ -164,6 +234,36 @@ fi
 #
 # Commands are byte-for-byte the ones in the Snakemake rules they replace.
 # ---------------------------------------------------------------------------
+# target_stats <reads> <sample> <tool> <titration>
+# Genome fraction and mean depth per panel accession, via the TELSVirus pipeline's own
+# find_viral_targets step. Reproduces Table 2 (selected target) and, through the per-position
+# depth track, the Figure 4 coverage profiles. Appends a row to the targets parts file so the
+# tabulator and the profile plot can find the result.
+target_stats() {
+    local reads="$1" sample="$2" tool="$3" s="$4"
+    local tdir="$OUTDIR/targets/$sample" pfx="${tool}_${s}"
+    mkdir -p "$tdir"
+    if [ ! -s "$tdir/${pfx}_selected_viral_targets.log" ]; then
+        "$VT" --reads "$reads" \
+              --viral-genomes "$TARGETS_PANEL" \
+              --strain-db "$STRAIN_DB" \
+              ${TARGETS_DEFAULT_STRAIN:+--default-strain "$TARGETS_DEFAULT_STRAIN"} \
+              --outdir "$tdir" --prefix "$pfx" \
+              --threads "$THREADS" --sftclp-cutoff "$SFTCLP_CUTOFF" \
+              >> "$tdir/${pfx}_targets.log" 2>&1 \
+            || { log "      $s: target stats FAILED ($tool) - see $tdir/${pfx}_targets.log"; \
+                 return 1; }
+    fi
+    # Field 6 is the UNfiltered log. The table is built from it rather than from the >80%
+    # selection so a dilution series keeps reporting once it drops below threshold -- otherwise
+    # the tail of the series, which is the interesting part, is simply blank.
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$sample" "$tool" "$s" \
+        "$tdir/${pfx}_selected_viral_targets.log" "$tdir/${pfx}_depth.tsv" \
+        "$tdir/${pfx}_viral_targets.log" \
+        >> "$TARGETS_PARTS"
+    return 0
+}
+
 host_viral_chain() {
     local reads="$1" wd="$2" s="$3" tag="$4"
     local host_idx="$wd/${s}${tag}_remove_host_samtools.idxstats"
@@ -223,17 +323,29 @@ markdup_fastq() {
 
     local sorted="$wd/${s}.sorted.bam" marked="$wd/${s}.marked.bam"
     if [ ! -s "$sorted" ]; then
-        minimap2 -ax map-ont -t "$THREADS" "$VIRAL_GENOMES" "$reads" 2>/dev/null \
+        # The @RG line is REQUIRED, not cosmetic: minimap2 emits none, and fastdup SEGFAULTS on
+        # a BAM without one. Picard and samtools markdup are indifferent to it, so it is added
+        # unconditionally rather than only on the fastdup path.
+        minimap2 -ax map-ont -R "@RG\tID:${s}\tSM:${s}\tPL:ONT" \
+            -t "$THREADS" "$VIRAL_GENOMES" "$reads" 2>/dev/null \
             | samtools sort -@ "$THREADS" -o "$sorted" - >/dev/null 2>&1 || return 1
         samtools index "$sorted" >/dev/null 2>&1
     fi
-    if [ "$tool" = "picard" ]; then
-        # Nothing in this function may write to stdout: the caller captures it to get $out.
-        picard MarkDuplicates I="$sorted" O="$marked" \
-            M="$wd/${s}.picard_metrics.txt" >/dev/null 2>&1 || return 1
-    else
-        samtools markdup "$sorted" "$marked" >/dev/null 2>&1 || return 1
-    fi
+    case "$tool" in
+        picard)
+            # Nothing in this function may write to stdout: the caller captures it to get $out.
+            picard MarkDuplicates I="$sorted" O="$marked" \
+                M="$wd/${s}.picard_metrics.txt" >/dev/null 2>&1 || return 1
+            ;;
+        fastdup)
+            fastdup --input "$sorted" --output "$marked" \
+                --metrics "$wd/${s}.fastdup_metrics.txt" --num-threads "$THREADS" \
+                >/dev/null 2>&1 || return 1
+            ;;
+        *)
+            samtools markdup "$sorted" "$marked" >/dev/null 2>&1 || return 1
+            ;;
+    esac
     samtools view -h -F 0x400 -b "$marked" | samtools fastq - 2>/dev/null \
         | bgzip -@ "$THREADS" -c > "$out" || return 1
     [ "$KEEP_INTERMEDIATES" = "1" ] || rm -f "$marked"
@@ -337,29 +449,56 @@ baseline_fastq() {
 IFS=',' read -ra TOOL_LIST <<< "$TOOLS"
 MERGED="$OUTDIR/titrations.tsv"
 : > "$MERGED.parts"
+TARGETS_PARTS="$OUTDIR/targets.parts"
+[ "$TARGET_STATS" = 1 ] && : > "$TARGETS_PARTS"
 
+# Long-form results, written a slice at a time. A (tool, replicate) slice is final the moment
+# that tool finishes that replicate, so it is emitted there rather than at the end of the run --
+# a run that is interrupted, or still hours from finishing, still has every completed slice on
+# disk in its final form. Rows are keyed on (Sample, Titration, Tool) and a re-run replaces its
+# own slice, so this is safe to resume into.
+METRICS_TSV="$OUTDIR/metrics_long.tsv"
+
+# emit_metrics <sample> <tool> [on_target_table]
+# TARGET_STATS is 0/1, not empty/set, so it needs a real test -- ${TARGET_STATS:+...} would
+# expand on the string "0" and pass a parts file that was never written.
+emit_metrics() {
+    local args=(--sample "$1" --tool "$2" --out-tsv "$METRICS_TSV")
+    [ -n "${3:-}" ] && args+=(--on-target "$3")
+    if [ "$TARGET_STATS" = 1 ]; then
+        args+=(--targets-parts "$TARGETS_PARTS")
+        [ -n "$TARGETS_PIN_ARM" ] && args+=(--pin-arm "$TARGETS_PIN_ARM")
+        [ -n "$TARGETS_VIRUS" ]   && args+=(--virus "$TARGETS_VIRUS")
+    fi
+    python3 "$REPO/experiments/common/append_metrics.py" "${args[@]}" \
+        || log "  metrics row append FAILED ($2/$1)"
+}
+
+# Phase 1 -- pre-dedup, once per replicate. It has to precede every tool because merge_stats
+# folds its two tables into each tool's on_target table as the shared denominator columns.
+SAMPLES=(); declare -A SAMPLE_DIR=(); declare -A SAMPLE_TITR=()
 for ddir in "${DUPLO_DIRS[@]}"; do
     [ -d "$ddir" ] || { log "SKIP missing --duplo-dir $ddir"; continue; }
     sample="$(basename "${ddir%/}")"
-    log "=== sample $sample  ($ddir)"
 
     # Titration points = the samples of that Duplo run, lexicographic.
     mapfile -t TITR < <(find "$ddir" -maxdepth 1 -name '*_trimmed.fastq.gz' -printf '%f\n' \
                         | sed 's/_trimmed\.fastq\.gz$//' | sort)
     [ ${#TITR[@]} -gt 0 ] || { log "  no *_trimmed.fastq.gz in $ddir - skipping"; continue; }
-    log "  ${#TITR[@]} titration points: ${TITR[*]}"
+
+    SAMPLES+=("$sample"); SAMPLE_DIR["$sample"]="$ddir"; SAMPLE_TITR["$sample"]="${TITR[*]}"
+    log "=== [pre-dedup] $sample  (${#TITR[@]} titration points: ${TITR[*]})"
 
     swd="$OUTDIR/$sample"; mkdir -p "$swd/pre_dedup"
-    # Normalised copies, built once per titration point and shared by all six baselines
-    # (the tool loop is tools-outer, so each point is revisited seven times).
-    BLSHARED="$swd/_baseline_shared"; mkdir -p "$BLSHARED"
+    # Normalised copies, built once per titration point and shared by every baseline.
+    mkdir -p "$swd/_baseline_shared"
 
-    # ---- pre-dedup pass (the trimmed reads, before any deduplication) ----
-    log "  [pre-dedup] host removal + viral alignment"
     for s in "${TITR[@]}"; do
         log "    $s"
         host_viral_chain "$ddir/${s}_trimmed.fastq.gz" "$swd/pre_dedup" "$s" "_pre_dedup" \
             || log "      $s FAILED (pre-dedup)"
+        [ "$TARGET_STATS" = 1 ] && \
+            target_stats "$ddir/${s}_trimmed.fastq.gz" "$sample" "pre_dedup" "$s"
     done
     python3 "$HERE/samtools_idxstats.py" \
         -i "$swd"/pre_dedup/*_pre_dedup_remove_host_samtools.idxstats \
@@ -369,18 +508,65 @@ for ddir in "${DUPLO_DIRS[@]}"; do
         -i "$swd"/pre_dedup/*_pre_dedup_all_viruses_samtools.idxstats \
         -o "$swd/pre_dedup_all_viruses_stats.tsv" 2>/dev/null \
         || log "  pre-dedup viral stats merge FAILED"
+    # The baseline slice. No on_target table exists for it -- pre-dedup counts live in the
+    # _PreDedup columns of every tool's table -- so this row carries the coverage metrics only.
+    [ "$TARGET_STATS" = 1 ] && emit_metrics "$sample" "pre_dedup"
+done
+[ ${#SAMPLES[@]} -gt 0 ] || die "no usable --duplo-dir"
 
-    # ---- one post-dedup pass per tool ----
-    for tool in "${TOOL_LIST[@]}"; do
-        log "  [$tool] host removal + viral alignment"
-        twd="$swd/$tool"; mkdir -p "$twd"
+# Phase 2 -- tools outer, replicates inner: a tool finishes across every replicate and every
+# titration point before the next one starts. That way an interrupted run leaves whole tools
+# complete rather than every tool half-done, and the two slowest (TrieDedup, pbmarkdup) sit at
+# the end where they cost the least. Order is TOOL_ORDER, not the order given in --tools.
+for tool in $TOOL_ORDER; do
+    case ",$TOOLS," in *",$tool,"*) ;; *) continue ;; esac
+    if ! want_tool "$tool"; then
+        log "### [$tool] SKIPPED (--exclude); its existing table is still merged"
+        continue
+    fi
+    # TELSVirus keeps its position in TOOL_ORDER (second, right after Duplo) but takes its reads
+    # from --blat-reads instead of deduplicating anything here, so it gets its own inner loop.
+    if [ "$tool" = "blat" ]; then
+        [ ${#BLAT_READS[@]} -gt 0 ] || { log "### [blat] no --blat-reads given - skipping"; continue; }
+        log "### tool: blat (TELSVirus)"
+        for sample in "${SAMPLES[@]}"; do
+            read -ra TITR <<< "${SAMPLE_TITR[$sample]}"
+            rdir=""
+            for spec in "${BLAT_READS[@]}"; do
+                [ "${spec%%=*}" = "$sample" ] && rdir="${spec#*=}"
+            done
+            [ -n "$rdir" ] || { log "  [blat] no --blat-reads for $sample"; continue; }
+            [ -d "$rdir" ] || { log "  [blat] dir not found: $rdir"; continue; }
+            log "  [blat] $sample  ($rdir)"
+            for s in "${TITR[@]}"; do
+                bfq="$rdir/${s}_dedup.fastq.gz"
+                [ -s "$bfq" ] || { log "    $s: no ${s}_dedup.fastq.gz in $rdir"; continue; }
+                log "    $s"
+                [ "$TARGET_STATS" = 1 ] && target_stats "$bfq" "$sample" "blat" "$s"
+            done
+            # This branch returns to the top of the tool loop below, so it never reaches the
+            # emit_metrics call that follows merge_stats on the normal path. Without this, blat's
+            # rows are silently absent from metrics_long.tsv even though its work completed.
+            # blat has no on_target table -- its reads come from --blat-reads, not from a dedup
+            # step here -- so this row carries the coverage metrics only, as pre_dedup does.
+            [ "$TARGET_STATS" = 1 ] && emit_metrics "$sample" "blat"
+        done
+        continue
+    fi
+
+    log "### tool: $tool"
+    for sample in "${SAMPLES[@]}"; do
+        ddir="${SAMPLE_DIR[$sample]}"; read -ra TITR <<< "${SAMPLE_TITR[$sample]}"
+        swd="$OUTDIR/$sample"; twd="$swd/$tool"; BLSHARED="$swd/_baseline_shared"
+        mkdir -p "$twd"
+        log "  [$tool] $sample"
         for s in "${TITR[@]}"; do
             case "$tool" in
                 duplo)
                     dfq="$ddir/${s}_dedup.fastq.gz"
                     [ -s "$dfq" ] || { log "    $s: no ${s}_dedup.fastq.gz - skipping"; continue; }
                     ;;
-                picard|samtools)
+                picard|samtools|fastdup)
                     log "    $s: $tool markdup"
                     dfq="$(markdup_fastq "$ddir/${s}_trimmed.fastq.gz" "$twd" "$s" "$tool")" \
                         || { log "    $s: $tool markdup FAILED"; continue; }
@@ -394,13 +580,14 @@ for ddir in "${DUPLO_DIRS[@]}"; do
             esac
             log "    $s"
             host_viral_chain "$dfq" "$twd" "$s" "" || log "      $s FAILED ($tool)"
+            [ "$TARGET_STATS" = 1 ] && target_stats "$dfq" "$sample" "$tool" "$s"
         done
         python3 "$HERE/samtools_idxstats.py" -i "$twd"/*_remove_host_samtools.idxstats \
             -o "$swd/${tool}_host_removal_stats.tsv" 2>/dev/null \
-            || { log "  $tool host stats merge FAILED"; continue; }
+            || { log "  $tool host stats merge FAILED ($sample)"; continue; }
         python3 "$HERE/samtools_idxstats.py" -i "$twd"/*_all_viruses_samtools.idxstats \
             -o "$swd/${tool}_all_viruses_stats.tsv" 2>/dev/null \
-            || { log "  $tool viral stats merge FAILED"; continue; }
+            || { log "  $tool viral stats merge FAILED ($sample)"; continue; }
 
         # on_target_stats: post-dedup counts plus the shared pre-dedup columns
         python3 "$HERE/merge_stats.py" \
@@ -410,19 +597,47 @@ for ddir in "${DUPLO_DIRS[@]}"; do
             --viral_stats_pre_dedup "$swd/pre_dedup_all_viruses_stats.tsv" \
             --outfile "$swd/on_target_${tool}.tsv" \
             && echo -e "${sample}\t${tool}\t${swd}/on_target_${tool}.tsv" >> "$MERGED.parts" \
-            || log "  $tool on-target merge FAILED"
+            || log "  $tool on-target merge FAILED ($sample)"
+
+        # This (tool, replicate) slice is now final: its reads are deduplicated, aligned, scored
+        # and merged. Write its rows before starting the next replicate.
+        emit_metrics "$sample" "$tool" "$swd/on_target_${tool}.tsv"
+        log "  [$tool] $sample -> $METRICS_TSV"
+    done
+done
+
+for sample in "${SAMPLES[@]}"; do
+    swd="$OUTDIR/$sample"
+
+    # ---- carry forward tools that did NOT run this time --------------------------------
+    # The parts file is rebuilt from scratch on every invocation, so without this an --exclude
+    # (or a narrowed --tools) would quietly delete that tool's rows from titrations.tsv. Its
+    # on_target_<tool>.tsv is still on disk from the earlier run, so merge it back in. Only
+    # tables absent from the parts file are added, so a tool that ran this time is never
+    # duplicated by its own stale entry.
+    for existing in "$swd"/on_target_*.tsv; do
+        [ -e "$existing" ] || continue
+        t="$(basename "$existing")"; t="${t#on_target_}"; t="${t%.tsv}"
+        if ! grep -qP "^${sample}\t${t}\t" "$MERGED.parts" 2>/dev/null; then
+            log "  [$t] not run this time - merging its existing table"
+            echo -e "${sample}\t${t}\t${existing}" >> "$MERGED.parts"
+        fi
     done
 
-    # ---- TELSVirus-BLAT: precomputed stats supplied by the caller ----
-    for spec in "${BLAT_STATS[@]}"; do
+    # ---- TELSVirus-BLAT on-target counts: precomputed table supplied by the caller ----
+    # Only the read counts come in this way. Genome fraction and depth are always recomputed
+    # here from --blat-reads, so both arms go through identical code against an identical
+    # panel. Note the caveat: a precomputed table was measured against the panel of the run
+    # that produced it, so if --viral-genomes changed since, it is no longer comparable with
+    # the other tools' freshly computed counts.
+    for spec in ${BLAT_STATS[@]+"${BLAT_STATS[@]}"}; do
         key="${spec%%=*}"; path="${spec#*=}"
-        if [ "$key" = "$sample" ]; then
-            if [ -f "$path" ]; then
-                log "  [blat] using precomputed $path"
-                echo -e "${sample}\tblat\t${path}" >> "$MERGED.parts"
-            else
-                log "  [blat] $path not found - skipping"
-            fi
+        [ "$key" = "$sample" ] || continue
+        if [ -f "$path" ]; then
+            log "  [blat] using precomputed on-target table $path"
+            echo -e "${sample}\tblat\t${path}" >> "$MERGED.parts"
+        else
+            log "  [blat] $path not found - skipping"
         fi
     done
 done
@@ -435,7 +650,33 @@ python3 "$HERE/plot_titrations.py" \
     --out-png "$OUTDIR/titrations_on_target.png" \
     || die "plotting failed"
 
+if [ "$TARGET_STATS" = 1 ] && [ -s "$TARGETS_PARTS" ]; then
+    log "tabulating viral targets (Table 2 analogue)"
+    # tabulate_targets.py takes arm/sample/path; here the arm is the tool and the sample is
+    # "<replicate>/<titration>", so one table spans every tool and every dilution.
+    awk -F'\t' 'BEGIN{OFS="\t"} {print $2, $1"/"$3, $6}' "$TARGETS_PARTS" \
+        > "$OUTDIR/targets.tabparts"
+    python3 "$REPO/experiments/common/tabulate_targets.py" \
+        --parts "$OUTDIR/targets.tabparts" \
+        ${TARGETS_VIRUS:+--virus "$TARGETS_VIRUS"} \
+        ${TARGETS_PIN_ARM:+--pin-arm "$TARGETS_PIN_ARM"} \
+        --out-tsv "$OUTDIR/viral_targets.tsv" \
+        --out-table "$OUTDIR/viral_targets_table.txt" \
+        || log "  target tabulation FAILED"
+
+    log "plotting coverage profiles (Figure 4 analogue)"
+    python3 "$HERE/plot_coverage_profiles.py" \
+        --parts "$TARGETS_PARTS" \
+        ${TARGETS_VIRUS:+--virus "$TARGETS_VIRUS"} \
+        --out-png "$OUTDIR/titrations_coverage_profiles.png" \
+        || log "  coverage profile plot FAILED"
+fi
+
 log "Done."
 log "  per-tool tables : $OUTDIR/<sample>/on_target_<tool>.tsv"
 log "  merged long form: $MERGED"
 log "  figure          : $OUTDIR/titrations_on_target.png"
+if [ "$TARGET_STATS" = 1 ]; then
+    log "  target table    : $OUTDIR/viral_targets_table.txt (+ viral_targets.tsv)"
+    log "  coverage profile: $OUTDIR/titrations_coverage_profiles.png"
+fi

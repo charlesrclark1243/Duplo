@@ -50,17 +50,28 @@ TOOL_ORDER = OrderedDict([
 ])
 
 
-# The headline 2x2: Duplo against the three reference-based deduplicators. Fixed rather than
-# derived from what ran, so this figure means the same thing regardless of --tools. Every tool,
-# these four included, additionally gets its own standalone figure.
-CORE_TOOLS = [
-    ("duplo", "Duplo"),
-    ("blat", "TLS-BLAT"),
-    ("picard", "Picard"),
-    ("samtools", "samtools"),
-]
+# Panels are the three biological replicates, one per column. The run directories are named by
+# date; the figure names them by replicate. Either spelling is accepted on the command line and
+# in the parts file, so "apr07" and "rep2" refer to the same sample throughout.
+REPLICATES = [("apr03", "rep1"), ("apr07", "rep2"), ("apr15", "rep3")]
+REP_OF = {d: r for d, r in REPLICATES}
+REP_OF.update({r: r for _, r in REPLICATES})
 
-SAMPLE_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*"]
+# One colour/marker per METHOD, since methods are now the lines. Duplo first and heaviest so it
+# reads out of a crowded panel; the rest follow the synthetic-benchmark grouping.
+METHOD_STYLE = OrderedDict([
+    ("duplo",     ("#1f77b4", "o", "-",  2.4)),
+    ("blat",      ("#2ca02c", "^", "-.", 1.6)),
+    ("picard",    ("#d62728", "s", "--", 1.6)),
+    ("samtools",  ("#ff7f0e", "x", "--", 1.6)),
+    ("pbmarkdup", ("#8c564b", "P", "-",  1.4)),
+    ("fastx",     ("#9467bd", "v", "-",  1.2)),
+    ("cdhitdup",  ("#e377c2", "D", "-",  1.2)),
+    ("seqkit",    ("#7f7f7f", "*", "-",  1.2)),
+    ("clumpify",  ("#bcbd22", "<", "-",  1.2)),
+    ("triededup", ("#17becf", ">", "-",  1.2)),
+    ("dupaway",   ("#aec7e8", "h", "-",  1.2)),
+])
 
 
 def parse_args():
@@ -152,92 +163,71 @@ def main():
 
     global_anchor = anchor_of(df)
 
-    # Y bounds computed once from ALL tools and applied to every figure, so a per-tool plot can
-    # be laid beside the 4-panel one -- or beside another tool's -- and read on the same scale.
-    # The ideal-decay reference keeps falling past the last data point; left to autoscale it
-    # would add several empty decades below the data.
+    # Y bounds from every method and replicate, so all three panels share one scale and can be
+    # compared across columns at a glance.
     obs = df[args.metric].to_numpy(dtype=float)
     obs = obs[np.isfinite(obs) & (obs > 0)]
-    ylim = ((10 ** np.floor(np.log10(obs.min())) / 2,
-             10 ** np.ceil(np.log10(obs.max())) * 2) if obs.size else None)
+    if not obs.size:
+        raise SystemExit("no positive counts to plot")
+    ylo = 10 ** np.floor(np.log10(obs.min())) / 2
+    yhi = 10 ** np.ceil(np.log10(obs.max())) * 2
 
-    def draw_panel(ax, tool, label):
-        """Render one tool onto ax. Shared by the 4-panel figure and the per-tool figures so
-        the two can never drift apart in styling or in what they draw."""
-        sub_tool = df[df["Tool"] == tool]
-        ax.set_title(label, fontsize=12, loc="left", fontweight="bold")
+    # Replicate panels, in rep1/rep2/rep3 order, keyed by whichever spelling the data uses.
+    present = set(df["SampleGroup"].unique())
+    panels = [(d, r) for d, r in REPLICATES if d in present or r in present]
+    panels += [(x, x) for x in sorted(present - {d for d, _ in REPLICATES}
+                                              - {r for _, r in REPLICATES})]
+    if not panels:
+        raise SystemExit("no replicates in the merged table - nothing to plot")
+
+    methods = [m for m in METHOD_STYLE if m in set(df["Tool"].unique())]
+    methods += [m for m in sorted(set(df["Tool"].unique()) - set(METHOD_STYLE))]
+
+    fig, axes = plt.subplots(1, len(panels), figsize=(5.2 * len(panels), 4.6),
+                             sharex=True, sharey=True, squeeze=False)
+    for ax, (key, rep) in zip(axes[0], panels):
+        sub = df[(df["SampleGroup"] == key) | (df["SampleGroup"] == rep)]
+        ax.set_title(rep, fontsize=13, loc="left", fontweight="bold")
         ax.set_yscale("log")
+        ax.set_ylim(ylo, yhi)
         ax.grid(alpha=0.3, which="both")
         ax.set_xticks(xs)
         ax.set_xticklabels([name for _, name in ticks], rotation=45, ha="right")
         ax.margins(x=0.03)
-        if ylim:
-            ax.set_ylim(*ylim)
+        ax.set_xlabel("titration point")
 
-        if sub_tool.empty:
+        # Corner-to-corner log10 reference, drawn like a ROC diagonal: a straight line from the
+        # top-left of the axes to the bottom-right. On a log y-axis that is a constant-factor
+        # decay per titration step, so a method tracking the dilution runs parallel to it and a
+        # method flattening into background noise crosses it.
+        if not args.no_decay:
+            ax.plot([xs[0], xs[-1]], [yhi, ylo], color="0.35", linestyle=(0, (4, 3)),
+                    linewidth=1.4, zorder=1, label="log$_{10}$ baseline")
+
+        for tool in methods:
+            t = sub[sub["Tool"] == tool]
+            if t.empty:
+                continue
+            col, mk, ls, lw = METHOD_STYLE.get(tool, ("0.4", ".", "-", 1.2))
+            y = series(t)
+            y[~(y > 0)] = np.nan          # log axis: drop zero/negative counts
+            ax.plot(xs, y, color=col, marker=mk, linestyle=ls, linewidth=lw,
+                    markersize=5.0, label=TOOL_ORDER.get(tool, tool))
+
+        if sub.empty:
             ax.text(0.5, 0.5, "no data", transform=ax.transAxes,
                     ha="center", va="center", color="0.5")
-            return
 
-        for i, smp in enumerate(samples):
-            s = sub_tool[sub_tool["SampleGroup"] == smp]
-            if s.empty:
-                continue
-            y = series(s)
-            y[~(y > 0)] = np.nan          # log axis: drop zero/negative counts
-            ax.plot(xs, y, color=colours(i % 10), marker=SAMPLE_MARKERS[i % len(SAMPLE_MARKERS)],
-                    linestyle="-", linewidth=1.7, markersize=5.5, label=smp)
-
-        if not args.no_decay:
-            anc = global_anchor if args.decay_anchor == "global" else anchor_of(sub_tool)
-            if anc is not None:
-                i0, y0 = anc
-                decay = [y0 * 10.0 ** (-(x - xs[i0])) for x in xs]
-                ax.plot(xs, decay, color="0.35", linestyle=(0, (4, 3)), linewidth=1.4,
-                        zorder=1, label="ideal 10x decay")
-
-    ylabel = f"{args.metric}\n(post-dedup, log$_{{10}}$)"
-    present = set(df["Tool"].unique())
-
-    # ---- the headline figure: Duplo against the three reference-based tools ----------------
-    fig, axes = plt.subplots(2, 2, figsize=(13, 9), sharex=True, sharey=True, squeeze=False)
-    for ax, (tool, label) in zip(axes.ravel(), CORE_TOOLS):
-        draw_panel(ax, tool, label)
-    for ax in axes[1, :]:
-        ax.set_xlabel("titration point")
-    for ax in axes[:, 0]:
-        ax.set_ylabel(ylabel)
-    handles, labels = axes[0, 0].get_legend_handles_labels()
+    axes[0][0].set_ylabel(f"{args.metric}\n(post-dedup, log$_{{10}}$)")
+    handles, labels = axes[0][0].get_legend_handles_labels()
     if handles:
         fig.legend(handles, labels, loc="lower center", ncol=min(len(labels), 6),
-                   frameon=False, bbox_to_anchor=(0.5, -0.005))
-    fig.suptitle("Serum titration: post-deduplication on-target read counts", y=0.98)
-    fig.tight_layout(rect=(0, 0.05, 1, 0.96))
+                   frameon=False, bbox_to_anchor=(0.5, -0.06))
+    fig.suptitle("Serum titration: post-deduplication on-target read counts", y=0.99)
+    fig.tight_layout(rect=(0, 0.04, 1, 0.94))
     fig.savefig(args.out_png, dpi=120, bbox_inches="tight")
     plt.close(fig)
-    print(f"wrote {args.out_png}  ({', '.join(l for _, l in CORE_TOOLS)})")
-
-    # ---- one standalone figure per tool -----------------------------------------------------
-    # Every tool that produced rows, including the four above, so each has a full-size figure
-    # that can be dropped into a supplement on its own.
-    ordered = [(t, l) for t, l in TOOL_ORDER.items() if t in present]
-    ordered += [(t, t) for t in sorted(present - set(TOOL_ORDER))]
-    stem, ext = os.path.splitext(args.out_png)
-    for tool, label in ordered:
-        f1, ax = plt.subplots(figsize=(7.0, 4.6))
-        draw_panel(ax, tool, label)
-        ax.set_xlabel("titration point")
-        ax.set_ylabel(ylabel)
-        h, l = ax.get_legend_handles_labels()
-        if h:
-            f1.legend(h, l, loc="lower center", ncol=min(len(l), 6), frameon=False,
-                      bbox_to_anchor=(0.5, -0.02))
-        f1.suptitle("Serum titration: post-deduplication on-target read counts", y=0.99)
-        f1.tight_layout(rect=(0, 0.06, 1, 0.95))
-        out = f"{stem}_{tool}{ext}"
-        f1.savefig(out, dpi=120, bbox_inches="tight")
-        plt.close(f1)
-        print(f"wrote {out}")
+    print(f"wrote {args.out_png}  ({len(panels)} replicates x {len(methods)} methods)")
 
 
 if __name__ == "__main__":

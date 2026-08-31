@@ -37,6 +37,14 @@ dependencies:
   # TrieDedup is not packaged anywhere; run_full_1m.sh clones it from GitHub. It is a Python
   # tool and depends on pandas, which is already pulled in below for scoring.
 
+  # --- shared with the titration experiment ---
+  # experiments/titrations/run_titrations.sh is routinely run from this env rather than from
+  # duplo-titrations, and its optional --host-organism path calls get_ref.py, which scrapes the
+  # RefSeq FTP listing. Without bs4 that fails after the run has already started. requests is
+  # pulled in transitively today; declare it so a future solve cannot drop it.
+  - requests          # get_ref.py
+  - beautifulsoup4    # get_ref.py
+
   # --- scoring, plotting, and parent selection ---
   - pysam             # reads the sorted BAM to rebuild coordinate position-groups
   - numpy
