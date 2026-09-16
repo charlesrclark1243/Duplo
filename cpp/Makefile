@@ -97,7 +97,8 @@ duplo_split_bins: $(SRC_DIR)/split_bins.cpp $(COMMON_OBJS)
 duplo_list_json_ids: $(SRC_DIR)/list_json_ids.cpp $(COMMON_OBJS)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
 
-duplo_select_representatives: $(SRC_DIR)/select_representatives.cpp $(COMMON_OBJS)
+# Medoid selection needs edlib
+duplo_select_representatives: $(SRC_DIR)/select_representatives.cpp $(COMMON_OBJS) $(EDLIB_OBJ)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
 
 duplo_collect_merge_input: $(SRC_DIR)/collect_merge_input.cpp $(COMMON_OBJS)
@@ -135,7 +136,7 @@ help:
 	@echo "  duplo_length_cluster   - Length-based clustering"
 	@echo "  duplo_similarity_cluster - Similarity clustering (main)"
 	@echo "  duplo_split_bins       - Split oversized length bins"
-	@echo "  duplo_select_representatives - Quality-based rep selection"
+	@echo "  duplo_select_representatives - Sampled-medoid rep selection + cluster density"
 	@echo "  duplo_collect_merge_input    - Prepare merge inputs"
 	@echo "  duplo_assemble_final_clusters - Assemble final clusters"
 	@echo "  duplo_check_convergence      - Check merge convergence (replaces Python)"
