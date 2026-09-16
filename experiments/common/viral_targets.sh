@@ -19,17 +19,10 @@
 # reference's coverage is meaningful, and pooling them all onto one reference conflates
 # divergent strains. Selecting a target the way the pipeline selects it avoids both.
 #
-# add_viral_segments.py is a byte-for-byte copy of TELSVirus/workflow/scripts/; sftclipper.py is
-# the copy already in experiments/titrations/; find_viral_targets.py is that copy plus
-# --default-strain and a coverage-summary reader in place of its pileup reader.
-#
-# The alignment and filtering below mirror TELSVirus's viral_alignment.smk. Coverage does NOT
-# mirror find_viral_targets.smk's mpileup rule, deliberately: that rule cannot see secondary
-# alignments (minimap2 writes them with SEQ="*"), so it under-reports genome fraction and depth
-# on a panel of near-identical accessions. The paper specifies secondary alignments be included
-# for this calculation and the pipeline's author has confirmed they should be, so coverage is
-# computed from POS+CIGAR spans by coverage_stats.py instead. Pass --coverage-include primary
-# to score against the record set mpileup used.
+# find_viral_targets.py and add_viral_segments.py are byte-for-byte copies of
+# TELSVirus/workflow/scripts/; sftclipper.py is the copy already in experiments/titrations/.
+# The alignment, filtering and pileup commands below mirror TELSVirus's viral_alignment.smk
+# and find_viral_targets.smk rules exactly, including their default samtools/minimap2 flags.
 #
 # Usage:
 #   viral_targets.sh --reads R.fastq.gz --viral-genomes panel.fasta --strain-db strain_db.tsv \
@@ -40,19 +33,16 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 READS=""; PANEL=""; STRAIN_DB=""; OUTDIR=""; PREFIX=""
 HOST_GENOME=""; THREADS=8; SFTCLP_CUTOFF="0.5"; EMAIL=""; KEEP_BAM=0; DEFAULT_STRAIN=""
-# Which alignment records count toward genome fraction and depth. "all" keeps secondary and
-# supplementary alignments, which is what the paper specifies for this calculation and what the
-# pipeline's author confirmed; it is the reason the aligner above no longer passes
-# --secondary=no. "primary" reproduces the record set samtools mpileup used, and "unique" drops
-# supplementary alignments too -- both are for reproducing older numbers, not for new results.
-#
-# Note that "primary" reproduces mpileup's record SET but not its numbers: mpileup also applied
-# --min-BQ 13 and, by default, a -d 8000 per-file depth cap. That cap was not a clamp on the
-# reported value -- it discarded reads once a position was full, and a long read discarded at
-# its deep start position lost its coverage of every position downstream. It biased against
-# exactly the arms that had not deduplicated. Measured at apr03/bc05: mean depth 2016.9 capped
-# vs 4967.0 uncapped; genome fraction 92.84% vs 95.13%. Counting spans has no such cap.
-COVERAGE_INCLUDE=all
+# samtools mpileup caps per-file depth at 8000 by DEFAULT. That cap is not a clamp on the
+# reported number -- it discards reads once a position is full, and a long read discarded at its
+# deep start position loses its coverage of every position downstream. Undeduplicated TELSeq
+# libraries reach 41,872x here, so the cap silently removed reads from exactly the arms that had
+# not deduplicated, understating their depth 2.5-fold and their genome fraction by ~2.3 points,
+# while leaving deduplicated arms untouched. Measured at apr03/bc05: mean depth 2016.9 capped
+# vs 4967.0 uncapped; genome fraction 92.84% vs 95.13%, the latter identical to the arm that
+# never hit the cap. 0 means unlimited. Set 8000 to reproduce TELSVirus's published numbers,
+# which carry the cap.
+PILEUP_MAX_DEPTH=0
 SFTCLIPPER="$HERE/../titrations/sftclipper.py"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -80,10 +70,11 @@ Options:
                          run's .provenance file either way.
   --threads N            default 8
   --sftclp-cutoff F      soft-clip filter cutoff, default 0.5 (the pipeline default)
-  --coverage-include M   which alignment records count toward genome fraction and depth:
-                         all (default; primary + secondary + supplementary, what the paper
-                         specifies), primary (mpileup's record set), or unique (primary only).
-                         See the note beside COVERAGE_INCLUDE.
+  --pileup-max-depth N   samtools mpileup per-file depth cap, default 0 (unlimited). samtools'
+                         own default of 8000 DISCARDS reads above that depth rather than
+                         clamping the reported value, so it silently penalises undeduplicated
+                         libraries -- see the note beside PILEUP_MAX_DEPTH. Pass 8000 to
+                         reproduce TELSVirus's published numbers.
   --email ADDR           run add_viral_segments.py to annotate serotype/strain/segment from
                          NCBI. Off by default: it needs network access and does not affect the
                          four Table 2 columns.
@@ -105,7 +96,7 @@ while [ $# -gt 0 ]; do
         --host-genome)    HOST_GENOME="$2"; shift 2 ;;
         --threads)        THREADS="$2"; shift 2 ;;
         --sftclp-cutoff)  SFTCLP_CUTOFF="$2"; shift 2 ;;
-        --coverage-include) COVERAGE_INCLUDE="$2"; shift 2 ;;
+        --pileup-max-depth) PILEUP_MAX_DEPTH="$2"; shift 2 ;;
         --email)          EMAIL="$2"; shift 2 ;;
         --sftclipper)     SFTCLIPPER="$2"; shift 2 ;;
         --keep-bam)       KEEP_BAM=1; shift ;;
@@ -179,13 +170,8 @@ if [ -n "$HOST_GENOME" ]; then
 fi
 
 log "$PREFIX: aligning to viral panel"
-# Secondary and supplementary alignments are KEPT, matching TELSVirus's
-# align_to_viruses_with_secondary and the paper's stated parameters for this pass. They were
-# previously excluded here (--secondary=no, -F 2048), which is the on-target counting pass's
-# configuration, not the coverage pass's -- on a panel of near-identical accessions that leaves
-# each accession's coverage computed from whichever reads happened to win its primary alignment.
-minimap2 --q-occ-frac 0 -f 0 -t "$THREADS" -a "$PANEL" "$VIRAL_INPUT" \
-    | samtools view -Sb - \
+minimap2 --secondary=no --q-occ-frac 0 -f 0 -t "$THREADS" -a "$PANEL" "$VIRAL_INPUT" \
+    | samtools view -h -F 2048 -Sb - \
     | samtools sort -@ "$THREADS" -o "$WORK.viruses_sorted.bam"
 samtools index -@ "$THREADS" "$WORK.viruses_sorted.bam"
 [ -n "$HOST_GENOME" ] && [ "$KEEP_BAM" = 0 ] && rm -f "$WORK.non_host.fastq.gz"
@@ -197,27 +183,23 @@ samtools index -@ "$THREADS" "$WORK.sftclp.bam"
 rm -f "$WORK.viruses_sorted.bam" "$WORK.viruses_sorted.bam.bai"
 
 # ---------------------------------------------------------------------------------------------
-# Coverage and target selection. This step used samtools mpileup, following TELSVirus's mpileup
-# rule; it now uses coverage_stats.py, because mpileup builds its pileup from SEQ and minimap2
-# writes secondary alignments with SEQ="*" -- so mpileup could not count them no matter what
-# flags it was given, and the paper specifies they be included here. coverage_stats.py counts
-# POS+CIGAR spans, which every record carries. See the header of that script for the measured
-# effect (84.84% -> 98.23% genome fraction on apr07/bc01 against MN073108.1) and for the two
-# mpileup defaults that also went away with it (-d 8000, --min-BQ 13).
+# Pileup and target selection, following TELSVirus's mpileup / find_viral_targets rules.
+# samtools mpileup defaults are load-bearing here (min-BQ 13, secondary/dup exclusion) and are
+# not overridden -- with ONE deliberate exception, the per-file depth cap, which is not a
+# measurement choice but a memory guard that drops reads and biases against high-coverage arms.
+# See PILEUP_MAX_DEPTH above; pass --pileup-max-depth 8000 to restore samtools' default.
 # ---------------------------------------------------------------------------------------------
-log "$PREFIX: coverage"
-# One pass still feeds two consumers: the per-accession summary find_viral_targets.py expects,
+log "$PREFIX: pileup"
+# One pileup pass feeds two consumers: the accession/depth pairs find_viral_targets.py expects,
 # and a per-position track for coverage profiles (Figure 4 of the paper plots genome position
-# against depth). The track keeps the same 3-column shape the awk split produced.
-python3 "$HERE/coverage_stats.py" \
-    --bam "$WORK.sftclp.bam" \
-    --include "$COVERAGE_INCLUDE" \
-    --depth-track "$WORK.depth_all.tsv" \
-    --outfile "$WORK.coverage.tsv"
+# against depth). Splitting it here avoids a second alignment just to get positions back.
+samtools mpileup -d "$PILEUP_MAX_DEPTH" --output-QNAME "$WORK.sftclp.bam" \
+    | awk -v dt="$WORK.depth_all.tsv" 'BEGIN{OFS="\t"}
+           {print $1, $2, $4 > dt; print $1"\t"$4}' - > "$WORK.mpileup"
 
 log "$PREFIX: scoring targets"
 python3 "$HERE/find_viral_targets.py" \
-    --coverage "$WORK.coverage.tsv" \
+    --mpileup "$WORK.mpileup" \
     --bed "$BED" \
     --strains "$STRAIN_DB" \
     ${DEFAULT_STRAIN:+--default-strain "$DEFAULT_STRAIN"} \
@@ -253,7 +235,7 @@ awk -F'\t' '
 [ "$KEEP_BAM" = 1 ] || rm -f "$WORK.depth_all.tsv"
 
 if [ "$KEEP_BAM" = 0 ]; then
-    rm -f "$WORK.sftclp.bam" "$WORK.sftclp.bam.bai" "$WORK.sftclp_REMOVED.bam" "$WORK.coverage.tsv"
+    rm -f "$WORK.sftclp.bam" "$WORK.sftclp.bam.bai" "$WORK.sftclp_REMOVED.bam" "$WORK.mpileup"
 fi
 
 # Record exactly how these numbers were produced, so a table built from them is auditable.
@@ -264,8 +246,7 @@ strain_db	$(readlink -f "$STRAIN_DB")
 default_strain	${DEFAULT_STRAIN:-NONE}
 host_removal	$([ -n "$HOST_GENOME" ] && readlink -f "$HOST_GENOME" || echo "SKIPPED")
 sftclp_cutoff	$SFTCLP_CUTOFF
-coverage_include	$COVERAGE_INCLUDE
-coverage_method	coverage_stats.py (POS+CIGAR spans; was samtools mpileup)
+pileup_max_depth	$PILEUP_MAX_DEPTH$([ "$PILEUP_MAX_DEPTH" = 0 ] && echo " (unlimited)")
 segments_annotated	$([ -n "$EMAIL" ] && echo yes || echo no)
 minimap2	$(minimap2 --version 2>&1 | head -1)
 samtools	$(samtools --version 2>&1 | head -1)
