@@ -13,4 +13,6 @@ __pycache__/
 *.pyo
 *.pyd
 
+resources/
+
 *.err

@@ -4,7 +4,7 @@ from argparse import ArgumentParser
 
 def parse_args():
     parser = ArgumentParser()
-    parser.add_argument('--mpileup', required = True)
+    parser.add_argument('--coverage', required = True)
     parser.add_argument('--bed', required = True)
     parser.add_argument('--strains', required = True)
     parser.add_argument('--logfile', required = True)
@@ -13,9 +13,6 @@ def parse_args():
                         help = 'strain name for panel sequences absent from --strains; '
                                'if unset, such a sequence is its own strain')
     return parser.parse_args()
-
-def read_pileup(pileup):
-    return (row.split('\t') for row in open(pileup))
 
 def parse_bed(bed_file):
     bed = (row.split('\t') for row in open(bed_file))
@@ -42,14 +39,20 @@ def strain_of(strains, accession, default_strain):
     else:
         return accession
 
-def parse_row(covered_counts_dict, strains, default_strain, row):
-    covered_counts_dict.setdefault(row[0], [strain_of(strains, row[0], default_strain), 0, 0])
-    covered_counts_dict[row[0]][1] += int(row[1])
-    if int(row[1]) > 0: covered_counts_dict[row[0]][2] += 1
-
-def get_counts(pileup, strains, default_strain):
+def get_counts(coverage_tsv, strains, default_strain):
+    # coverage_stats.py has already summed the pileup this function used to walk: one row per
+    # accession carrying CoveredBases and AlignedBases, in place of one row per covered
+    # position. The shape below is unchanged -- [strain, summed_depth, covered_positions] --
+    # so genome_fraction and mean_depth still divide by the bed length exactly as before.
     covered_counts = {}
-    [parse_row(covered_counts, strains, default_strain, row) for row in pileup]
+    with open(coverage_tsv) as fh:
+        for line in fh:
+            row = line.rstrip('\n').split('\t')
+            if len(row) < 4 or row[0] == 'Accession':
+                continue
+            accession, covered, aligned = row[0], int(row[2]), int(row[3])
+            covered_counts[accession] = [
+                strain_of(strains, accession, default_strain), aligned, covered]
     return covered_counts
 
 def genome_fraction(key, cc, tc):
@@ -80,10 +83,9 @@ def write_log(logfile):
 
 def main():
     args = parse_args()
-    pileup = read_pileup(args.mpileup)
     total_counts = parse_bed(args.bed) # length of the virus
     strains = parse_strains(args.strains)
-    covered_counts = get_counts(pileup, strains, args.default_strain)
+    covered_counts = get_counts(args.coverage, strains, args.default_strain)
     targets = get_viral_targets(covered_counts, total_counts)
     write_viral_targets(targets, total_counts, args.outfile)
     write_log(args.logfile)
