@@ -121,7 +121,7 @@ PHASE="all"
 DEREP=1
 PATCH_FLAGS="--with-binom-guard"
 ENV_NAME="rvhaplo"
-RVHAPLO_DIR="${RVHAPLO_DIR:-$(dirname "$REPO")/RVHaplo}"
+RVHAPLO_DIR="${RVHAPLO_DIR:-$REPO/RVHaplo}"
 
 usage() {
     sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -224,6 +224,26 @@ if [ "$PHASE" != align ] && [ -d "$OUTDIR/bam" ]; then
 fi
 
 # ---- RVHaplo ---------------------------------------------------------------
+# RVHaplo is a pinned submodule: jonathan-bravo/RVHaplo, the fork TELSVirus uses. It carries six
+# fixes upstream lacks -- fork/ProcessPool replaced by threads, the binomtest n=0 crash on
+# deletion-only columns, read-graph files truncated rather than appended, the empty-graph check
+# corrected for subgraph mode, empty MCL partitions handled, and medaka's single-haplotype
+# handoff -- so pinning it is what makes a run reproducible instead of dependent on whatever
+# upstream happens to be. The checkout is verified against the recorded pin: a stale submodule
+# would otherwise change results silently, which is the failure mode this whole pipeline keeps
+# running into.
+if [ "$RVHAPLO_DIR" = "$REPO/RVHaplo" ]; then
+    if [ ! -f "$RVHAPLO_DIR/rvhaplo.sh" ]; then
+        log "initialising RVHaplo submodule"
+        git -C "$REPO" submodule update --init --recursive RVHaplo >/dev/null 2>&1 \
+            || die "could not initialise the RVHaplo submodule"
+    fi
+    want=$(git -C "$REPO" rev-parse :RVHaplo 2>/dev/null)
+    have=$(git -C "$RVHAPLO_DIR" rev-parse HEAD 2>/dev/null)
+    if [ -n "$want" ] && [ "$want" != "$have" ]; then
+        die "RVHaplo checkout is $have but the pin is $want -- run: git submodule update --init --recursive"
+    fi
+fi
 [ -f "$RVHAPLO_DIR/rvhaplo.sh" ] || die "$RVHAPLO_DIR does not look like an RVHaplo checkout"
 # --with-binom-guard fixes an upstream crash, it does not retune anything: scipy rejects n=0 in
 # second_binomial, so a single column where every covering read carries a deletion relative to
