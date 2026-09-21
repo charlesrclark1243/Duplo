@@ -112,14 +112,19 @@ JOBS=4
 THREADS=4
 MIN_READS=0
 REF_LEN_LIMIT=50000
-# RVHaplo's own defaults. Nothing is retuned here -- the only edits to RVHaplo are the threading
-# change and the binomtest n=0 crash fix (see PATCH_FLAGS below), neither of which alters how
-# haplotypes are called.
+# RVHaplo's own defaults. Nothing is retuned here, and nothing is patched: RVHaplo is the pinned
+# jonathan-bravo fork, run exactly as Johnny ships it (see PATCH_FLAGS below).
 LAR_CLUSTER=50
 OVLAP_READ=5
 PHASE="all"
 DEREP=1
-PATCH_FLAGS="--with-binom-guard"
+# Empty on purpose: RVHaplo is now the pinned jonathan-bravo fork, which already carries the
+# threading change AND the binomtest n=0 guard, plus four fixes our patch layer never had. Our
+# own guards are therefore not applied -- what runs is Johnny's code. patch_rvhaplo.py still
+# runs, but as a VERIFIER: against the fork it modifies 0 files and simply asserts that no
+# ProcessPoolExecutor or live fork start-method survives.
+PATCH_FLAGS=""
+TARGETS=""
 ENV_NAME="rvhaplo"
 RVHAPLO_DIR="${RVHAPLO_DIR:-$REPO/RVHaplo}"
 
@@ -138,27 +143,43 @@ Options:
   --ref-length-limit N  phase 2 skips references at or above this length (default 50000).
   --lar-cluster N     RVHaplo -l  (default 50, RVHaplo's own default).
   --ovlap-read N      RVHaplo -or (default 5, RVHaplo's own default).
+  --targets FILE      restrict to these accessions, one per line. Produced by
+                      select_targets.sh, which applies TELSVirus's selection: >80% horizontal
+                      coverage, then the single best accession per virus. Without it every
+                      reference in the panel is processed, which on a 44k panel meant 43,296
+                      empty BAMs and 925 PRRSV references reconstructing one population.
   --no-derep          skip exact-duplicate removal from the panel.
-  --patch-flags STR   flags passed to patch_rvhaplo.py (default "--with-binom-guard"; use ""
-                      for threading only, or "--with-guards" to add the c_more guard too).
+  --patch-flags STR   flags passed to patch_rvhaplo.py (default "": apply nothing, just verify
+                      the pinned fork. Use "--with-cmore-guard" to add the empty-c_more guard,
+                      which the fork does NOT carry).
   -h, --help          this message.
 EOF
 }
 
+# An option whose value is missing silently swallows the NEXT flag: `--outdir $D` with D unset
+# became `--outdir --phase`, leaving "rvhaplo" as a stray argument. Reject a value that is empty
+# or looks like a flag instead.
+req() {
+    case "${2:-}" in
+        ""|--*) echo "ERROR: $1 requires a value (got '${2:-}')" >&2; exit 1 ;;
+    esac
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --reads)             READS="$2"; shift 2 ;;
-        --ref)               REF="$2"; shift 2 ;;
-        --outdir)            OUTDIR="$2"; shift 2 ;;
-        --jobs)              JOBS="$2"; shift 2 ;;
-        --threads)           THREADS="$2"; shift 2 ;;
-        --phase)             PHASE="$2"; shift 2 ;;
-        --min-reads)         MIN_READS="$2"; shift 2 ;;
-        --ref-length-limit)  REF_LEN_LIMIT="$2"; shift 2 ;;
-        --lar-cluster)       LAR_CLUSTER="$2"; shift 2 ;;
-        --ovlap-read)        OVLAP_READ="$2"; shift 2 ;;
+        --reads)             req "$1" "${2:-}"; READS="$2"; shift 2 ;;
+        --ref)               req "$1" "${2:-}"; REF="$2"; shift 2 ;;
+        --outdir)            req "$1" "${2:-}"; OUTDIR="$2"; shift 2 ;;
+        --jobs)              req "$1" "${2:-}"; JOBS="$2"; shift 2 ;;
+        --threads)           req "$1" "${2:-}"; THREADS="$2"; shift 2 ;;
+        --phase)             req "$1" "${2:-}"; PHASE="$2"; shift 2 ;;
+        --min-reads)         req "$1" "${2:-}"; MIN_READS="$2"; shift 2 ;;
+        --ref-length-limit)  req "$1" "${2:-}"; REF_LEN_LIMIT="$2"; shift 2 ;;
+        --lar-cluster)       req "$1" "${2:-}"; LAR_CLUSTER="$2"; shift 2 ;;
+        --ovlap-read)        req "$1" "${2:-}"; OVLAP_READ="$2"; shift 2 ;;
+        --targets)           req "$1" "${2:-}"; TARGETS="$2"; shift 2 ;;
         --no-derep)          DEREP=0; shift ;;
-        --patch-flags)       PATCH_FLAGS="$2"; shift 2 ;;
+        --patch-flags)       req "$1" "${2:-}"; PATCH_FLAGS="$2"; shift 2 ;;
         -h|--help)           usage; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; usage >&2; exit 1 ;;
     esac
@@ -186,7 +207,11 @@ for t in minimap2 samtools python3 mcl mcxload mcxdump medaka; do
 done
 python3 -c "import tqdm, pysam, scipy, numpy" 2>/dev/null || die "python deps missing from '$ENV_NAME'"
 
+# mkdir BEFORE readlink: `readlink -f` returns an EMPTY string when more than the final path
+# component is missing, which silently blanked OUTDIR and sent every derived path to /panel/...
+mkdir -p "$OUTDIR" || die "could not create $OUTDIR"
 OUTDIR="$(readlink -f "$OUTDIR")"
+[ -n "$OUTDIR" ] || die "could not resolve --outdir"
 mkdir -p "$OUTDIR"/{refs,bam,runs,panel,logs/align,logs/rvhaplo}
 
 # ---- panel -----------------------------------------------------------------
@@ -205,7 +230,17 @@ if [ "$DEREP" = 1 ]; then
 fi
 [ -s "$REF.fai" ] || samtools faidx "$REF" || die "could not index $REF"
 ACC_LIST="$OUTDIR/panel/accessions.txt"
-cut -f1 "$REF.fai" > "$ACC_LIST"
+if [ -n "$TARGETS" ]; then
+    [ -f "$TARGETS" ] || die "--targets file not found: $TARGETS"
+    # Keep only targets that actually exist in the panel: a target list built against a
+    # different panel would otherwise fail one accession at a time, deep into the run.
+    grep -Fxf <(cut -f1 "$REF.fai") "$TARGETS" | sort -u > "$ACC_LIST"
+    missing=$(( $(sort -u "$TARGETS" | wc -l) - $(wc -l < "$ACC_LIST") ))
+    [ "$missing" -eq 0 ] || log "warning: $missing target(s) not present in the panel, skipped"
+    [ -s "$ACC_LIST" ] || die "no targets from $TARGETS are present in $REF"
+else
+    cut -f1 "$REF.fai" > "$ACC_LIST"
+fi
 NREF=$(wc -l < "$ACC_LIST")
 log "panel: $NREF reference(s)"
 
@@ -271,11 +306,13 @@ count_done() { find "$1" -maxdepth 1 -name '*.done' -printf . 2>/dev/null | wc -
 # with a subshell instead would fork 44k times on every invocation, which on a resume is most of
 # the runtime before any work starts.
 pending() {
-    # Order-preserving set difference. comm would force both sides through sort and throw away
-    # the ACC_LIST ordering, which is the whole point when the list is prioritised by depth.
-    awk 'NR==FNR{d[$0];next} !($0 in d)' \
-        <(find "$1" -maxdepth 1 -name '*.done' -printf '%f\n' 2>/dev/null | sed 's/\.done$//') \
-        "$ACC_LIST"
+    # Order-preserving set difference, done-set read from a file rather than piped into awk.
+    # The obvious `awk 'NR==FNR{d[$0];next} !($0 in d)' done acc` is WRONG here: when the
+    # done-set is empty awk never switches files, treats the accession list as the done-set, and
+    # reports nothing pending -- so a FRESH run would silently do no work at all.
+    local dl="$OUTDIR/panel/.done_$(basename "$1")"
+    find "$1" -maxdepth 1 -name '*.done' -printf '%f\n' 2>/dev/null | sed 's/\.done$//' | sort > "$dl"
+    if [ -s "$dl" ]; then grep -vxF -f "$dl" "$ACC_LIST"; else cat "$ACC_LIST"; fi
 }
 
 status() {
