@@ -125,6 +125,7 @@ DEREP=1
 # ProcessPoolExecutor or live fork start-method survives.
 PATCH_FLAGS=""
 TARGETS=""
+SELECT=0; STRAIN_DB=""; HOST=""; SKIP_HOST=0
 ENV_NAME="rvhaplo"
 RVHAPLO_DIR="${RVHAPLO_DIR:-$REPO/RVHaplo}"
 
@@ -148,6 +149,14 @@ Options:
                       coverage, then the single best accession per virus. Without it every
                       reference in the panel is processed, which on a 44k panel meant 43,296
                       empty BAMs and 925 PRRSV references reconstructing one population.
+  --select-targets    choose ONE reference per virus with TELSVirus's own method before running,
+                      instead of every reference: host removal, one panel-wide alignment, soft-clip
+                      filter, then breadth > 80% and the broadest reference per virus. Runs
+                      select_targets.sh, which calls TELSVirus's scripts unchanged. Needs
+                      --strain-db, and --host unless --skip-host-removal.
+  --strain-db FILE    accession<TAB>virus table, for --select-targets.
+  --host FILE         host genome FASTA(.gz), for --select-targets.
+  --skip-host-removal select from the reads as given (not TELSVirus-faithful).
   --no-derep          skip exact-duplicate removal from the panel.
   --patch-flags STR   flags passed to patch_rvhaplo.py (default "": apply nothing, just verify
                       the pinned fork. Use "--with-cmore-guard" to add the empty-c_more guard,
@@ -178,6 +187,10 @@ while [[ $# -gt 0 ]]; do
         --lar-cluster)       req "$1" "${2:-}"; LAR_CLUSTER="$2"; shift 2 ;;
         --ovlap-read)        req "$1" "${2:-}"; OVLAP_READ="$2"; shift 2 ;;
         --targets)           req "$1" "${2:-}"; TARGETS="$2"; shift 2 ;;
+        --select-targets)    SELECT=1; shift ;;
+        --strain-db)         req "$1" "${2:-}"; STRAIN_DB="$2"; shift 2 ;;
+        --host)              req "$1" "${2:-}"; HOST="$2"; shift 2 ;;
+        --skip-host-removal) SKIP_HOST=1; shift ;;
         --no-derep)          DEREP=0; shift ;;
         --patch-flags)       req "$1" "${2:-}"; PATCH_FLAGS="$2"; shift 2 ;;
         -h|--help)           usage; exit 0 ;;
@@ -216,6 +229,7 @@ mkdir -p "$OUTDIR"/{refs,bam,runs,panel,logs/align,logs/rvhaplo}
 
 # ---- panel -----------------------------------------------------------------
 # Exact duplicates would otherwise produce two identical BAMs and two identical RVHaplo runs.
+ORIG_REF="$REF"
 if [ "$DEREP" = 1 ]; then
     DEREP_REF="$OUTDIR/panel/$(basename "${REF%.*}").derep.fasta"
     if [ -s "$DEREP_REF" ] && [ "$DEREP_REF" -nt "$REF" ]; then
@@ -229,6 +243,45 @@ if [ "$DEREP" = 1 ]; then
     REF="$DEREP_REF"
 fi
 [ -s "$REF.fai" ] || samtools faidx "$REF" || die "could not index $REF"
+# ---- optional: TELSVirus target selection ------------------------------------
+# Selection runs against the ORIGINAL panel, exactly as TELSVirus does, because dereplication
+# changes which near-identical references compete for reads. The one bridge needed: if TELSVirus
+# picks an accession that dereplication dropped, that name no longer exists in this run's panel
+# and would silently vanish from --targets. The derep mapping records its byte-identical kept
+# twin, so the pick is translated to that name -- same sequence, so the same reference.
+if [ "$SELECT" = 1 ]; then
+    [ -z "$TARGETS" ] || die "--select-targets and --targets are mutually exclusive"
+    [ -n "$STRAIN_DB" ] || die "--select-targets needs --strain-db"
+    if [ "$SKIP_HOST" = 1 ]; then host_args=(--skip-host-removal)
+    else [ -n "$HOST" ] || die "--select-targets needs --host (or --skip-host-removal)"; host_args=(--host "$HOST"); fi
+    SEL_DIR="$OUTDIR/selection"
+    if [ -s "$SEL_DIR/targets.txt" ]; then
+        log "target selection cached ($(wc -l < "$SEL_DIR/targets.txt") target(s))"
+    else
+        log "selecting targets with TELSVirus's method"
+        "$HERE/select_targets.sh" --reads "$READS" --ref "$ORIG_REF" --strain-db "$STRAIN_DB" \
+            --outdir "$SEL_DIR" --threads "$(( JOBS * THREADS ))" "${host_args[@]}" \
+            || die "target selection failed"
+    fi
+    MAP="${REF%.fasta}_mapping.tsv"
+    if [ "$DEREP" = 1 ] && [ -s "$MAP" ]; then
+        awk -F'\t' 'NR==FNR { if (FNR>1) twin[$1]=$2; next }
+                    { if ($1 in twin) { print twin[$1]; printf "  %s -> %s (dereplicated twin)\n", $1, twin[$1] > "/dev/stderr" }
+                      else print $1 }' "$MAP" "$SEL_DIR/targets.txt" | sort -u > "$SEL_DIR/targets.panel.txt"
+    else
+        sort -u "$SEL_DIR/targets.txt" > "$SEL_DIR/targets.panel.txt"
+    fi
+    TARGETS="$SEL_DIR/targets.panel.txt"
+    log "running $(wc -l < "$TARGETS") selected target(s)"
+    # TELSVirus aligns to each target from non_host.fastq.gz (align_to_target_virus takes
+    # non_host_reads), not from the reads it started with. Do the same, so the per-target BAMs
+    # are what TELSVirus would hand RVHaplo. On apr03/bc01 that is 55,267 of 206,102 reads.
+    if [ "$SKIP_HOST" = 0 ] && [ -s "$SEL_DIR/non_host.fastq.gz" ]; then
+        READS="$SEL_DIR/non_host.fastq.gz"
+        log "per-target alignment will use host-removed reads"
+    fi
+fi
+
 ACC_LIST="$OUTDIR/panel/accessions.txt"
 if [ -n "$TARGETS" ]; then
     [ -f "$TARGETS" ] || die "--targets file not found: $TARGETS"
