@@ -73,6 +73,9 @@ def main():
     ap.add_argument("--nback", type=int, default=1, help="in-band with last N members (1 = pure chain)")
     ap.add_argument("--k", type=int, default=100)
     ap.add_argument("--select-only", action="store_true")
+    ap.add_argument("--setting", default="moderate",
+                    help="tool-parameter setting from settings.tsv (loose/moderate/strict). Cells "
+                         "are shared by every setting; only the configs + RUNLIST_<setting>.tsv differ.")
     ap.add_argument("--configs-only", action="store_true",
                     help="regenerate per-cell configs + RUNLIST from the EXISTING cells and skip "
                          "read extraction. Use when re-running the benchmark with different D2C "
@@ -80,6 +83,8 @@ def main():
                          "pure cost and needlessly rewrites data other runs are scored against.")
     args = ap.parse_args()
     seeds = parse_seeds(args.seeds)
+    import settings
+    settings.get_setting(args.setting)     # fail on a bad name now, not after the chain walk
 
     ftype = fs.load_founders(FA, TSV)
     size = fs.family_sizes(SIZE_TRUTH)
@@ -128,32 +133,19 @@ def main():
     else:
         print(f"extracting {len(combos)} datasets x {len(accs)} accuracies...", file=sys.stderr)
         sfg.extract_all(DATA, combos, OUT, accs)
-    # Gradient benchmark D2C config: single-linkage clustering + end-anchor split, loose
-    # indel-aware ANI (the edit-distance cap + Jaccard govern clustering; the ANI floor is
-    # inert). Localized here so other sweeps stay unaffected.
+    # Every Duplo and TLS-BLAT parameter comes from the setting (settings.tsv), identical at
+    # every accuracy -- the same values run_full_1m.sh uses, so the two benchmarks agree.
+    # apply_setting() also clears the per-accuracy override tables; this used to install the
+    # DFS coordinate-descent optima here (0.045/0.10 at acc090, 0.04/0.15 above), which were
+    # selected by optimising against this same library.
     #
-    # END_ANCHOR_METHOD: "leiden" is the validated in-binary split; "dashing2" runs the split
-    # as a size-capped pipeline stage instead (workflow/rules/anchor_split.smk), which is the
-    # only version that survives large clusters. USE_EDLIB_ANI=1 restores the edlib ANI
-    # Duplo has no anchor knobs left: the endpoint filter always runs, always scores edges with
-    # edlib on a concatenated first+last 30bp record, and always partitions with Leiden-CPM at
-    # resolution 0.05 -- the configuration these sweeps selected. The only thing still tunable
-    # is its identity threshold.
-    # 0.70 fallback, matching run_gradient.sh and config/config.yaml. It was 0.5, which was
-    # harmless only while the binary applied a flat 0.30 edit ceiling that pinned the effective
-    # threshold at 0.70 regardless. The current binary derives the edit budget from the
-    # threshold, so 0.5 now means 0.5 -- 30 edits on a 60bp anchor record, dense enough that
-    # Leiden stops subdividing at all. run_gradient.sh exports the value, so this only bites
-    # when sample_chain.py is invoked directly.
-    sfg.DUPLO_PARAMS = {**sfg.DUPLO_PARAMS,
-                        "endpoint_ani_threshold": os.environ.get("ENDPOINT_ANI_THRESHOLD", "0.7")}
-    sfg.EXTRA_BY_ACC = {}
-    # DFS coordinate-descent optima, PER ACCURACY (datagen/dfsopt_params.tsv). These are what
-    # the reported grids used; acc090 specifically needs jaccard 0.10 -- 0.15 is too tight at
-    # 10% error and collapses recall.
-    sfg.LENGTH_TOL_BY_ACC = {"acc090": 0.045, "acc095": 0.04,  "acc099": 0.04}
-    sfg.JACCARD_BY_ACC    = {"acc090": 0.10,  "acc095": 0.15,  "acc099": 0.15}
-    sfg.write_configs_and_runlist(combos, Namespace(out_root=OUT, repo=os.getcwd()), accs)
+    # Duplo has no anchor knobs left beyond endpoint_ani_threshold: the endpoint filter always
+    # runs, scores edges with edlib on a concatenated first+last 30bp record, and partitions with
+    # Leiden-CPM at resolution 0.05.
+    st = sfg.apply_setting(args.setting)
+    print(f"setting {args.setting}: {st}", file=sys.stderr)
+    sfg.write_configs_and_runlist(combos, Namespace(out_root=OUT, repo=os.getcwd()), accs,
+                                  setting=args.setting)
     print(f"DONE -> {OUT}", file=sys.stderr)
 
 

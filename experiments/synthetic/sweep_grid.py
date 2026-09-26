@@ -56,9 +56,10 @@ DUPLO_PARAMS = {
     "max_msas": "25",
 }
 
-# The BLAT baseline still runs the TELSVirus main-branch pipeline, which needs its own
-# (legacy) config surface -- including the `silimarity_threshold` misspelling, which is the
-# key that branch actually reads.
+# The BLAT baseline runs the TELSVirus main-branch pipeline, which needs its own config surface.
+# The similarity key is `similarity_threshold`; older main spelled it `silimarity_threshold`, and
+# since TELSVirus loads its own config/config.yaml first, the old spelling would now be ignored in
+# favour of the repo default. blat_fast_map pins the -fastMap BLAT has always used.
 BLAT_PARAMS = {
     "email": '""',
     "output": '"results/rampsim_synth/"',
@@ -69,8 +70,9 @@ BLAT_PARAMS = {
     "barcodes": None,
     "crop_len": "37",
     "sftclp_cutoff": "0.5",
+    "blat_fast_map": "true",
 }
-BLAT_SIMILARITY = "0.82"
+BLAT_SIMILARITY = "0.90"       # TELSVirus's default; apply_setting() overrides it
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _DUPLO = os.path.dirname(os.path.dirname(_HERE))
@@ -92,13 +94,33 @@ STRAIN_DB = os.environ.get("STRAIN_DB", os.path.join(_TV, "resources/test/strain
 # similarity-clustering path (dashing2 Jaccard is the edge score).
 ANI_BY_ACC = {}
 # Optional per-accuracy overrides for length_tol / jaccard (empty = use the global DUPLO_PARAMS
-# value for every accuracy). Callers (e.g. sample_chain.py) set these to the DFS-opt optima.
+# value for every accuracy). apply_setting() clears them: the benchmarks use one value for all.
 LENGTH_TOL_BY_ACC = {}
 JACCARD_BY_ACC = {}
 # Generic per-accuracy overrides: {acc: {config_key: value}}. Applied last, so it can set any
 # key (e.g. the anchor-split parameters, whose optimum moves with the error rate because a
 # k-mer only survives when all k of its bases are correct).
 EXTRA_BY_ACC = {}
+
+
+def apply_setting(name):
+    """Set every Duplo and TLS-BLAT parameter from a settings.tsv setting (loose/moderate/strict).
+
+    The same values then apply at every accuracy: the per-accuracy override tables are cleared,
+    so nothing can quietly re-introduce accuracy-specific values on top of the setting.
+    """
+    global BLAT_SIMILARITY, LENGTH_TOL_BY_ACC, JACCARD_BY_ACC, EXTRA_BY_ACC
+    import settings
+    st = settings.get_setting(name)
+    DUPLO_PARAMS.update({
+        "length_tol": st["length_tol"],
+        "seq_jaccard_threshold": st["seq_jaccard_threshold"],
+        "seq_edit_frac": st["seq_edit_frac"],
+        "endpoint_ani_threshold": st["endpoint_ani_threshold"],
+    })
+    BLAT_SIMILARITY = st["blat_similarity"]
+    LENGTH_TOL_BY_ACC, JACCARD_BY_ACC, EXTRA_BY_ACC = {}, {}, {}
+    return st
 
 
 def acc_dirs(data_root):
@@ -156,10 +178,18 @@ def write_config(path, extra):
             f.write(f"{k}: {v}\n")
 
 
-def write_configs_and_runlist(combos, args, accs):
-    """Emit one Duplo config per (cell, accuracy), one BLAT config per cell, and the RUNLIST."""
-    cfgdir = os.path.abspath(os.path.join(args.out_root, "configs")); os.makedirs(cfgdir, exist_ok=True)
-    runlist = os.path.join(args.out_root, "RUNLIST.tsv")
+def write_configs_and_runlist(combos, args, accs, setting=None):
+    """Emit one Duplo config per (cell, accuracy), one BLAT config per cell, and the RUNLIST.
+
+    With a setting, every name carries it -- configs/<setting>/, RUNLIST_<setting>.tsv and the
+    run ids sweep_<setting>_<label> / sweep_blat_<setting>_<label> -- so settings never share an
+    output. Picard/samtools/FastDup have no setting-dependent parameter, so their rows are written
+    for moderate only.
+    """
+    tag = f"{setting}_" if setting else ""
+    cfgdir = os.path.abspath(os.path.join(args.out_root, "configs", setting or ""))
+    os.makedirs(cfgdir, exist_ok=True)
+    runlist = os.path.join(args.out_root, f"RUNLIST_{setting}.tsv" if setting else "RUNLIST.tsv")
     blat_repo = os.environ.get("TELSVIRUS_REPO", "")
     with open(runlist, "w") as rl:
         rl.write("label\tx\ty\tseed\tachieved\ttool\tcommand\n")
@@ -174,34 +204,34 @@ def write_configs_and_runlist(combos, args, accs):
             # its config's thresholds govern it alone.
             for a in accs:
                 cfg = dict(DUPLO_PARAMS)
-                cfg["run_id"] = f'"sweep_{lbl}"'
+                cfg["run_id"] = f'"sweep_{tag}{lbl}"'
                 cfg["reads"] = f'"{reads_abs}"'
                 cfg["barcodes"] = f'"{BARCODES}"'
                 if a in LENGTH_TOL_BY_ACC: cfg["length_tol"] = str(LENGTH_TOL_BY_ACC[a])
                 if a in JACCARD_BY_ACC: cfg["seq_jaccard_threshold"] = str(JACCARD_BY_ACC[a])
                 for k, v in EXTRA_BY_ACC.get(a, {}).items(): cfg[k] = str(v)
                 path = os.path.join(cfgdir, f"sweep_{lbl}_{a}.yaml"); write_config(path, cfg)
-                tgt = (f"results/rampsim_synth/sweep_{lbl}/{a}_clusters.json "
-                       f"results/rampsim_synth/sweep_{lbl}/{a}_dup_reads.fastq.gz")
+                tgt = (f"results/rampsim_synth/sweep_{tag}{lbl}/{a}_clusters.json "
+                       f"results/rampsim_synth/sweep_{tag}{lbl}/{a}_dup_reads.fastq.gz")
                 row("Duplo", f"snakemake --configfile {path} --cores 8 --nolock {tgt}")
 
             # TLS-BLAT: the TELSVirus main-branch pipeline, run from its own clone.
             if blat_repo:
                 blat = dict(BLAT_PARAMS)
-                blat["run_id"] = f'"sweep_blat_{lbl}"'
+                blat["run_id"] = f'"sweep_blat_{tag}{lbl}"'
                 blat["reads"] = f'"{reads_abs}"'
                 blat["barcodes"] = f'"{BARCODES}"'
                 blat["viral_genomes"] = f'"{VIRAL_REF}"'
                 blat["strain_db"] = f'"{STRAIN_DB}"'
-                blat["silimarity_threshold"] = BLAT_SIMILARITY
+                blat["similarity_threshold"] = BLAT_SIMILARITY
                 bpath = os.path.join(cfgdir, f"sweep_blat_{lbl}.yaml"); write_config(bpath, blat)
-                blat_t = " ".join(f"results/rampsim_synth/sweep_blat_{lbl}/{a}_duplicates.txt "
-                                  f"results/rampsim_synth/sweep_blat_{lbl}/{a}_clusters.json"
+                blat_t = " ".join(f"results/rampsim_synth/sweep_blat_{tag}{lbl}/{a}_duplicates.txt "
+                                  f"results/rampsim_synth/sweep_blat_{tag}{lbl}/{a}_clusters.json"
                                   for a in accs)
                 row("BLAT", f"(cd {blat_repo} && snakemake --configfile {bpath} "
                             f"--use-conda --cores 8 --nolock {blat_t})")
 
-            for a in accs:
+            for a in (accs if setting in (None, "moderate") else []):
                 r = os.path.join(reads_abs, a, "reads.fq.gz")
                 out = os.path.abspath(os.path.join(args.out_root, lbl))
                 row("markdup", f"bash {MARKDUP_SH} {r} {out}/pos_{a} {VIRAL_REF}")

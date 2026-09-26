@@ -1,0 +1,22 @@
+# Tool parameters for the synthetic benchmarks (run_full_1m.sh and run_gradient.sh --setting).
+#
+# Every tool with a meaningful threshold runs at three settings; results are reported as the
+# moderate value with the loose..strict range. The SAME values apply at every read accuracy. None
+# was chosen by optimising against the benchmark data: moderate is each tool's default (or a
+# conventional value) and loose/strict are even steps either side of it.
+#
+#   length_tol              Duplo: fractional read-length bin width
+#   seq_jaccard_threshold   Duplo: minimum dashing2 Jaccard for a candidate pair
+#   seq_edit_frac           Duplo: maximum edlib edit distance for an edge, as a fraction of the
+#                           longer read (LARGER is looser)
+#   endpoint_ani_threshold  Duplo: minimum identity of the 60bp end-anchor records
+#   blat_similarity         TLS-BLAT: similarity_threshold (moderate = TELSVirus's default)
+#   clumpify_subs           Clumpify: max substitutions (moderate = its default)
+#   cdhit_e                 cd-hit-dup: max mismatches (moderate = its default, 0, which is also
+#                           the floor -- so strict equals moderate)
+#
+# Every other tool has no relevant parameter, so it runs under moderate only.
+setting	length_tol	seq_jaccard_threshold	seq_edit_frac	endpoint_ani_threshold	blat_similarity	clumpify_subs	cdhit_e
+loose	0.07	0.05	0.35	0.65	0.85	4	2
+moderate	0.05	0.10	0.30	0.70	0.90	2	0
+strict	0.03	0.15	0.25	0.75	0.95	0	0

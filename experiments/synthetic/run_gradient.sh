@@ -3,10 +3,10 @@
 # Parent-similarity GRADIENT benchmark -- single entry point.
 #
 # Carves subsamples out of one base parent library via a banded parent-chain walk, then
-# evaluates all four deduplicators across the whole gradient at BOTH pair- and read-level:
-# Duplo, Picard, samtools, TLS-BLAT. Renders the two 3x3 grids.
+# evaluates every deduplicator across the whole gradient at BOTH pair- and read-level, and
+# renders them as one page (pair- and read-level 3x3 grids side by side).
 #
-#   sample_chain.py -> per-cell configs + RUNLIST.tsv -> run_batches.py
+#   sample_chain.py -> per-cell configs + RUNLIST_<setting>.tsv -> run_batches.py
 #                   -> score_gradient.py -> plot_gradient_grids.py
 #
 # Prerequisites (one-time, large -- NOT run here; see datagen/):
@@ -14,8 +14,13 @@
 #   * Pairwise parent-ANI matrix: datagen/parent_ani.py
 #                                 + datagen/build_u8_matrix.py       -> $U8
 #
-#   bash experiments/synthetic/run_gradient.sh
+#   bash experiments/synthetic/run_gradient.sh                    # moderate setting
+#   bash experiments/synthetic/run_gradient.sh --setting all      # moderate, loose, strict
 #   TAG=_variant TOOLS=Duplo bash experiments/synthetic/run_gradient.sh
+#
+# --setting (or SETTING=) picks the tool parameters from settings.tsv, the same file
+# run_full_1m.sh uses: loose, moderate, strict, a comma list, or all. Several run one after
+# another, then a combined figure shows each tool's loose..strict range around its moderate line.
 # =============================================================================
 set -uo pipefail
 
@@ -31,12 +36,12 @@ ANI_IDS="${ANI_IDS:-$WORKSPACE/data/founder_ani_matrix.tsv.ids}"
 OUTDIR="${OUTDIR:-$REPO/results/gradient}"
 export BASE U8 CHAIN ANI_IDS
 
-# TLS-BLAT is the TELSVirus MAIN-branch pipeline, cloned into the workspace root.
-# Deliberately a DEDICATED path, not a working checkout: pointing this at a repo you are editing
-# runs BLAT against whatever branch happens to be checked out. That is exactly what happened --
-# it resolved to the no-edlib branch, which has no {sample}_duplicates.txt rule, and all 130
-# cells died with MissingRuleException. Same path run_full_1m.sh uses.
-TELSVIRUS_REPO="${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus-main}"
+# TLS-BLAT is the TELSVirus MAIN-branch pipeline (latest main; blat_clusters_json.patch is
+# written against it), in the workspace root. The branch guard below checks out main, so do not
+# point this at a checkout you are working in on another branch: an earlier run resolved to the
+# no-edlib branch, which has no {sample}_duplicates.txt rule, and all 130 cells died with
+# MissingRuleException. Same path run_full_1m.sh uses.
+TELSVIRUS_REPO="${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus}"
 TELSVIRUS_URL="${TELSVIRUS_URL:-https://github.com/jonathan-bravo/TELSVirus.git}"
 export TELSVIRUS_REPO
 VIRAL_REF="${VIRAL_REF:-$TELSVIRUS_REPO/resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta}"
@@ -58,33 +63,60 @@ TAG="${TAG:-}"
 LABEL="${LABEL:-}"
 FORCE="${FORCE:-0}"
 
-# This script is configured entirely through the ENVIRONMENT, not flags. Silently ignoring a
-# stray argument is how `./run_gradient.sh FORCE=1` ran with FORCE still 0 and then refused to
-# overwrite -- the setting looked applied but never was. Reject anything positional and say how.
-if [ "$#" -gt 0 ]; then
+# Configured through the ENVIRONMENT; --setting is the one flag. Silently ignoring a stray
+# argument is how `./run_gradient.sh FORCE=1` ran with FORCE still 0 and then refused to
+# overwrite -- the setting looked applied but never was. Reject anything else and say how.
+SETTING="${SETTING:-moderate}"
+while [ "$#" -gt 0 ]; do
     case "$1" in
-        -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
-                   echo "All settings are environment variables, e.g.:"
+        --setting) SETTING="$2"; shift 2 ;;
+        -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+                   echo "Everything else is an environment variable, e.g.:"
                    echo "  FORCE=1 $0"
                    echo "  TAG=_variant TOOLS=Duplo $0"
                    exit 0 ;;
+        *) echo "ERROR: unexpected argument '$1'." >&2
+           echo "  The only flag is --setting; everything else is an environment variable." >&2
+           echo "  Did you mean:  ${1} $0" >&2
+           exit 1 ;;
     esac
-    echo "ERROR: unexpected argument '$1'." >&2
-    echo "  This script takes no positional arguments -- settings are environment variables." >&2
-    echo "  Did you mean:  ${1} $0" >&2
-    exit 1
-fi
-SCORES="${SCORES:-$OUTDIR/gradient_scores${TAG}.tsv}"
-PLOT_PREFIX="${PLOT_PREFIX:-gradient_grid${TAG}}"
+done
 
-# The only Duplo knob the endpoint filter still exposes.
-#
-# 0.70, matching the full-1M benchmark. This was 0.5, which was harmless only while the binary
-# applied a flat 0.30 edit ceiling that pinned the effective threshold at 0.70 no matter what
-# was configured. The current binary derives the edit budget from the threshold, so 0.5 now
-# means 0.5 -- and on a 60bp anchor record that admits 30 edits, which makes the anchor graph
-# dense enough that Leiden stops subdividing at all.
-export ENDPOINT_ANI_THRESHOLD="${ENDPOINT_ANI_THRESHOLD:-0.7}"
+# ---- tool parameters: --setting (values in settings.tsv, shared with run_full_1m.sh) ----
+# shellcheck source=settings.sh
+source "$HERE/settings.sh"
+_settings="$(expand_settings "$SETTING")" || exit 1
+COMBINED_PREFIX="gradient_figure${TAG}"
+if [[ "$_settings" == *" "* ]]; then
+    # Several settings: run each in turn (every name was checked above), then draw one figure
+    # with each tool's loose..strict range around its moderate line.
+    _rc=0; _files=()
+    for _s in $_settings; do
+        echo "================ setting: $_s ================"
+        # SCORES/PLOT_PREFIX are cleared so each setting falls back to its own tagged name
+        # rather than inheriting one explicit path and overwriting the others.
+        SETTING="$_s" SCORES="" PLOT_PREFIX="" bash "${BASH_SOURCE[0]}" --setting "$_s" || {
+            echo "setting $_s exited with an error" >&2; _rc=1; }
+        _files+=("$OUTDIR/gradient_scores_${_s}${TAG}.tsv")
+    done
+    _have=(); for f in "${_files[@]}"; do [ -s "$f" ] && _have+=("$f"); done
+    if [ "${#_have[@]}" -gt 0 ]; then
+        echo "combined figure from: ${_have[*]}"
+        python3 "$HERE/plot_gradient_grids.py" --scores "${_have[@]}" --outdir "$OUTDIR" \
+            --prefix "$COMBINED_PREFIX" --label "${LABEL:-settings: $_settings}" \
+            $([ "$FORCE" = "1" ] && echo --force) || _rc=1
+    fi
+    exit $_rc
+fi
+SETTING="$_settings"
+load_setting "$SETTING"
+SCORES="${SCORES:-$OUTDIR/gradient_scores_${SETTING}${TAG}.tsv}"
+PLOT_PREFIX="${PLOT_PREFIX:-gradient_figure_${SETTING}${TAG}}"
+
+# Duplo's endpoint_ani_threshold now comes from the setting too (moderate 0.70). It was once
+# 0.5, which was harmless only while the binary applied a flat 0.30 edit ceiling that pinned the
+# effective threshold at 0.70; the current binary derives the edit budget from the threshold, so
+# 0.5 would mean 30 edits on a 60bp anchor record -- dense enough that Leiden stops subdividing.
 
 # Cells are seed-deterministic, so a re-run with different Duplo params should reuse them
 # rather than re-extract (faster, and it cannot disturb data other runs are scored against).
@@ -94,11 +126,15 @@ REUSE_CELLS="${REUSE_CELLS:-1}"
 # Duplo config changed, TOOLS=Duplo reuses their existing outputs (scoring reads them off disk)
 # instead of recomputing them for hours.
 TOOLS="${TOOLS:-markdup,Duplo,BLAT,baselines}"
+# markdup has no setting-dependent parameter, so it runs under moderate only; outside moderate,
+# "baselines" likewise runs only the tools that have one (Clumpify, cd-hit-dup).
+if [ "$SETTING" != "moderate" ]; then
+    TOOLS="$(echo ",$TOOLS," | sed 's/,markdup,/,/g; s/^,//; s/,$//')"
+fi
 
 # Third-party baselines (step 2b). They read only the cell's reads, never a Duplo parameter,
 # so a sweep that varies only Duplo settings can drop "baselines" from TOOLS and reuse them.
-CDHIT_E="${CDHIT_E:-0}"                 # cd-hit-dup max mismatches (its own default)
-CLUMPIFY_SUBS="${CLUMPIFY_SUBS:-2}"     # clumpify max substitutions (its own default)
+# cd-hit-dup -e and Clumpify subs come from the setting.
 CLUMPIFY_MEM="${CLUMPIFY_MEM:-16g}"
 TRIEDEDUP_DIR="${TRIEDEDUP_DIR:-$WORKSPACE/TrieDedup}"
 TRIEDEDUP_URL="${TRIEDEDUP_URL:-https://github.com/lolrenceH/TrieDedup.git}"
@@ -183,7 +219,7 @@ fi
 # ---- refuse to clobber a previous run's outputs ----------------------------
 if [ "$FORCE" != "1" ]; then
     clash=""
-    for f in "$SCORES" "$OUTDIR/${PLOT_PREFIX}_pair.png" "$OUTDIR/${PLOT_PREFIX}_read.png"; do
+    for f in "$SCORES" "$OUTDIR/${PLOT_PREFIX}.pdf" "$OUTDIR/${PLOT_PREFIX}.png"; do
         [ -e "$f" ] && clash="$clash  $f\n"
     done
     if [ -n "$clash" ]; then
@@ -194,7 +230,10 @@ if [ "$FORCE" != "1" ]; then
         exit 1
     fi
 fi
-echo "Run: TAG='${TAG}' endpoint_ani=${ENDPOINT_ANI_THRESHOLD} -> $(basename "$SCORES")"
+echo "Run: setting=$SETTING (Duplo length_tol=$LENGTH_TOL jaccard=$SEQ_JACCARD" \
+     "seq_edit_frac=$SEQ_EDIT_FRAC endpoint_ani=$ENDPOINT_ANI; TLS-BLAT $BLAT_SIMILARITY;" \
+     "clumpify subs=$CLUMPIFY_SUBS; cd-hit-dup -e $CDHIT_E) TAG='${TAG}' TOOLS=$TOOLS" \
+     "-> $(basename "$SCORES")"
 
 # ---- 1. generate gradient subsamples (chain walk) + per-cell configs + RUNLIST ----
 echo "[1/4] generating chain subsamples (seeds=$SEEDS band=$BAND nback=$NBACK k=$K) ..."
@@ -203,8 +242,9 @@ if [ "$REUSE_CELLS" = "1" ] && [ -f "$CHAIN/grid.tsv" ]; then
     echo "      reusing existing cells in $CHAIN (REUSE_CELLS=1); regenerating configs only"
     CONFIGS_ONLY="--configs-only"
 fi
-python3 "$HERE/sample_chain.py" --seeds "$SEEDS" --band "$BAND" --nback "$NBACK" --k "$K" $CONFIGS_ONLY
-RUNLIST="$CHAIN/RUNLIST.tsv"
+python3 "$HERE/sample_chain.py" --seeds "$SEEDS" --band "$BAND" --nback "$NBACK" --k "$K" \
+    --setting "$SETTING" $CONFIGS_ONLY
+RUNLIST="$CHAIN/RUNLIST_${SETTING}.tsv"
 [ -f "$RUNLIST" ] || { echo "ERROR: $RUNLIST not produced" >&2; exit 1; }
 
 # ---- 2. run the requested tools across every cell (commands come from RUNLIST) ----
@@ -217,7 +257,7 @@ echo "[2/4] running tools across the gradient (TOOLS=$TOOLS) ..."
 if [ "$FRESH_DUPLO" = "1" ] && [[ ",$TOOLS," == *",Duplo,"* ]]; then
     echo "      clearing stale Duplo outputs so the current config/binary actually take effect"
     n=0
-    for d in "$REPO"/results/rampsim_synth/sweep_ch_*/; do
+    for d in "$REPO"/results/rampsim_synth/sweep_"${SETTING}"_ch_*/; do
         [ -d "$d" ] || continue
         for acc in acc090 acc095 acc099; do
             find "$d" -maxdepth 1 -name "${acc}_*" \
@@ -249,17 +289,30 @@ done
 #
 # These do not depend on any Duplo parameter, so a sweep that only varies Duplo settings can
 # skip them with BASELINES=0 and reuse what is already there.
+# Outside moderate only Clumpify and cd-hit-dup run (the others have no setting-dependent
+# parameter). Their outputs carry the setting -- <acc>_<tool>_<setting>_* -- so settings never
+# share a file; the setting-independent tools keep the plain <acc>_<tool>_* name.
 if [[ ",$TOOLS," == *",baselines,"* ]]; then
   echo "[2b/4] third-party baselines ..."
   ADAPT="$HERE/baselines/adapters.py"
+  if [ "$SETTING" = "moderate" ]; then
+    BL_TOOLS=(pbmarkdup seqkit cdhitdup dupaway fastx clumpify triededup)
+  else
+    BL_TOOLS=(cdhitdup clumpify)
+  fi
   _missing=""
-  for b in seqkit cd-hit-dup fastq-dupaway fastx_collapser clumpify.sh pbmarkdup; do
+  for t in "${BL_TOOLS[@]}"; do
+    case "$t" in
+      seqkit) b=seqkit ;; cdhitdup) b=cd-hit-dup ;; dupaway) b=fastq-dupaway ;;
+      fastx) b=fastx_collapser ;; clumpify) b=clumpify.sh ;; pbmarkdup) b=pbmarkdup ;;
+      *) continue ;;
+    esac
     command -v "$b" >/dev/null || _missing="$_missing $b"
   done
   if [ -n "$_missing" ]; then
     echo "      missing:$_missing - skipping baselines (conda env update -f $HERE/environment.yaml)" >&2
   else
-    if [ ! -d "$TRIEDEDUP_DIR" ]; then
+    if [[ " ${BL_TOOLS[*]} " == *" triededup "* ]] && [ ! -d "$TRIEDEDUP_DIR" ]; then
       git clone --depth 1 "$TRIEDEDUP_URL" "$TRIEDEDUP_DIR" >/dev/null 2>&1 \
         || echo "      TrieDedup clone FAILED - it will be skipped" >&2
     fi
@@ -269,80 +322,96 @@ if [[ ",$TOOLS," == *",baselines,"* ]]; then
         RFQ="$CHAIN/$lbl/reads/$acc/reads.fq.gz"
         [ -s "$RFQ" ] || continue
         CELL="$CHAIN/$lbl"
-        # Skip a cell/accuracy already done: unlike Duplo these outputs cannot go stale from a
-        # config change, since no baseline reads the Duplo config.
-        [ -s "$CELL/${acc}_seqkit_dups.txt" ] && [ "$FORCE" != "1" ] && continue
-        W="$CELL/_bl_$acc"; mkdir -p "$W"
+        W="$CELL/_bl_${SETTING}_$acc"; mkdir -p "$W"
         FQ="$W/norm.fastq"
-        [ -s "$FQ" ] || zcat "$RFQ" \
-          | awk 'NR%4==2 { gsub(/[^ACGTNacgtn]/, "N") } { print }' > "$FQ"
-
-        # pbmarkdup: reference-free, and names each duplicate's representative in the read
-        # header (du:Z:), so it yields a native partition. Documented for HiFi reads, so acc090
-        # and acc095 are below its stated design accuracy.
-        rm -f "$W/pbmarkdup.fq.gz"
-        if pbmarkdup "$FQ" "$W/pbmarkdup.fq.gz" --clobber -j 8 >>"$W/log" 2>&1 \
-           && [ -s "$W/pbmarkdup.fq.gz" ]; then
-          python3 "$ADAPT" --tool pbmarkdup --reads "$FQ" --marked "$W/pbmarkdup.fq.gz" \
-              --out-prefix "$CELL/${acc}_pbmarkdup" >>"$W/log" 2>&1
-        else
-          echo "      pbmarkdup FAILED on $lbl/$acc (see $W/log)" >&2
-        fi
-
-        # seqkit omits its -D file entirely when nothing is duplicated, which is the common
-        # case in a small cell. That is a valid "0 duplicates" result, not a failure, so make
-        # sure the file exists before the adapter reads it.
-        seqkit rmdup -s -D "$W/seqkit_dup.txt" -o /dev/null "$FQ" >>"$W/log" 2>&1
-        [ -f "$W/seqkit_dup.txt" ] || : > "$W/seqkit_dup.txt"
-        python3 "$ADAPT" --tool seqkit --reads "$FQ" --native "$W/seqkit_dup.txt" \
-            --out-prefix "$CELL/${acc}_seqkit" >>"$W/log" 2>&1
-
-        cd-hit-dup -i "$FQ" -o "$W/cdhit.fq" -e "$CDHIT_E" >>"$W/log" 2>&1
-        python3 "$ADAPT" --tool cdhitdup --reads "$FQ" --native "$W/cdhit.fq.clstr" \
-            --out-prefix "$CELL/${acc}_cdhitdup" >>"$W/log" 2>&1
-
-        fastq-dupaway -i "$FQ" -o "$W/dupaway.fq" --format fastq --compare-seq tight >>"$W/log" 2>&1
-        python3 "$ADAPT" --tool dupaway --reads "$FQ" --survivors "$W/dupaway.fq" \
-            --out-prefix "$CELL/${acc}_dupaway" >>"$W/log" 2>&1
-
-        fastx_collapser -i "$FQ" -o "$W/fastx.fa" -Q33 >>"$W/log" 2>&1
-        python3 "$ADAPT" --tool fastx --reads "$FQ" --survivors "$W/fastx.fa" \
-            --out-prefix "$CELL/${acc}_fastx" >>"$W/log" 2>&1
-
-        clumpify.sh -Xmx"$CLUMPIFY_MEM" in="$FQ" out="$W/clumped.fq" \
-            markduplicates=t subs="$CLUMPIFY_SUBS" threads=8 >>"$W/log" 2>&1
-        python3 "$ADAPT" --tool clumpify --reads "$FQ" --marked "$W/clumped.fq" \
-            --out-prefix "$CELL/${acc}_clumpify" >>"$W/log" 2>&1
-
-        # TrieDedup: whole file, 'cpp' implementation. Not binned -- whether the trie can merge
-        # reads of unequal length is undocumented, so binning cannot be justified as lossless.
-        # 'cpp' because the Python trie recurses once per base and hits Python's 1000-frame
-        # limit on long reads. The wrapper SKIPS and exits 0 if the output already exists and is
-        # >=100 bytes, so it is removed first.
-        if [ -d "$TRIEDEDUP_DIR" ]; then
-          rm -f "$W/td.txt"
-          if ( cd "$TRIEDEDUP_DIR" && python3 TrieDedupWrapper.py cpp trie "$FQ" \
-                 uniq2dup "$W/td.txt" ) >>"$W/log" 2>&1 && [ -s "$W/td.txt" ]; then
-            python3 "$ADAPT" --tool triededup --reads "$FQ" \
-                --native "$W/td.txt" --out-prefix "$CELL/${acc}_triededup" >>"$W/log" 2>&1
-          else
-            echo "      TrieDedup FAILED on $lbl/$acc (see $W/log)" >&2
-          fi
-        fi
+        for t in "${BL_TOOLS[@]}"; do
+          case "$t" in cdhitdup|clumpify) OUT="$CELL/${acc}_${t}_${SETTING}" ;;
+                       *)                 OUT="$CELL/${acc}_${t}" ;; esac
+          # Skip what is already done: unlike Duplo these outputs cannot go stale from a Duplo
+          # config change, and the setting is in the name of the two that depend on one.
+          [ -s "${OUT}_dups.txt" ] && [ "$FORCE" != "1" ] && continue
+          [ -s "$FQ" ] || zcat "$RFQ" \
+            | awk 'NR%4==2 { gsub(/[^ACGTNacgtn]/, "N") } { print }' > "$FQ"
+          case "$t" in
+            pbmarkdup)
+              # Reference-free, and names each duplicate's representative in the read header
+              # (du:Z:), so it yields a native partition. Documented for HiFi reads, so acc090
+              # and acc095 are below its stated design accuracy.
+              rm -f "$W/pbmarkdup.fq.gz"
+              if pbmarkdup "$FQ" "$W/pbmarkdup.fq.gz" --clobber -j 8 >>"$W/log" 2>&1 \
+                 && [ -s "$W/pbmarkdup.fq.gz" ]; then
+                python3 "$ADAPT" --tool pbmarkdup --reads "$FQ" --marked "$W/pbmarkdup.fq.gz" \
+                    --out-prefix "$OUT" >>"$W/log" 2>&1
+              else
+                echo "      pbmarkdup FAILED on $lbl/$acc (see $W/log)" >&2
+              fi ;;
+            seqkit)
+              # seqkit omits its -D file entirely when nothing is duplicated, which is the common
+              # case in a small cell. That is a valid "0 duplicates" result, not a failure, so
+              # make sure the file exists before the adapter reads it.
+              rm -f "$W/seqkit_dup.txt"
+              seqkit rmdup -s -D "$W/seqkit_dup.txt" -o /dev/null "$FQ" >>"$W/log" 2>&1
+              [ -f "$W/seqkit_dup.txt" ] || : > "$W/seqkit_dup.txt"
+              python3 "$ADAPT" --tool seqkit --reads "$FQ" --native "$W/seqkit_dup.txt" \
+                  --out-prefix "$OUT" >>"$W/log" 2>&1 ;;
+            cdhitdup)
+              cd-hit-dup -i "$FQ" -o "$W/cdhit.fq" -e "$CDHIT_E" >>"$W/log" 2>&1
+              python3 "$ADAPT" --tool cdhitdup --reads "$FQ" --native "$W/cdhit.fq.clstr" \
+                  --out-prefix "$OUT" >>"$W/log" 2>&1 ;;
+            dupaway)
+              fastq-dupaway -i "$FQ" -o "$W/dupaway.fq" --format fastq --compare-seq tight \
+                  >>"$W/log" 2>&1
+              python3 "$ADAPT" --tool dupaway --reads "$FQ" --survivors "$W/dupaway.fq" \
+                  --out-prefix "$OUT" >>"$W/log" 2>&1 ;;
+            fastx)
+              fastx_collapser -i "$FQ" -o "$W/fastx.fa" -Q33 >>"$W/log" 2>&1
+              python3 "$ADAPT" --tool fastx --reads "$FQ" --survivors "$W/fastx.fa" \
+                  --out-prefix "$OUT" >>"$W/log" 2>&1 ;;
+            clumpify)
+              clumpify.sh -Xmx"$CLUMPIFY_MEM" in="$FQ" out="$W/clumped.fq" \
+                  markduplicates=t subs="$CLUMPIFY_SUBS" threads=8 >>"$W/log" 2>&1
+              python3 "$ADAPT" --tool clumpify --reads "$FQ" --marked "$W/clumped.fq" \
+                  --out-prefix "$OUT" >>"$W/log" 2>&1 ;;
+            triededup)
+              # Whole file, 'cpp' implementation. Not binned -- whether the trie can merge reads
+              # of unequal length is undocumented, so binning cannot be justified as lossless.
+              # 'cpp' because the Python trie recurses once per base and hits Python's
+              # 1000-frame limit on long reads. The wrapper SKIPS and exits 0 if the output
+              # already exists and is >=100 bytes, so it is removed first.
+              [ -d "$TRIEDEDUP_DIR" ] || continue
+              rm -f "$W/td.txt"
+              if ( cd "$TRIEDEDUP_DIR" && python3 TrieDedupWrapper.py cpp trie "$FQ" \
+                     uniq2dup "$W/td.txt" ) >>"$W/log" 2>&1 && [ -s "$W/td.txt" ]; then
+                python3 "$ADAPT" --tool triededup --reads "$FQ" \
+                    --native "$W/td.txt" --out-prefix "$OUT" >>"$W/log" 2>&1
+              else
+                echo "      TrieDedup FAILED on $lbl/$acc (see $W/log)" >&2
+              fi ;;
+          esac
+        done
         rm -f "$W/norm.fastq" "$W"/*.fq "$W"/*.fq.gz "$W"/*.fa "$W"/*.clstr 2>/dev/null
       done
     done < "$CHAIN/grid.tsv"
   fi
 fi
 
-# ---- 3. score all four at pair- and read-level ----
+# ---- 3. score every tool at pair- and read-level ----
 echo "[3/4] scoring ..."
-python3 "$HERE/score_gradient.py" --out-root "$CHAIN" --repo "$REPO" --out "$SCORES"
+python3 "$HERE/score_gradient.py" --out-root "$CHAIN" --repo "$REPO" --out "$SCORES" \
+    --setting "$SETTING"
 
-# ---- 4. render the 3x3 grids (pair + read) ----
-echo "[4/4] plotting 3x3 grids ..."
-PLOT_LABEL="${LABEL:-endpoint_ani=${ENDPOINT_ANI_THRESHOLD}}"
-python3 "$HERE/plot_gradient_grids.py" --scores "$SCORES" --outdir "$OUTDIR" \
-    --prefix "$PLOT_PREFIX" --label "$PLOT_LABEL" $([ "$FORCE" = "1" ] && echo --force)
-
-echo "Done -> $SCORES, $OUTDIR/${PLOT_PREFIX}_{pair,read}.png"
+# ---- 4. render the one-page figure (pair- and read-level grids) ----
+# Lines are always the moderate setting, so this setting's figure also needs the moderate
+# scores; outside moderate the band is this setting's range around moderate.
+echo "[4/4] plotting ..."
+PLOT_SCORES=("$SCORES")
+MOD_SCORES="$OUTDIR/gradient_scores_moderate${TAG}.tsv"
+[ "$SETTING" != "moderate" ] && PLOT_SCORES=("$MOD_SCORES" "$SCORES")
+if [ -s "${PLOT_SCORES[0]}" ]; then
+  python3 "$HERE/plot_gradient_grids.py" --scores "${PLOT_SCORES[@]}" --outdir "$OUTDIR" \
+      --prefix "$PLOT_PREFIX" --label "${LABEL:-setting: $SETTING}" \
+      $([ "$FORCE" = "1" ] && echo --force)
+  echo "Done -> $SCORES, $OUTDIR/${PLOT_PREFIX}.{pdf,png}"
+else
+  echo "Done -> $SCORES (no figure: lines are drawn at moderate, and $MOD_SCORES does not exist yet)"
+fi

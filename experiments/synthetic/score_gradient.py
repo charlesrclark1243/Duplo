@@ -8,7 +8,11 @@ throughout: family-capped read-level; Rand-style pair-level; TLS read-level only
 Picard/samtools pair-level from BAM position-groups.
 
 Outputs sweep_results.tsv: label x y k_sd achieved sim_mean accuracy tool level
-                           precision recall f1
+                           precision recall f1 setting
+
+With --setting, Duplo/TLS-BLAT are read from that setting's run ids (sweep_<setting>_<label>,
+sweep_blat_<setting>_<label>) and Clumpify/CD-HIT-DUP from their <setting>-suffixed files. Tools
+with no setting-dependent parameter are scored under moderate only.
 
   python3 score_sweep.py --out-root .../Synth_sweep --repo . \
       [--blat-results $TELSVIRUS_REPO/results/rampsim_synth] \
@@ -21,7 +25,8 @@ from collections import Counter, defaultdict
 ACCS = ["acc090", "acc095", "acc099"]
 
 # (file-prefix, display label) for the third-party deduplicators. Same set and same labels as
-# score_full_1m.py so a tool means the same thing in both figures.
+# score_full_1m.py so a tool means the same thing in both figures. The ones whose parameter
+# comes from the setting write <acc>_<prefix>_<setting>_* files (run_gradient.sh).
 BASELINE_TOOLS = [
     ("pbmarkdup", "pbmarkdup"),
     ("fastx",     "FASTX"),
@@ -31,6 +36,7 @@ BASELINE_TOOLS = [
     ("triededup", "TrieDedup"),
     ("dupaway",   "dupaway"),
 ]
+SETTING_BASELINES = {"clumpify", "cdhitdup"}
 
 
 def load_truth(p):
@@ -146,7 +152,14 @@ def main():
     ap.add_argument("--blat-results", default=None,
                     help="dir holding sweep_blat_* outputs (default: search common spots)")
     ap.add_argument("--out", default="sweep_results.tsv")
+    ap.add_argument("--setting", default=None,
+                    help="score this setting's outputs (loose/moderate/strict); omit for the "
+                         "untagged legacy layout")
     args = ap.parse_args()
+    st = args.setting
+    tag = f"{st}_" if st else ""
+    # Setting-independent tools (markdup, most baselines) run under moderate only.
+    fixed_tools = st in (None, "moderate")
     repo = os.path.abspath(args.repo)
     d2c_root = os.path.join(repo, "results", "rampsim_synth")
     # TLS-BLAT runs in the TELSVirus clone, so look there first.
@@ -172,32 +185,34 @@ def main():
                 continue
             fam, size = load_truth(tp)
             def emit(tool, level, pre, rec, f1):
-                rows_out.append((lbl, x, y, seed, ach, smean, acc, tool, level, pre, rec, f1))
+                rows_out.append((lbl, x, y, seed, ach, smean, acc, tool, level, pre, rec, f1,
+                                 st or ""))
             # read-level marked sets
             marks = {}
-            d2c_dup = os.path.join(d2c_root, f"sweep_{lbl}", f"{acc}_dup_reads.fastq.gz")
+            d2c_dup = os.path.join(d2c_root, f"sweep_{tag}{lbl}", f"{acc}_dup_reads.fastq.gz")
             if os.path.exists(d2c_dup): marks["Duplo"] = marked_fq(d2c_dup)
-            tls = first_existing([os.path.join(r, f"sweep_blat_{lbl}", f"{acc}_duplicates.txt") for r in blat_roots])
+            tls = first_existing([os.path.join(r, f"sweep_blat_{tag}{lbl}", f"{acc}_duplicates.txt") for r in blat_roots])
             if tls: marks["TLS"] = marked_txt(tls)
-            pic = os.path.join(args.out_root, lbl, f"pos_{acc}.picard_dups.txt")
-            if os.path.exists(pic): marks["Picard"] = marked_txt(pic)
-            smd = os.path.join(args.out_root, lbl, f"pos_{acc}.smdup_dups.txt")
-            if os.path.exists(smd): marks["samtools"] = marked_txt(smd)
-            fdp = os.path.join(args.out_root, lbl, f"pos_{acc}.fastdup_dups.txt")
-            if os.path.exists(fdp): marks["FastDup"] = marked_txt(fdp)
+            if fixed_tools:
+                pic = os.path.join(args.out_root, lbl, f"pos_{acc}.picard_dups.txt")
+                if os.path.exists(pic): marks["Picard"] = marked_txt(pic)
+                smd = os.path.join(args.out_root, lbl, f"pos_{acc}.smdup_dups.txt")
+                if os.path.exists(smd): marks["samtools"] = marked_txt(smd)
+                fdp = os.path.join(args.out_root, lbl, f"pos_{acc}.fastdup_dups.txt")
+                if os.path.exists(fdp): marks["FastDup"] = marked_txt(fdp)
             for tool, mk in marks.items():
                 emit(tool, "read", *read_level(mk, fam, size))
             # pair-level
-            d2c_cl = os.path.join(d2c_root, f"sweep_{lbl}", f"{acc}_clusters.json")
+            d2c_cl = os.path.join(d2c_root, f"sweep_{tag}{lbl}", f"{acc}_clusters.json")
             if os.path.exists(d2c_cl):
                 emit("Duplo", "pair", *pair_level(clusters_json(d2c_cl), fam, size))
-            tls_cl = first_existing([os.path.join(r, f"sweep_blat_{lbl}", f"{acc}_clusters.json") for r in blat_roots])
+            tls_cl = first_existing([os.path.join(r, f"sweep_blat_{tag}{lbl}", f"{acc}_clusters.json") for r in blat_roots])
             if tls_cl:
                 emit("TLS", "pair", *pair_level(cc_partition(clusters_json(tls_cl)), fam, size))
             # FastDup reimplements Picard, so it shares Picard's coordinate
             # position-groups for pair-level (same sorted BAM).
-            for tool, suf in (("Picard", "picard"), ("samtools", "smdup"),
-                              ("FastDup", "picard")):
+            for tool, suf in ((("Picard", "picard"), ("samtools", "smdup"),
+                               ("FastDup", "picard")) if fixed_tools else ()):
                 bam = os.path.join(args.out_root, lbl, f"pos_{acc}.{suf}.bam")
                 if os.path.exists(bam):
                     emit(tool, "pair", *pair_level(clusters_bam(bam), fam, size))
@@ -208,7 +223,12 @@ def main():
             # dups.txt but no clusters.json is scored read-level only rather than dropped --
             # see baselines/adapters.py, which refuses to invent an unverifiable partition.
             for tool, label in BASELINE_TOOLS:
-                base = os.path.join(args.out_root, lbl, f"{acc}_{tool}")
+                if tool in SETTING_BASELINES and st:
+                    base = os.path.join(args.out_root, lbl, f"{acc}_{tool}_{st}")
+                elif fixed_tools:
+                    base = os.path.join(args.out_root, lbl, f"{acc}_{tool}")
+                else:
+                    continue
                 dups = f"{base}_dups.txt"
                 if not os.path.exists(dups):
                     continue
@@ -218,7 +238,8 @@ def main():
                     emit(label, "pair", *pair_level(clusters_json(cl), fam, size))
 
     with open(args.out, "w") as o:
-        o.write("label\tx\ty\tseed\tachieved\tsim_mean\taccuracy\ttool\tlevel\tprecision\trecall\tf1\n")
+        o.write("label\tx\ty\tseed\tachieved\tsim_mean\taccuracy\ttool\tlevel\tprecision\trecall\tf1"
+                "\tsetting\n")
         for r in rows_out:
             o.write("\t".join(str(v) if not isinstance(v, float) else f"{v:.4f}" for v in r) + "\n")
     print(f"scored {len(rows_out)} (combo x acc x tool x level) rows -> {args.out}", file=sys.stderr)

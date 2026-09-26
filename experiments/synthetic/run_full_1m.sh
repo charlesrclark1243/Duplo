@@ -46,10 +46,11 @@ SETTING="${SETTING:-moderate}"
 OUTDIR_ROOT="${OUTDIR:-$REPO/results/full_1m}"
 ACCS=(acc090 acc095 acc099)
 
-# TLS-BLAT is the TELSVirus main-branch pipeline; it is cloned into the workspace root.
-# Deliberately a DEDICATED path, not a working checkout: the branch guard below checks out
-# main, and pointing this at a repo you are editing would switch it under you.
-TELSVIRUS_REPO="${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus-main}"
+# TLS-BLAT is the TELSVirus main-branch pipeline (latest main; blat_clusters_json.patch is
+# written against it), in the workspace root and cloned there if missing. The branch guard below
+# checks out main, so do not point this at a checkout you are working in on another branch.
+# Same path run_gradient.sh uses.
+TELSVIRUS_REPO="${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus}"
 TELSVIRUS_URL="${TELSVIRUS_URL:-https://github.com/jonathan-bravo/TELSVirus.git}"
 export TELSVIRUS_REPO
 
@@ -59,30 +60,14 @@ VIRAL_REF="${VIRAL_REF:-$TELSVIRUS_REPO/resources/test/allvirusgenomes_poly-a_re
 BARCODES="${BARCODES:-$REPO/resources/test/RapidBarcode.fasta}"
 
 # ---- tool parameters: --setting ------------------------------------------------
-# Every tool with a meaningful threshold is run at three settings -- loose, moderate, strict --
-# and results are reported as the moderate value with the loose..strict range. The SAME values
-# apply at every accuracy, so the three accuracy rows are comparable. None of these was chosen
-# by optimising against this dataset: moderate is each tool's default (or a conventional value),
-# and loose/strict are even steps either side of it.
-#
-#                   length_tol  jaccard  seq_edit_frac  endpoint_ani | TLS-BLAT  clumpify  cd-hit-dup
-#   loose              0.07      0.05        0.35           0.65     |   0.85       4          2
-#   moderate           0.05      0.10        0.30           0.70     |   0.90       2          0
-#   strict             0.03      0.15        0.25           0.75     |   0.95       0          0
-#
-# Duplo: length_tol is the fractional read-length bin width; seq_jaccard_threshold the minimum
-# dashing2 Jaccard for a candidate pair; seq_edit_frac the maximum edlib edit distance for an
-# edge, as a fraction of the longer read (LARGER is looser); endpoint_ani_threshold the minimum
-# identity of the 60bp end-anchor records. All four are passed EXPLICITLY rather than inherited
-# from config/config.yaml, so a run is reproducible from this script alone. Inheriting them
-# silently is how a run once used endpoint_ani_threshold=0.50, which collapses pair F1 to 0.076.
-# TLS-BLAT: similarity_threshold (moderate = TELSVirus's default). Clumpify: subs (moderate = its
-# default). cd-hit-dup: -e max mismatches (moderate = its default, 0, which is also the floor --
-# so strict equals moderate).
-#
-# Every other tool has no relevant parameter and gives the same result at every setting, so it
-# runs under moderate only; loose and strict skip it automatically.
-SETTING_TOOLS=(duplo telsvirus clumpify cdhitdup)
+# The values for each setting (loose / moderate / strict) live in settings.tsv, shared with
+# run_gradient.sh so the two benchmarks can never drift apart; that file documents every column.
+# All Duplo values are passed EXPLICITLY rather than inherited from config/config.yaml, so a run
+# is reproducible from these files alone. Inheriting them silently is how a run once used
+# endpoint_ani_threshold=0.50, which collapses pair F1 to 0.076. Tools with no relevant
+# parameter run under moderate only; loose and strict skip them automatically.
+# shellcheck source=settings.sh
+source "$HERE/settings.sh"
 
 # ---- third-party baselines (Step 4) ----------------------------------------
 # Seven further deduplicators. pbmarkdup is alignment-based but reference-free; the rest are
@@ -126,7 +111,7 @@ while [[ $# -gt 0 ]]; do
                    echo "                            local: pipelines' local profiles; 12 cores, 4-core tool jobs"
                    echo "                            hpc:   pipelines' hpc profiles;   36 cores, 12-core tool jobs"
                    echo "  --setting LIST          loose, moderate, strict, a comma list of them, or all"
-                   echo "                          (default moderate; table in the script). Several run"
+                   echo "                          (default moderate; values in settings.tsv). Several run"
                    echo "                          one after another. loose/strict run only the tools that have one."
                    echo "  --step1-only            re-run only Picard / samtools / FastDup"
                    echo "  --duplo-telsvirus-only  re-run only Duplo / TLS-BLAT"
@@ -149,31 +134,19 @@ MAX_PAR=$(( CORE_BUDGET / TOOL_THREADS ))
 SMK_PROFILE="workflow/profiles/$PROFILE"
 # Several settings: run this script once per setting, one after another, with every other
 # argument unchanged. A later --setting overrides an earlier one, so appending it is enough.
-[ "$SETTING" = "all" ] && SETTING="moderate,loose,strict"
-# Check every name before running any: a typo late in the list must not surface hours in.
-for _s in ${SETTING//,/ }; do
-    case "$_s" in loose|moderate|strict) ;;
-        *) echo "ERROR: --setting must be loose, moderate, strict or all, not '$_s'" >&2; exit 1 ;;
-    esac
-done
-if [[ "$SETTING" == *,* ]]; then
+# Every name is checked before any runs: a typo late in the list must not surface hours in.
+_settings="$(expand_settings "$SETTING")" || exit 1
+if [[ "$_settings" == *" "* ]]; then
     _rc=0
-    for _s in ${SETTING//,/ }; do
+    for _s in $_settings; do
         echo "================ setting: $_s ================"
         SETTING="$_s" bash "${BASH_SOURCE[0]}" "${ORIG_ARGS[@]}" --setting "$_s" || {
             echo "setting $_s exited with an error" >&2; _rc=1; }
     done
     exit $_rc
 fi
-case "$SETTING" in
-    loose)    LENGTH_TOL=0.07; SEQ_JACCARD=0.05; SEQ_EDIT_FRAC=0.35; ENDPOINT_ANI=0.65
-              BLAT_SIMILARITY=0.85; CLUMPIFY_SUBS=4; CDHIT_E=2 ;;
-    moderate) LENGTH_TOL=0.05; SEQ_JACCARD=0.10; SEQ_EDIT_FRAC=0.30; ENDPOINT_ANI=0.70
-              BLAT_SIMILARITY=0.90; CLUMPIFY_SUBS=2; CDHIT_E=0 ;;
-    strict)   LENGTH_TOL=0.03; SEQ_JACCARD=0.15; SEQ_EDIT_FRAC=0.25; ENDPOINT_ANI=0.75
-              BLAT_SIMILARITY=0.95; CLUMPIFY_SUBS=0; CDHIT_E=0 ;;
-    *) echo "ERROR: --setting must be loose, moderate or strict, not '$SETTING'" >&2; exit 1 ;;
-esac
+SETTING="$_settings"
+load_setting "$SETTING"
 OUTDIR="$OUTDIR_ROOT/$SETTING"
 RUN_ID="fullbench_$SETTING"
 # Reject unknown --exclude names up front: a typo would otherwise be ignored and the tool would

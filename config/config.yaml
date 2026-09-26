@@ -14,11 +14,13 @@ crop_len: 37                        # bases cropped from each end after barcode 
 # C++ binary directory, relative to the workflow root
 cpp_bin_dir: "cpp/bin"
 
-# ---- Validated defaults for 90%-accuracy (10%-error) long reads ----
-# Reproduces the acc090 DFS-optimised configuration from the benchmarks.
+# ---- Defaults for noisy (~90-99% accuracy) long reads ----
+# These are the benchmark's "moderate" setting (experiments/synthetic/run_full_1m.sh --setting).
 
 # --- Length clustering --------------------------------------------------------
-length_tol: 0.045                   # fractional read-length tolerance for a length bin
+# Reads of one molecule differ in length through indel errors, so a bin must be wider than that
+# spread; 5% covers it at 10% error.
+length_tol: 0.05                    # fractional read-length tolerance for a length bin
 
 # --- Similarity clustering (dashing2 Jaccard edges, single-linkage) -----------
 seq_jaccard_threshold: 0.10         # minimum Jaccard similarity; also the graph edge floor
