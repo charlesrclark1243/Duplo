@@ -112,12 +112,15 @@ def make_figure(paths, out_prefix, label=""):
         raise SystemExit("no moderate rows in the scores -- lines are drawn at moderate")
     ranged = any(s in data for s in ("loose", "strict"))
 
-    # One landscape page. Two subfigures keep the pair and read grids visually separate.
-    fig = plt.figure(figsize=(11, 8.5))
-    subs = fig.subfigures(1, 2, wspace=0.03)
+    # One portrait page, stacked: title strip, pair-level grid, read-level grid, legend strip.
+    # The title and legend get their own strips so neither overlaps a grid.
+    fig = plt.figure(figsize=(8.5, 11))
+    title_sf, pair_sf, read_sf, legend_sf = fig.subfigures(
+        4, 1, height_ratios=[0.045, 1, 1, 0.07], hspace=0)
     drawn = set()
-    for sf, level in zip(subs, LEVELS):
+    for sf, level in ((pair_sf, "pair"), (read_sf, "read")):
         axes = sf.subplots(3, 3, sharex=True, sharey=True)
+        sf.subplots_adjust(left=0.09, right=0.98, top=0.9, bottom=0.08, hspace=0.12, wspace=0.08)
         for ri, acc in enumerate(ACCS):
             for ci, m in enumerate(METRICS):
                 ax = axes[ri][ci]
@@ -130,23 +133,22 @@ def make_figure(paths, out_prefix, label=""):
                     ax.set_ylabel(f"{ACCLAB[acc]} accuracy", fontsize=8)
                 if ri == 2:
                     ax.set_xlabel("mean parent pairwise ANI", fontsize=7)
-        sf.suptitle(f"{level.capitalize()}-level", fontsize=11, fontweight="bold")
+        sf.suptitle(f"{level.capitalize()}-level", fontsize=11, fontweight="bold", y=0.975)
     if not drawn:
         plt.close(fig)
         raise SystemExit("nothing to plot")
 
-    # One shared legend along the bottom, in the fixed TOOLS order.
+    # One shared legend in the bottom strip, in the fixed TOOLS order.
     handles = [plt.Line2D([], [], color=TOOLS[t][0], marker=TOOLS[t][1], ls=TOOLS[t][2],
                           lw=1.1, ms=4, label=TOOLS[t][3]) for t in TOOLS if t in drawn]
-    fig.legend(handles=handles, loc="lower center", ncol=min(len(handles), 7), fontsize=7.5,
-               frameon=False, bbox_to_anchor=(0.5, 0.0))
+    legend_sf.legend(handles=handles, loc="center", ncol=min(len(handles), 6), fontsize=7.5,
+                     frameon=False)
     band = ("shaded: loose–strict range (tools with a tunable parameter)" if ranged
             else "shaded: ±1 sd over seeds")
     # The label goes in the title so a figure always states what produced it (mislabelled grids
     # have cost real debugging time here).
-    fig.suptitle("Parent-similarity gradient — line: moderate setting, mean over seeds; " + band
-                 + (f"\n{label}" if label else ""), fontsize=9, y=0.995)
-    fig.subplots_adjust(bottom=0.1)
+    title_sf.suptitle("Parent-similarity gradient — line: moderate setting, mean over seeds; "
+                      + band + (f"\n{label}" if label else ""), fontsize=9, y=0.7)
     outs = [f"{out_prefix}.pdf", f"{out_prefix}.png"]
     fig.savefig(outs[0])
     fig.savefig(outs[1], dpi=200)

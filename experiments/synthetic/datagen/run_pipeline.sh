@@ -67,7 +67,7 @@ fi
 
 # The probe/reference assets live in the TELSVirus tree, not in this repo. Default to the same
 # sibling clone run_full_1m.sh uses; override with ASSETS=/path/to/TELSVirus.
-ASSETS="${ASSETS:-${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus-main}}"
+ASSETS="${ASSETS:-${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus}}"
 [[ -d "$ASSETS/rampsim" ]] || for _c in "$WORKSPACE/TELSVirus" "$WORKSPACE/TELSVirus-main"; do
     [[ -d "$_c/rampsim" ]] && { ASSETS="$_c"; break; }
 done
