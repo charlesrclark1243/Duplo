@@ -40,7 +40,10 @@ CONDA_ENV="${CONDA_ENV:-duplo-bench}"
 #   Steps 1 and 4     one tool at a time; that tool's per-accuracy jobs run in parallel, each
 #                     TOOL_THREADS wide, at most CORE_BUDGET/TOOL_THREADS at once
 PROFILE="${PROFILE:-local}"
-OUTDIR="${OUTDIR:-$REPO/results/full_1m}"
+# --setting loose|moderate|strict (default moderate) fixes every tool parameter; see the table
+# below. Each setting writes under its own $OUTDIR/<setting>/.
+SETTING="${SETTING:-moderate}"
+OUTDIR_ROOT="${OUTDIR:-$REPO/results/full_1m}"
 ACCS=(acc090 acc095 acc099)
 
 # TLS-BLAT is the TELSVirus main-branch pipeline; it is cloned into the workspace root.
@@ -55,26 +58,31 @@ export TELSVIRUS_REPO
 VIRAL_REF="${VIRAL_REF:-$TELSVIRUS_REPO/resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta}"
 BARCODES="${BARCODES:-$REPO/resources/test/RapidBarcode.fasta}"
 
-# Duplo clustering params, the SAME for every accuracy so the three rows are comparable (as is
-# TLS-BLAT's single default similarity_threshold below). These are the acc090 DFS coordinate-descent
-# optimum and Duplo's shipped defaults (config/config.yaml), so the benchmark measures what a
-# default run does. acc095/acc099's own optimum was length_tol 0.04, jaccard 0.15.
-LENGTH_TOL=0.045
-SEQ_JACCARD=0.10
-
-# Passed EXPLICITLY rather than inherited from config/config.yaml, so a benchmark run is
-# reproducible from this script alone. Inheriting them silently is how a run once used
-# endpoint_ani_threshold=0.50, which collapses pair F1 to 0.076 -- worse than Picard -- while
-# read F1 rises to 0.94 and looks fine at a glance.
+# ---- tool parameters: --setting ------------------------------------------------
+# Every tool with a meaningful threshold is run at three settings -- loose, moderate, strict --
+# and results are reported as the moderate value with the loose..strict range. The SAME values
+# apply at every accuracy, so the three accuracy rows are comparable. None of these was chosen
+# by optimising against this dataset: moderate is each tool's default (or a conventional value),
+# and loose/strict are even steps either side of it.
 #
-# endpoint 0.70: the operating point the edlib comparison was run at (acc090 overall pair F1
-# 0.427 with edlib, 0.417 without). NOTE the endpoint sweep's own optimum was 0.75
-# (pair F1 0.463) WITHOUT edlib; 0.75 with edlib is untested.
-ENDPOINT_ANI="${ENDPOINT_ANI:-0.70}"
-# Max edit distance for the edlib re-score of dashing2 candidates, as a fraction of the longer
-# read; also sets that path's edge floor to 1-F. 0.30 => pairs must be >=70% identical. This is
-# the August-11 behaviour, now unconditional, and the knob has never been tuned.
-SEQ_EDIT_FRAC="${SEQ_EDIT_FRAC:-0.30}"
+#                   length_tol  jaccard  seq_edit_frac  endpoint_ani | TLS-BLAT  clumpify  cd-hit-dup
+#   loose              0.07      0.05        0.35           0.65     |   0.85       4          2
+#   moderate           0.05      0.10        0.30           0.70     |   0.90       2          0
+#   strict             0.03      0.15        0.25           0.75     |   0.95       0          0
+#
+# Duplo: length_tol is the fractional read-length bin width; seq_jaccard_threshold the minimum
+# dashing2 Jaccard for a candidate pair; seq_edit_frac the maximum edlib edit distance for an
+# edge, as a fraction of the longer read (LARGER is looser); endpoint_ani_threshold the minimum
+# identity of the 60bp end-anchor records. All four are passed EXPLICITLY rather than inherited
+# from config/config.yaml, so a run is reproducible from this script alone. Inheriting them
+# silently is how a run once used endpoint_ani_threshold=0.50, which collapses pair F1 to 0.076.
+# TLS-BLAT: similarity_threshold (moderate = TELSVirus's default). Clumpify: subs (moderate = its
+# default). cd-hit-dup: -e max mismatches (moderate = its default, 0, which is also the floor --
+# so strict equals moderate).
+#
+# Every other tool has no relevant parameter and gives the same result at every setting, so it
+# runs under moderate only; loose and strict skip it automatically.
+SETTING_TOOLS=(duplo telsvirus clumpify cdhitdup)
 
 # ---- third-party baselines (Step 4) ----------------------------------------
 # Seven further deduplicators. pbmarkdup is alignment-based but reference-free; the rest are
@@ -82,8 +90,6 @@ SEQ_EDIT_FRAC="${SEQ_EDIT_FRAC:-0.30}"
 # experiments/synthetic/environment.yaml alongside the rest of the benchmark stack.
 # RUN_BASELINES=0 skips the whole step.
 RUN_BASELINES="${RUN_BASELINES:-1}"
-CDHIT_E="${CDHIT_E:-0}"                 # cd-hit-dup max mismatches (its own default)
-CLUMPIFY_SUBS="${CLUMPIFY_SUBS:-2}"     # clumpify max substitutions (its own default)
 CLUMPIFY_MEM="${CLUMPIFY_MEM:-16g}"
 TRIEDEDUP_DIR="${TRIEDEDUP_DIR:-$WORKSPACE/TrieDedup}"
 TRIEDEDUP_URL="${TRIEDEDUP_URL:-https://github.com/lolrenceH/TrieDedup.git}"
@@ -105,6 +111,7 @@ STEP1_TOOLS=(picard samtools fastdup)
 DUPLO_TELSVIRUS_TOOLS=(duplo telsvirus)
 BASELINE_TOOLS=(pbmarkdup seqkit cdhitdup dupaway fastx clumpify triededup)
 ALL_TOOLS=("${STEP1_TOOLS[@]}" "${DUPLO_TELSVIRUS_TOOLS[@]}" "${BASELINE_TOOLS[@]}")
+ORIG_ARGS=("$@")    # replayed once per setting when --setting names several
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --baselines-only)       BASELINES_ONLY=1; shift ;;
@@ -112,11 +119,15 @@ while [[ $# -gt 0 ]]; do
         --duplo-telsvirus-only) DUPLO_TELSVIRUS_ONLY=1; shift ;;
         --exclude)              EXCLUDE="${EXCLUDE:+$EXCLUDE,}$2"; shift 2 ;;
         --profile)              PROFILE="$2"; shift 2 ;;
+        --setting)              SETTING="$2"; shift 2 ;;
         -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
                    echo
                    echo "  --profile local|hpc     resource profile (default local):"
                    echo "                            local: pipelines' local profiles; 12 cores, 4-core tool jobs"
                    echo "                            hpc:   pipelines' hpc profiles;   36 cores, 12-core tool jobs"
+                   echo "  --setting LIST          loose, moderate, strict, a comma list of them, or all"
+                   echo "                          (default moderate; table in the script). Several run"
+                   echo "                          one after another. loose/strict run only the tools that have one."
                    echo "  --step1-only            re-run only Picard / samtools / FastDup"
                    echo "  --duplo-telsvirus-only  re-run only Duplo / TLS-BLAT"
                    echo "  --baselines-only        re-run only the third-party baselines"
@@ -136,6 +147,35 @@ esac
 MAX_PAR=$(( CORE_BUDGET / TOOL_THREADS ))
 # Both repos keep their profiles at the same relative path.
 SMK_PROFILE="workflow/profiles/$PROFILE"
+# Several settings: run this script once per setting, one after another, with every other
+# argument unchanged. A later --setting overrides an earlier one, so appending it is enough.
+[ "$SETTING" = "all" ] && SETTING="moderate,loose,strict"
+# Check every name before running any: a typo late in the list must not surface hours in.
+for _s in ${SETTING//,/ }; do
+    case "$_s" in loose|moderate|strict) ;;
+        *) echo "ERROR: --setting must be loose, moderate, strict or all, not '$_s'" >&2; exit 1 ;;
+    esac
+done
+if [[ "$SETTING" == *,* ]]; then
+    _rc=0
+    for _s in ${SETTING//,/ }; do
+        echo "================ setting: $_s ================"
+        SETTING="$_s" bash "${BASH_SOURCE[0]}" "${ORIG_ARGS[@]}" --setting "$_s" || {
+            echo "setting $_s exited with an error" >&2; _rc=1; }
+    done
+    exit $_rc
+fi
+case "$SETTING" in
+    loose)    LENGTH_TOL=0.07; SEQ_JACCARD=0.05; SEQ_EDIT_FRAC=0.35; ENDPOINT_ANI=0.65
+              BLAT_SIMILARITY=0.85; CLUMPIFY_SUBS=4; CDHIT_E=2 ;;
+    moderate) LENGTH_TOL=0.05; SEQ_JACCARD=0.10; SEQ_EDIT_FRAC=0.30; ENDPOINT_ANI=0.70
+              BLAT_SIMILARITY=0.90; CLUMPIFY_SUBS=2; CDHIT_E=0 ;;
+    strict)   LENGTH_TOL=0.03; SEQ_JACCARD=0.15; SEQ_EDIT_FRAC=0.25; ENDPOINT_ANI=0.75
+              BLAT_SIMILARITY=0.95; CLUMPIFY_SUBS=0; CDHIT_E=0 ;;
+    *) echo "ERROR: --setting must be loose, moderate or strict, not '$SETTING'" >&2; exit 1 ;;
+esac
+OUTDIR="$OUTDIR_ROOT/$SETTING"
+RUN_ID="fullbench_$SETTING"
 # Reject unknown --exclude names up front: a typo would otherwise be ignored and the tool would
 # run anyway, possibly for hours.
 for _t in ${EXCLUDE//,/ }; do
@@ -143,6 +183,12 @@ for _t in ${EXCLUDE//,/ }; do
         *) echo "ERROR: --exclude: unknown tool '$_t'. Names: ${ALL_TOOLS[*]}" >&2; exit 1 ;;
     esac
 done
+if [ "$SETTING" != "moderate" ]; then
+    for _t in "${ALL_TOOLS[@]}"; do
+        case " ${SETTING_TOOLS[*]} " in *" $_t "*) continue ;; esac
+        case ",$EXCLUDE," in *",$_t,"*) ;; *) EXCLUDE="${EXCLUDE:+$EXCLUDE,}$_t" ;; esac
+    done
+fi
 # SELECTIVE means "some steps were explicitly chosen"; anything not chosen is skipped.
 SELECTIVE=0
 if [ "$BASELINES_ONLY" = "1" ] || [ "$STEP1_ONLY" = "1" ] || [ "$DUPLO_TELSVIRUS_ONLY" = "1" ]; then
@@ -303,14 +349,18 @@ fi
 
 READS="$OUTDIR/reads"
 MARKDUP_DIR="$OUTDIR/markdup"
-DUPLO_DIR="$REPO/results/full_1m_duplo/fullbench"
-BLAT_DIR="$TELSVIRUS_REPO/results/full_1m_blat/fullbench"
+DUPLO_DIR="$REPO/results/full_1m_duplo/$RUN_ID"
+BLAT_DIR="$TELSVIRUS_REPO/results/full_1m_blat/$RUN_ID"
 BASELINES_DIR="$OUTDIR/baselines"
 mkdir -p "$READS" "$MARKDUP_DIR"
 
 # ----------------------------------------------------------------------------
 # Step 0: one sample dir per accuracy, as the pipeline expects.
 # ----------------------------------------------------------------------------
+log "Setting: $SETTING (Duplo length_tol=$LENGTH_TOL jaccard=$SEQ_JACCARD" \
+    "seq_edit_frac=$SEQ_EDIT_FRAC endpoint_ani=$ENDPOINT_ANI; TLS-BLAT $BLAT_SIMILARITY;" \
+    "clumpify subs=$CLUMPIFY_SUBS; cd-hit-dup -e $CDHIT_E) -> $OUTDIR"
+[ -n "$EXCLUDE" ] && log "Excluded: $EXCLUDE"
 log "Step 0: reads dir -> $READS"
 for acc in "${ACCS[@]}"; do
   mkdir -p "$READS/$acc"
@@ -361,13 +411,13 @@ log "Step 2: Duplo"
 for acc in "${ACCS[@]}"; do
   log "  Duplo $acc (length_tol=$LENGTH_TOL jaccard=$SEQ_JACCARD seq_edit_frac=$SEQ_EDIT_FRAC endpoint_ani=$ENDPOINT_ANI)"
   snakemake --profile "$SMK_PROFILE" --config \
-      reads="$READS" output="$REPO/results/full_1m_duplo/" run_id=fullbench \
+      reads="$READS" output="$REPO/results/full_1m_duplo/" run_id="$RUN_ID" \
       barcodes="$BARCODES" crop_len=37 \
       length_tol="$LENGTH_TOL" seq_jaccard_threshold="$SEQ_JACCARD" \
       seq_edit_frac="$SEQ_EDIT_FRAC" \
       endpoint_ani_threshold="$ENDPOINT_ANI" \
       --nolock \
-      "$REPO/results/full_1m_duplo/fullbench/${acc}_clusters.json" \
+      "$DUPLO_DIR/${acc}_clusters.json" \
     || log "  Duplo $acc FAILED"
 done
 fi
@@ -380,7 +430,7 @@ if [ "$RUN_BLAT" = "1" ]; then
   BLAT_CFG="$OUTDIR/blat_config.yaml"
   cat > "$BLAT_CFG" <<EOF
 email: ""
-run_id: "fullbench"
+run_id: "$RUN_ID"
 output: "results/full_1m_blat/"
 host_organism: "Sus Scrofa"
 host_genome: ""
@@ -390,19 +440,19 @@ barcodes: "$BARCODES"
 reads: "$READS"
 crop_len: 37
 sftclp_cutoff: 0.5
-similarity_threshold: 0.90
+similarity_threshold: $BLAT_SIMILARITY
 blat_fast_map: true
 EOF
-  # similarity_threshold is TELSVirus's own default (config/config.yaml), the same for every
-  # accuracy, written out so the run does not depend on that file staying unchanged. Earlier runs
-  # used 0.82, for no recorded reason. The key was spelled silimarity_threshold before TELSVirus
-  # main renamed it; the old spelling would now be ignored in favour of the repo default.
-  # blat_fast_map pins the -fastMap BLAT has always used.
+  # similarity_threshold comes from --setting (moderate = TELSVirus's own default, 0.90), the same
+  # for every accuracy, and is written out so the run does not depend on TELSVirus's
+  # config/config.yaml staying unchanged. Earlier runs used 0.82, for no recorded reason. The key
+  # was spelled silimarity_threshold before TELSVirus main renamed it; the old spelling would now
+  # be ignored in favour of the repo default. blat_fast_map pins the -fastMap BLAT always used.
   for acc in "${ACCS[@]}"; do
     log "  BLAT $acc"
     ( cd "$TELSVIRUS_REPO" && snakemake --profile "$SMK_PROFILE" \
         --configfile "$BLAT_CFG" --nolock \
-        "results/full_1m_blat/fullbench/${acc}_clusters.json" ) \
+        "results/full_1m_blat/$RUN_ID/${acc}_clusters.json" ) \
       || log "  BLAT $acc FAILED"
   done
 elif ! step_selected 23; then
