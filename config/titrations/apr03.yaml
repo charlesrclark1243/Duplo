@@ -37,7 +37,7 @@ seq_max_iterations: 10              # safety cap on iterative merge rounds for s
 # This replaces seq_ani_threshold, which was inert: the edit ceiling rejected pairs before any
 # threshold below 1-ceiling was consulted, so every value in [0, 0.70] gave identical output.
 # The ceiling was always the real knob, and it has never been tuned.
-seq_edit_frac: 0.20
+seq_edit_frac: 0.25
 
 # --- Endpoint (end-anchor) filter (edlib identity edges, Leiden-CPM) ----------
 # Always on. Each clustered read contributes one 60bp record (its first and last 30 bases,
