@@ -128,6 +128,13 @@ fi
 
 # ----- Outputs -----
 OUT_BASE="${OUT_BASE:-$WORKSPACE/data/Synth_rampsim_v2}"
+# The default is the ARCHIVED library every benchmark, the ANI matrix and the gradient cells were
+# built from, and RAmpSim is unseeded -- overwriting it cannot be undone. Refuse unless asked.
+if [[ -e "$OUT_BASE/founders.fa" && "${FORCE:-0}" != 1 && "$CHECK_ONLY" != 1 ]]; then
+    echo "ERROR: $OUT_BASE already holds a generated library (founders.fa)." >&2
+    echo "  Set OUT_BASE=/new/dir to generate a new one, or FORCE=1 to overwrite it." >&2
+    exit 1
+fi
 mkdir -p "$OUT_BASE"
 THREADS="${THREADS:-8}"
 SEED="${SEED:-42}"
