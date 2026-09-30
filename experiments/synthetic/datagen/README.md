@@ -5,8 +5,15 @@ truth. A one-time, heavy step -- if you already have the datasets, point `DATASE
 `U8` at them and skip this directory entirely.
 
     bash datagen/run_pipeline.sh            # -> $BASE (Synth_rampsim_v2)
-    python3 datagen/parent_ani.py ...       # all-pairs parent ANI
+    make -C datagen                         # builds datagen/parent_ani (C++/OpenMP, vendored edlib)
+    datagen/parent_ani -f $BASE/founders.fa -t $BASE/founders.tsv -p 20 \
+        -o founder_ani -M $DATA_DIR/founder_ani_matrix.tsv   # all-pairs parent ANI (+ .ids)
     python3 datagen/build_u8_matrix.py      # -> $U8 (dense uint8 matrix, ~10 GB)
+
+`parent_ani` scores each pair as `1 - editDistance / max(len)` from edlib's NW distance mode
+(no CIGAR traceback), which counts indels and length differences. `parent_ani.py` is the older
+CIGAR-based `matches / (matches + mismatches)` version. It only writes a histogram and the
+lowest-ANI pairs, never the matrix.
 
 External dependencies not installed by `environment.yaml`: the RAmpSim Rust binary
 (`read_sim`), `pbsim3` with the QSHMM ONT model, the SHIC30 probe FASTA, the host genome, and
