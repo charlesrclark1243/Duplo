@@ -95,11 +95,13 @@ Useful knobs:
 Both benchmarks consume data that lives outside the repo, under `<workspace>/data/`:
 
 - **Base parent library** → `$BASE` (default `Synth_rampsim_v2`): `datagen/run_pipeline.sh`
-- **Pairwise parent-ANI matrix** → `$U8`: `datagen/parent_ani.py` then
-  `datagen/build_u8_matrix.py` (the dense matrix is ~10 GB)
+- **Pairwise parent-ANI matrix** → `$U8`: `datagen/parent_ani -M` (C++, `make -C datagen`)
+  then `datagen/build_u8_matrix.py` (the dense matrix is ~10 GB)
 
-See `datagen/README.md`. Generation needs the external RAmpSim binary and `pbsim3`; if you
-already have the datasets, just point `DATASET` / `BASE` / `U8` at them.
+See `datagen/README.md`. Everything generation needs is in `datagen/` or fetched by
+`datagen/fetch_inputs.sh` (the two large reference files, md5-verified); `pbsim3` is in
+`environment.yaml` and RAmpSim is cloned at a pinned commit. If you already have the datasets,
+just point `DATASET` / `BASE` / `U8` at them.
 
 ## Files
 

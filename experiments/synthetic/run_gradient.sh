@@ -11,7 +11,7 @@
 #
 # Prerequisites (one-time, large -- NOT run here; see datagen/):
 #   * Base parent library:        datagen/run_pipeline.sh            -> $BASE
-#   * Pairwise parent-ANI matrix: datagen/parent_ani.py
+#   * Pairwise parent-ANI matrix: make -C datagen && datagen/parent_ani -M ...
 #                                 + datagen/build_u8_matrix.py       -> $U8
 #
 #   bash experiments/synthetic/run_gradient.sh                    # moderate setting
@@ -178,7 +178,7 @@ mkdir -p "$OUTDIR"
 [ -d "$BASE" ] || { echo "ERROR: base library $BASE missing." >&2
                     echo "  Build it with experiments/synthetic/datagen/run_pipeline.sh" >&2; exit 1; }
 [ -f "$U8" ]   || { echo "ERROR: parent-ANI matrix $U8 missing." >&2
-                    echo "  Build it with datagen/parent_ani.py + datagen/build_u8_matrix.py" >&2; exit 1; }
+                    echo "  Build it with datagen/parent_ani -M (make -C datagen) + datagen/build_u8_matrix.py" >&2; exit 1; }
 
 if [[ ",$TOOLS," == *",BLAT,"* ]] && [ ! -d "$TELSVIRUS_REPO" ]; then
   echo "Cloning TELSVirus (TLS-BLAT baseline + viral panel) -> $TELSVIRUS_REPO"

@@ -53,6 +53,32 @@ log() { echo "[$(date +%H:%M:%S)] $*"; }
     exit 1; }
 IDX="${COMBINED_REF}.map-ont.mmi"   # where markdup.sh looks for it
 
+# A leading '>' does not make a complete reference: a copy of refs_combined.fa truncated
+# mid-host (viral panel + chr1 + part of chr2) indexes and aligns without complaint, and the
+# "viral + host" condition then silently loses most background reads. Require (a) a trailing
+# newline and (b) every sequence the reads were simulated from to be present -- the truth
+# tables name each read's source seq_id, so a missing one is a hard error.
+if [ "${SKIP_REF_CHECK:-0}" != "1" ]; then
+    [ "$(tail -c 1 "$COMBINED_REF" | od -An -c | tr -d ' ')" = '\n' ] || {
+        echo "ERROR: $COMBINED_REF does not end in a newline -- almost certainly truncated." >&2
+        exit 1; }
+    truths=()
+    part gradient && truths+=("$CHAIN"/*/truth/acc0*.truth.tsv)
+    part full && truths+=("$DATASET"/acc0*/truth.tsv)
+    if [ "${#truths[@]}" -gt 0 ]; then
+        log "checking every simulated source sequence is in $COMBINED_REF ..."
+        missing="$(comm -23 \
+            <(awk -F'\t' 'FNR>1 {print $6}' "${truths[@]}" 2>/dev/null | sort -u) \
+            <(grep '^>' "$COMBINED_REF" | awk '{print substr($1,2)}' | sort -u))"
+        if [ -n "$missing" ]; then
+            echo "ERROR: $(echo "$missing" | wc -l) source sequence(s) the reads came from are" \
+                 "missing from $COMBINED_REF (e.g. $(echo "$missing" | head -3 | tr '\n' ' '))." >&2
+            echo "  Rebuild it: cat <viral panel> <host.fna> > refs_combined.fa" >&2
+            exit 1
+        fi
+    fi
+fi
+
 # ---- index (once; the parallel aligners below would otherwise race to write it) ----
 if part index; then
     if [ -f "$IDX" ]; then
@@ -63,7 +89,10 @@ if part index; then
         [ -s "$IDX" ] || { echo "ERROR: index build failed ($IDX)" >&2; exit 1; }
     fi
 fi
-[ -s "$IDX" ] || { echo "ERROR: $IDX not built; run with PARTS including 'index'." >&2; exit 1; }
+# Only aligning needs the index; PARTS=score runs where the gradient lives, which may not have it.
+if part full || part gradient; then
+    [ -s "$IDX" ] || { echo "ERROR: $IDX not built; run with PARTS including 'index'." >&2; exit 1; }
+fi
 
 # ---- full 1M dataset, one accuracy at a time (each BAM is multi-GB) ----
 if part full; then
@@ -114,11 +143,21 @@ if part score; then
     # too so every table carries the current scorer's fixes (empty TLS-BLAT duplicates.txt
     # counted, Clumpify read-level only), not just the one that gained the new rows.
     MOD="$GRAD_OUT/gradient_scores_moderate.tsv"
+    # Re-score only where the gradient was already scored. A machine without the moderate TSV
+    # does not hold the other tools' gradient outputs (Duplo, TLS-BLAT, baselines), so scoring
+    # there would write tables with the coordinate markers alone. Copy the pos_*.hostref.*
+    # outputs back to where the gradient lives and run PARTS=score there instead.
+    if [ ! -s "$MOD" ]; then
+        log "no $MOD here -- skipping gradient scoring (run PARTS=score where the gradient lives)"
+        PLOT_SETTINGS=""
+    else
+        PLOT_SETTINGS="moderate loose strict"
+    fi
     stamp="$(date +%Y%m%d_%H%M%S)"
-    for s in moderate loose strict; do
+    for s in $PLOT_SETTINGS; do
         f="$GRAD_OUT/gradient_scores_$s.tsv"
         # a setting that was never run has no TSV; scoring it would invent an empty table
-        [ -s "$f" ] || [ "$s" = moderate ] || continue
+        [ -s "$f" ] || continue
         [ -s "$f" ] && { cp -p "$f" "$f.bak_$stamp"; log "backed up $f -> $f.bak_$stamp"; }
         log "re-scoring gradient ($s) -> $f"
         python3 "$HERE/score_gradient.py" --out-root "$CHAIN" --repo "$REPO" --out "$f" \

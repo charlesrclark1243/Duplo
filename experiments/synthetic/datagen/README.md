@@ -4,31 +4,49 @@ Builds the RAmpSim base parent library that both benchmarks consume, with proven
 truth. A one-time, heavy step -- if you already have the datasets, point `DATASET` / `BASE` /
 `U8` at them and skip this directory entirely.
 
-    bash datagen/run_pipeline.sh            # -> $BASE (Synth_rampsim_v2)
+    conda activate duplo-bench              # environment.yaml: minimap2, samtools, pbsim3, biopython, numpy
+    cp /secure/path/SHIC30_probes.fasta datagen/inputs/   # proprietary, never in git
+    bash datagen/fetch_inputs.sh            # once: the two large inputs -> datagen/inputs/, md5-verified
+    bash datagen/run_pipeline.sh            # -> $BASE (Synth_rampsim_v2)  [CHECK_ONLY=1 to just verify]
     make -C datagen                         # builds datagen/parent_ani (C++/OpenMP, vendored edlib)
     datagen/parent_ani -f $BASE/founders.fa -t $BASE/founders.tsv -p 20 \
         -o founder_ani -M $DATA_DIR/founder_ani_matrix.tsv   # all-pairs parent ANI (+ .ids)
     python3 datagen/build_u8_matrix.py      # -> $U8 (dense uint8 matrix, ~10 GB)
 
 `parent_ani` scores each pair as `1 - editDistance / max(len)` from edlib's NW distance mode
-(no CIGAR traceback), which counts indels and length differences. `parent_ani.py` is the older
-CIGAR-based `matches / (matches + mismatches)` version. It only writes a histogram and the
-lowest-ANI pairs, never the matrix.
+(no CIGAR traceback), which counts indels and length differences. It reproduces the archived
+`founder_ani_matrix.tsv` byte for byte.
 
-External dependencies not installed by `environment.yaml`: the RAmpSim Rust binary
-(`read_sim`), `pbsim3` with the QSHMM ONT model, the SHIC30 probe FASTA, the host genome, and
-the viral panel + strain table from the TELSVirus clone.
+## Inputs (`inputs/`, all checked against `inputs/MANIFEST.md5`)
 
-Note: the scripts here were written as a flat set, but the paths inside still refer to the
-original two-directory layout (`../rampsim/...`); everything now lives beside them in this
-directory.
+| file | size | in git | source |
+|---|---|---|---|
+| `SHIC30_probes.fasta` | 2.6 MB | **no, proprietary** | SHIC30 capture baits, 19,136 x 120 bp; not distributed, supply your own copy (gitignored) |
+| `strain_db.tsv` | 1.9 MB | yes | accession -> virus/strain table (TELSVirus `resources/test/`) |
+| `allvirusgenomes_poly-a_removed_hand_edit.fasta` | 160 MB | no (fetched) | TELSVirus hand-edited viral panel (git-lfs there) |
+| `GCF_000003025.6_Sscrofa11.1_genomic.fna.gz` | 781 MB | no (fetched) | *Sus scrofa* Sscrofa11.1, NCBI RefSeq GCF_000003025.6, byte-identical to NCBI's download |
+
+`run_pipeline.sh` refuses to run on an input whose md5 differs from the manifest (override with
+`SKIP_INPUT_CHECK=1` when generating a *different* dataset on purpose). Every run writes
+`$OUT_BASE/PROVENANCE.txt`: tool versions, the RAmpSim commit, input checksums and all
+simulation parameters.
+
+**Reproducibility caveat.** Every Python stage and pbsim take `--seed 42`, but RAmpSim seeds
+its RNG from the OS (`rand::rng()`, no seed option), so fragment sampling differs on every run
+even at the pinned commit. The archived `Synth_rampsim_v2` is therefore *the* dataset; a re-run
+yields a statistically equivalent library, not the same bytes. Regenerating also invalidates
+the parent-ANI matrix and every gradient cell derived from it.
+
+Not in this directory: RAmpSim itself (Rust; `run_pipeline.sh` clones
+https://github.com/az002/RAmpSim at the pinned commit and builds it -- needs `cargo`), and the
+pbsim3 error model, which ships with the `pbsim3` conda package.
 
 ---
 
 A provenance-preserving implementation of `dedup_benchmark_pipeline.md`.
 
-The original `run_rampsim_pipeline.sh` deliberately produces **no ground truth** —
-it defines duplicates operationally (downstream coordinate + similarity). This
+The original v1 pipeline (in TELSVirus-D2C, now removed) deliberately produced **no ground truth** —
+it defined duplicates operationally (downstream coordinate + similarity). This
 version implements the markdown's design instead: it stamps a **stable founder id**
 onto every RAmpSim fragment and carries it unchanged through every stage, so each
 read is traceable to the exact original molecule it came from. That lets you score a
@@ -85,8 +103,9 @@ than the markdown's "draw n copies" sketch — that is intentional and left as-i
 ## Run
 
 ```bash
-conda activate dedup2
-./run_pipeline.sh
+conda activate duplo-bench
+bash fetch_inputs.sh        # once
+bash run_pipeline.sh
 ```
 
 Outputs land in `$OUT_BASE` (default: `<workspace>/data/Synth_rampsim_v2`, where
@@ -129,7 +148,12 @@ report the collision floor either way — see `dedup_benchmark_pipeline.md` §2 
 - `make_obs_family.py` — optional observational label + collision-floor metric.
 - `check_accuracy.py` — post-pbsim gate; measures realized read accuracy from the MAF and
   warns (red, non-fatal) if the median is more than `ACC_TOL` below the requested target.
-- `run_pipeline.sh` — orchestrator; reuses `../rampsim/{make_abundances,pcr_simulator}.py`.
+- `make_abundances.py` — virus-level log-skewed abundances + host background (reused unchanged).
+- `pcr_simulator.py` — Galton-Watson PCR amplifier with heritable errors (reused unchanged).
+- `run_pipeline.sh` — orchestrator: RAmpSim → founders → PCR → pbsim3 → truth, per accuracy.
+- `fetch_inputs.sh` — fetches the two large inputs into `inputs/` and verifies the manifest.
+- `parent_ani.cpp` + `Makefile` — all-pairs parent ANI matrix for the gradient (`parent_ani -M`).
+- `build_u8_matrix.py` — packs that matrix into the uint8 `.npy` `sample_chain.py` loads.
 
 ## Read-accuracy caveat (why pbsim uses errhmm)
 
