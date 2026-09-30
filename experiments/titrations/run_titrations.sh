@@ -524,33 +524,11 @@ for tool in $TOOL_ORDER; do
         log "### [$tool] SKIPPED (--exclude); its existing table is still merged"
         continue
     fi
-    # TELSVirus keeps its position in TOOL_ORDER (second, right after Duplo) but takes its reads
-    # from --blat-reads instead of deduplicating anything here, so it gets its own inner loop.
-    if [ "$tool" = "blat" ]; then
-        [ ${#BLAT_READS[@]} -gt 0 ] || { log "### [blat] no --blat-reads given - skipping"; continue; }
-        log "### tool: blat (TELSVirus)"
-        for sample in "${SAMPLES[@]}"; do
-            read -ra TITR <<< "${SAMPLE_TITR[$sample]}"
-            rdir=""
-            for spec in "${BLAT_READS[@]}"; do
-                [ "${spec%%=*}" = "$sample" ] && rdir="${spec#*=}"
-            done
-            [ -n "$rdir" ] || { log "  [blat] no --blat-reads for $sample"; continue; }
-            [ -d "$rdir" ] || { log "  [blat] dir not found: $rdir"; continue; }
-            log "  [blat] $sample  ($rdir)"
-            for s in "${TITR[@]}"; do
-                bfq="$rdir/${s}_dedup.fastq.gz"
-                [ -s "$bfq" ] || { log "    $s: no ${s}_dedup.fastq.gz in $rdir"; continue; }
-                log "    $s"
-                [ "$TARGET_STATS" = 1 ] && target_stats "$bfq" "$sample" "blat" "$s"
-            done
-            # This branch returns to the top of the tool loop below, so it never reaches the
-            # emit_metrics call that follows merge_stats on the normal path. Without this, blat's
-            # rows are silently absent from metrics_long.tsv even though its work completed.
-            # blat has no on_target table -- its reads come from --blat-reads, not from a dedup
-            # step here -- so this row carries the coverage metrics only, as pre_dedup does.
-            [ "$TARGET_STATS" = 1 ] && emit_metrics "$sample" "blat"
-        done
+    # TELSVirus deduplicates nothing here: like Duplo, its {titration}_dedup.fastq.gz already
+    # exists (under --blat-reads), and from there it takes the same host/viral chain, on-target
+    # merge and metrics as every other tool, so its counts are directly comparable.
+    if [ "$tool" = "blat" ] && [ ${#BLAT_READS[@]} -eq 0 ]; then
+        log "### [blat] no --blat-reads given - skipping"
         continue
     fi
 
@@ -558,6 +536,14 @@ for tool in $TOOL_ORDER; do
     for sample in "${SAMPLES[@]}"; do
         ddir="${SAMPLE_DIR[$sample]}"; read -ra TITR <<< "${SAMPLE_TITR[$sample]}"
         swd="$OUTDIR/$sample"; twd="$swd/$tool"; BLSHARED="$swd/_baseline_shared"
+        if [ "$tool" = "blat" ]; then
+            rdir=""
+            for spec in "${BLAT_READS[@]}"; do
+                [ "${spec%%=*}" = "$sample" ] && rdir="${spec#*=}"
+            done
+            [ -n "$rdir" ] || { log "  [blat] no --blat-reads for $sample"; continue; }
+            [ -d "$rdir" ] || { log "  [blat] dir not found: $rdir"; continue; }
+        fi
         mkdir -p "$twd"
         log "  [$tool] $sample"
         for s in "${TITR[@]}"; do
@@ -565,6 +551,10 @@ for tool in $TOOL_ORDER; do
                 duplo)
                     dfq="$ddir/${s}_dedup.fastq.gz"
                     [ -s "$dfq" ] || { log "    $s: no ${s}_dedup.fastq.gz - skipping"; continue; }
+                    ;;
+                blat)
+                    dfq="$rdir/${s}_dedup.fastq.gz"
+                    [ -s "$dfq" ] || { log "    $s: no ${s}_dedup.fastq.gz in $rdir - skipping"; continue; }
                     ;;
                 picard|samtools|fastdup)
                     log "    $s: $tool markdup"
@@ -625,14 +615,18 @@ for sample in "${SAMPLES[@]}"; do
     done
 
     # ---- TELSVirus-BLAT on-target counts: precomputed table supplied by the caller ----
-    # Only the read counts come in this way. Genome fraction and depth are always recomputed
-    # here from --blat-reads, so both arms go through identical code against an identical
-    # panel. Note the caveat: a precomputed table was measured against the panel of the run
-    # that produced it, so if --viral-genomes changed since, it is no longer comparable with
-    # the other tools' freshly computed counts.
+    # Fallback for when TELSVirus's reads are not available here. A precomputed table was
+    # measured against the panel of the run that produced it, so if --viral-genomes changed
+    # since, it is no longer comparable with the other tools' freshly computed counts. When
+    # --blat-reads produced an on_target_blat.tsv (this run or an earlier one), that table is
+    # already in the parts file and wins, so the arm is never listed twice.
     for spec in ${BLAT_STATS[@]+"${BLAT_STATS[@]}"}; do
         key="${spec%%=*}"; path="${spec#*=}"
         [ "$key" = "$sample" ] || continue
+        if grep -qP "^${sample}\tblat\t" "$MERGED.parts" 2>/dev/null; then
+            log "  [blat] on_target_blat.tsv computed from --blat-reads - ignoring $path"
+            continue
+        fi
         if [ -f "$path" ]; then
             log "  [blat] using precomputed on-target table $path"
             echo -e "${sample}\tblat\t${path}" >> "$MERGED.parts"

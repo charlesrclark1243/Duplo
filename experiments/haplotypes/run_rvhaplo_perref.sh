@@ -255,7 +255,9 @@ if [ "$SELECT" = 1 ]; then
     if [ "$SKIP_HOST" = 1 ]; then host_args=(--skip-host-removal)
     else [ -n "$HOST" ] || die "--select-targets needs --host (or --skip-host-removal)"; host_args=(--host "$HOST"); fi
     SEL_DIR="$OUTDIR/selection"
-    if [ -s "$SEL_DIR/targets.txt" ]; then
+    # -f, not -s: an EMPTY targets.txt is a finished selection (no virus above 80% breadth),
+    # and must be cached like any other result rather than re-running host removal every time.
+    if [ -f "$SEL_DIR/targets.txt" ]; then
         log "target selection cached ($(wc -l < "$SEL_DIR/targets.txt") target(s))"
     else
         log "selecting targets with TELSVirus's method"
@@ -272,6 +274,12 @@ if [ "$SELECT" = 1 ]; then
         sort -u "$SEL_DIR/targets.txt" > "$SEL_DIR/targets.panel.txt"
     fi
     TARGETS="$SEL_DIR/targets.panel.txt"
+    if [ ! -s "$TARGETS" ]; then
+        # A result, not a failure: TELSVirus reports no targets for this sample either.
+        log "no virus passed selection (>80% breadth); nothing for RVHaplo to run"
+        log "per-reference scores: $SEL_DIR/viral_targets.log"
+        exit 0
+    fi
     log "running $(wc -l < "$TARGETS") selected target(s)"
     # TELSVirus aligns to each target from non_host.fastq.gz (align_to_target_virus takes
     # non_host_reads), not from the reads it started with. Do the same, so the per-target BAMs

@@ -1,11 +1,22 @@
 #!/usr/bin/env python3
 """Relative abundance profiles and per-sample rate metrics from a run_titrations.sh results tree.
 
-Three tables are written:
+These tables are written:
 
   <prefix>_accession.tsv   one row per (replicate, titration, tool, accession)
   <prefix>_virus.tsv       the same aggregated to virus, via the strain database
   <prefix>_metrics.tsv     one row per (replicate, titration, tool): the rate metrics
+  <prefix>_profile.tsv     the per-tool relative abundance profile, long form: one row per
+                           (replicate, sample, tool, taxon)
+  <prefix>_profile_<tool>_reads.tsv / _fraction.tsv
+                           the same profile as a taxon x sample matrix, one pair per tool
+
+The profile partitions EVERY input read of a tool's FASTQ into exactly one taxon: each virus,
+"Host", or "Unclassified" (non-host reads with no viral alignment surviving the soft-clip
+filter). Reads therefore sum to the input read count and Fraction sums to 1 per sample.
+ViralFraction is the share among viral reads only, and sums to 1 over the virus rows. The input
+count comes from the host idxstats: host alignment is primary-only (--secondary=no, -F 2048), so
+its mapped + unmapped totals are one record per input read.
 
 Abundance is computed from READ COUNTS in the samtools idxstats the host/viral chain already
 writes, not from depth. Depth is length-normalised and mixes two things -- how many molecules
@@ -70,6 +81,23 @@ def read_idxstats(path):
     return out
 
 
+def read_host_totals(path):
+    """(host_mapped, unmapped) summed over a host idxstats, '*' row included; None if absent."""
+    if not os.path.exists(path):
+        return None
+    mapped = unmapped = 0
+    with open(path) as fh:
+        for ln in fh:
+            f = ln.rstrip("\n").split("\t")
+            if len(f) >= 4:
+                try:
+                    mapped += int(f[2])
+                    unmapped += int(f[3])
+                except ValueError:
+                    continue
+    return mapped, unmapped
+
+
 def read_targets_log(path):
     """accession -> (horizontal_cov, mean_depth)."""
     out = {}
@@ -117,6 +145,10 @@ def main():
         raise SystemExit(f"no replicate directories under {root}")
 
     acc_rows, virus_rows, met_rows = [], [], []
+    # profile: long rows, plus tool -> (replicate, sample) -> taxon -> reads for the matrices
+    prof_rows = []
+    prof_cells = defaultdict(lambda: defaultdict(dict))
+    prof_input = defaultdict(dict)
 
     for rep in replicates:
         # The pre-dedup arm is the shared baseline: every tool's rows carry its counts alongside
@@ -193,6 +225,32 @@ def main():
                     virus_rows.append([rep, bc, tool, virus, reads, preads,
                                        pct(reads, total), pct(preads, ptotal), n_acc, n_tgt])
 
+                # ---- profile: every input read in exactly one taxon ------------------
+                tag = "_pre_dedup" if tool == "pre_dedup" else ""
+                ht = read_host_totals(os.path.join(wd, f"{bc}{tag}_remove_host_samtools.idxstats"))
+                if ht is None:
+                    print(f"WARNING {rep}/{tool}/{bc}: no host idxstats, profile skipped",
+                          file=sys.stderr)
+                else:
+                    host, nonhost = ht
+                    n_in = host + nonhost
+                    unclass = nonhost - total
+                    if unclass < 0:
+                        print(f"WARNING {rep}/{tool}/{bc}: {total} viral reads exceed "
+                              f"{nonhost} non-host reads; profile skipped", file=sys.stderr)
+                    else:
+                        taxa = [(v, "virus", r[0]) for v, r in
+                                sorted(per_virus.items(), key=lambda kv: (-kv[1][0], kv[0]))
+                                if r[0] > 0]
+                        taxa += [("Host", "host", host), ("Unclassified", "unclassified", unclass)]
+                        for name, cat, reads in taxa:
+                            prof_rows.append([
+                                rep, bc, tool, name, cat, reads,
+                                f"{reads / n_in:.6f}" if n_in else "",
+                                f"{reads / total:.6f}" if (cat == "virus" and total) else ""])
+                            prof_cells[tool][(rep, bc)][name] = reads
+                            prof_input[tool][(rep, bc)] = n_in
+
                 # ---- per-sample rates ------------------------------------------------
                 targets = [(a, c, d) for a, (c, d) in tgt.items() if c > args.min_cov]
                 mean_dep = (sum(d for _, _, d in targets) / len(targets)) if targets else ""
@@ -248,6 +306,31 @@ def main():
            "NumTargets", "MeanDepthOnTargets",
            "AccessionsPresent", "VirusesPresent",
            "AccessionsPresent_PreDedup", "VirusesPresent_PreDedup"], met_rows)
+    write(f"{args.out_prefix}_profile.tsv",
+          ["Replicate", "Sample", "Tool", "Taxon", "Category", "Reads", "Fraction",
+           "ViralFraction"], prof_rows)
+
+    # Taxon x sample matrices, one pair per tool. Viruses by total reads across samples, then
+    # Host and Unclassified last; a virus absent from a sample is 0. Columns are the sample name,
+    # prefixed with the replicate only when there is more than one.
+    for tool in tools:
+        cells = prof_cells.get(tool)
+        if not cells:
+            continue
+        cols = sorted(cells)
+        multi = len({r for r, _ in cols}) > 1
+        names = [f"{r}/{s}" if multi else s for r, s in cols]
+        vtot = defaultdict(int)
+        for c in cols:
+            for name, reads in cells[c].items():
+                if name not in ("Host", "Unclassified"):
+                    vtot[name] += reads
+        taxa = sorted(vtot, key=lambda v: (-vtot[v], v)) + ["Host", "Unclassified"]
+        reads_m = [[t] + [cells[c].get(t, 0) for c in cols] for t in taxa]
+        frac_m = [[t] + [f"{cells[c].get(t, 0) / prof_input[tool][c]:.6f}"
+                         if prof_input[tool][c] else "" for c in cols] for t in taxa]
+        write(f"{args.out_prefix}_profile_{tool}_reads.tsv", ["Taxon"] + names, reads_m)
+        write(f"{args.out_prefix}_profile_{tool}_fraction.tsv", ["Taxon"] + names, frac_m)
 
     # Per-(replicate, tool) means of the two "mean per sample" metrics, since those are defined
     # as averages over a replicate's titration points rather than per point.
@@ -256,8 +339,8 @@ def main():
           file=sys.stderr)
     agg = defaultdict(list)
     for r in met_rows:
-        if r[13] != "":
-            agg[(r[0], r[2])].append((r[12], float(r[13])))
+        if r[19] != "":
+            agg[(r[0], r[2])].append((r[18], float(r[19])))
     for (rep, tool), vals in sorted(agg.items()):
         n = sum(v[0] for v in vals) / len(vals)
         d = sum(v[1] for v in vals) / len(vals)

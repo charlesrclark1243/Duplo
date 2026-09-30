@@ -3,6 +3,8 @@
 results/
 cpp/bin/
 cpp/obj/
+paper/
+*.mmi
 
 sweep/
 *logs2*/
