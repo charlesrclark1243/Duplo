@@ -43,6 +43,8 @@ def sizes(fam, keep):
 
 def read_level(marked, fam, size, keep):
     """Family-capped read-level: a family of size k contributes at most k-1 duplicates."""
+    # Precision is undefined when nothing is called (TP+FP == 0): NaN, not 1.0, so a tool that
+    # removed nothing never shows as perfectly precise. F1 is still 0 whenever duplicates exist.
     N = sum(size.values()); F = len(size); td = N - F
     per = Counter()
     for r in marked:
@@ -52,13 +54,15 @@ def read_level(marked, fam, size, keep):
     TP = sum(min(per[f], size[f] - 1) for f in per)
     FP = sum(max(0, per[f] - (size[f] - 1)) for f in per)
     FN = td - TP
-    P = TP / (TP + FP) if TP + FP else 1.0
+    P = TP / (TP + FP) if TP + FP else float("nan")
     R = TP / (TP + FN) if TP + FN else 0.0
     return P, R, (2 * TP / (2 * TP + FP + FN) if 2 * TP + FP + FN else 0.0)
 
 
 def pair_level(clusters, fam, size, keep):
     """Rand-style pair-level over co-clustered read pairs (scope-restricted)."""
+    # Precision is undefined when nothing is called (TP+FP == 0): NaN, not 1.0, so a tool that
+    # removed nothing never shows as perfectly precise. F1 is still 0 whenever duplicates exist.
     sf = sum(comb(s, 2) for s in size.values()); sc = TP = 0
     for m in clusters:
         mv = [x for x in m if x in fam and keep(x)]
@@ -68,7 +72,7 @@ def pair_level(clusters, fam, size, keep):
         cf = Counter(fam[x] for x in mv)
         TP += sum(comb(n, 2) for n in cf.values())
     FP = sc - TP; FN = sf - TP
-    P = TP / (TP + FP) if TP + FP else 1.0
+    P = TP / (TP + FP) if TP + FP else float("nan")
     R = TP / (TP + FN) if TP + FN else 0.0
     return P, R, (2 * TP / (2 * TP + FP + FN) if 2 * TP + FP + FN else 0.0)
 

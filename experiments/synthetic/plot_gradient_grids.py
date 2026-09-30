@@ -81,8 +81,12 @@ def load(paths):
 
 
 def curve(md, xof):
-    """(xs, mean, sd) over seeds, sorted by x, for floors that have values."""
-    pts = sorted((xof[fy], np.mean(v), np.std(v)) for fy, v in md.items() if v and fy in xof)
+    """(xs, mean, sd) over seeds, sorted by x, for floors that have values.
+
+    NaN (precision of a tool that removed nothing in that cell) is left out of the mean and sd;
+    a floor where every seed is NaN is not drawn, rather than drawn as a perfect score."""
+    pts = sorted((xof[fy], np.nanmean(v), np.nanstd(v)) for fy, v in md.items()
+                 if v and fy in xof and not np.all(np.isnan(v)))
     return (np.array([p[0] for p in pts]), np.array([p[1] for p in pts]),
             np.array([p[2] for p in pts]))
 

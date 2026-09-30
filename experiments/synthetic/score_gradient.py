@@ -74,6 +74,8 @@ def marked_fq(p):
 
 
 def read_level(marked, fam, size):
+    # Precision is undefined when nothing is called (TP+FP == 0): NaN, not 1.0, so a tool that
+    # removed nothing never shows as perfectly precise. F1 is still 0 whenever duplicates exist.
     N = sum(size.values()); F = len(size); td = N - F
     per = Counter()
     for r in marked:
@@ -83,7 +85,7 @@ def read_level(marked, fam, size):
     FP = sum(max(0, per[f] - (size[f] - 1)) for f in per)
     FN = td - TP
     rec = TP / (TP + FN) if TP + FN else 0.0
-    pre = TP / (TP + FP) if TP + FP else 1.0
+    pre = TP / (TP + FP) if TP + FP else float("nan")
     f1 = 2 * TP / (2 * TP + FP + FN) if (2 * TP + FP + FN) else 0.0
     return pre, rec, f1
 
@@ -136,6 +138,8 @@ def clusters_bam(p):
 
 
 def pair_level(clusters, fam, size):
+    # Precision is undefined when nothing is called (TP+FP == 0): NaN, not 1.0, so a tool that
+    # removed nothing never shows as perfectly precise. F1 is still 0 whenever duplicates exist.
     sf = sum(comb(s, 2) for s in size.values()); sc = 0; TP = 0
     for m in clusters:
         sc += comb(len(m), 2)
@@ -143,7 +147,7 @@ def pair_level(clusters, fam, size):
         TP += sum(comb(n, 2) for n in cf.values())
     FP = sc - TP; FN = sf - TP
     rec = TP / (TP + FN) if TP + FN else 0.0
-    pre = TP / (TP + FP) if TP + FP else 1.0
+    pre = TP / (TP + FP) if TP + FP else float("nan")
     f1 = 2 * TP / (2 * TP + FP + FN) if (2 * TP + FP + FN) else 0.0
     return pre, rec, f1
 

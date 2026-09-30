@@ -16,6 +16,7 @@ Exit status is non-zero if either check finds a difference.
 """
 import argparse
 import json
+import math
 import os
 import sys
 from collections import defaultdict
@@ -100,8 +101,9 @@ def compare_scores(ref_tsv, new_tsv, only_method=None):
         if "NA" in va or "NA" in vb:
             continue                    # a tool that did not run in one of the two runs
         compared += 1
-        bad = [(c, x, y) for c, x, y in zip(cols, va, vb)
-               if round(float(x), PRECISION) != round(float(y), PRECISION)]
+        same = lambda x, y: ((math.isnan(float(x)) and math.isnan(float(y)))
+                             or round(float(x), PRECISION) == round(float(y), PRECISION))
+        bad = [(c, x, y) for c, x, y in zip(cols, va, vb) if not same(x, y)]
         if bad:
             ok = False
             diffs.append((k, bad))
