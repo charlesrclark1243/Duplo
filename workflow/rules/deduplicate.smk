@@ -54,6 +54,25 @@ ENDPOINT_MAX_ITERATIONS = config.get("endpoint_max_iterations", 15)
 ENDPOINT_ANI_THRESHOLD = config.get("endpoint_ani_threshold", 0.7)
 RUN_VISUALIZATION = config.get("run_visualization", False)
 
+# --- Ablation only: partitioner overrides ---------------------------------------
+# Not pipeline parameters and not in config/config.yaml. The pipeline partitions read similarity
+# with single-linkage connected components ("cc") and the endpoint filter with Leiden-CPM
+# ("leiden"); experiments/ablations/ swaps each in turn. At the defaults no flag is passed, so the
+# commands are exactly the pipeline's own.
+SEQ_PARTITION = config.get("seq_partition", "cc")
+ANCHOR_PARTITION = config.get("anchor_partition", "leiden")
+# CPM resolution for the read graph when seq_partition is "leiden". Fixed a priori to the
+# endpoint filter's resolution, not tuned.
+SEQ_LEIDEN_RESOLUTION = config.get("seq_leiden_resolution", 0.05)
+for _k, _v in (("seq_partition", SEQ_PARTITION), ("anchor_partition", ANCHOR_PARTITION)):
+    if _v not in ("cc", "leiden"):
+        raise ValueError(f"{_k} must be 'cc' or 'leiden', not {_v!r}")
+SEQ_PARTITION_FLAG = (
+    f"--partition leiden --leiden-resolution {SEQ_LEIDEN_RESOLUTION}"
+    if SEQ_PARTITION == "leiden" else ""
+)
+ANCHOR_PARTITION_FLAG = "--partition cc" if ANCHOR_PARTITION == "cc" else ""
+
 # --- Hard-coded: fixed constants, not knobs ----------------------------------
 MIN_LENGTH_CLUSTER_SIZE = 2      # a bin needs two reads to hold a duplicate pair
 TARGET_KMERS = 1024              # sketch size for the dashing2 prefilter
@@ -226,6 +245,7 @@ rule similarity_cluster_all:
         kmer_sizes=KMER_SIZE,
         target_kmers=TARGET_KMERS,
         k_reps=K_REPS,
+        partition_flag=SEQ_PARTITION_FLAG,
         cleanup_flag="" if RUN_VISUALIZATION else "--cleanup-intermediates",
     conda:
         "../envs/duplo.yaml"
@@ -251,6 +271,7 @@ rule similarity_cluster_all:
             --kmer-sizes {params.kmer_sizes} \
             --target-kmers {params.target_kmers} \
             --k-reps {params.k_reps} \
+            {params.partition_flag} \
             {params.cleanup_flag} \
             > {log} 2>&1
         """
@@ -328,6 +349,7 @@ rule merge_loop:
         edit_frac=SEQ_EDIT_FRAC,
         kmer_sizes=KMER_SIZE,
         target_kmers=TARGET_KMERS,
+        partition_flag=SEQ_PARTITION_FLAG,
         log_dir=f"{LOGDIR}/{{sample}}_merge_logs",
     conda:
         "../envs/duplo.yaml"
@@ -356,6 +378,7 @@ rule merge_loop:
             --edit-frac {params.edit_frac} \
             --kmer-sizes {params.kmer_sizes} \
             --target-kmers {params.target_kmers} \
+            {params.partition_flag} \
             --status-out {output.status} \
             --log-dir {params.log_dir} \
             > {log} 2>&1

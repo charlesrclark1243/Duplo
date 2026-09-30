@@ -131,6 +131,7 @@ rule anchor_similarity_cluster_all:
         ani_threshold=ENDPOINT_ANI_THRESHOLD,   # edlib edge floor
         leiden_resolution=ANCHOR_RESOLUTION,
         k_reps=K_REPS,
+        partition_flag=ANCHOR_PARTITION_FLAG,
         cleanup_flag="" if RUN_VISUALIZATION else "--cleanup-intermediates",
     conda:
         "../envs/duplo.yaml"
@@ -155,6 +156,7 @@ rule anchor_similarity_cluster_all:
             --leiden-resolution {params.leiden_resolution} \
             --k-reps {params.k_reps} \
             --no-sketch-prefilter \
+            {params.partition_flag} \
             {params.cleanup_flag} \
             > {log} 2>&1
         """
@@ -216,6 +218,7 @@ rule anchor_merge_loop:
         k_reps=K_REPS,
         ani_threshold=ENDPOINT_ANI_THRESHOLD,
         leiden_resolution=ANCHOR_RESOLUTION,
+        partition_flag=ANCHOR_PARTITION_FLAG,
         log_dir=f"{LOGDIR}/{{sample}}_anchor_merge_logs",
     conda:
         "../envs/duplo.yaml"
@@ -243,6 +246,7 @@ rule anchor_merge_loop:
             --ani-threshold {params.ani_threshold} \
             --leiden-resolution {params.leiden_resolution} \
             --no-sketch-prefilter \
+            {params.partition_flag} \
             --status-out {output.status} \
             --log-dir {params.log_dir} \
             > {log} 2>&1

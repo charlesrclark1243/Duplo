@@ -32,6 +32,7 @@ while [[ $# -gt 0 ]]; do
         --k-reps)           K_REPS="$2"; shift 2 ;;
         --leiden-resolution)  LEIDEN_RESOLUTION="$2"; shift 2 ;;
         --edit-frac)          EDIT_FRAC="$2"; shift 2 ;;
+        --partition)          PARTITION="$2"; shift 2 ;;
         --no-sketch-prefilter) NO_PREFILTER="true"; shift ;;
         --cleanup-intermediates) CLEANUP="true"; shift ;;
         *) echo "Unknown argument: $1" >&2; exit 1 ;;
@@ -59,6 +60,8 @@ if [ -n "${EDIT_FRAC:-}" ]; then OPT_ARGS="$OPT_ARGS --edit-frac ${EDIT_FRAC}"; 
 if [ -n "${KMER_SIZES:-}" ]; then OPT_ARGS="$OPT_ARGS --kmer-sizes ${KMER_SIZES}"; fi
 if [ -n "${TARGET_KMERS:-}" ]; then OPT_ARGS="$OPT_ARGS --target-kmers ${TARGET_KMERS}"; fi
 if [ -n "${LEIDEN_RESOLUTION:-}" ]; then OPT_ARGS="$OPT_ARGS --leiden-resolution ${LEIDEN_RESOLUTION}"; fi
+# Ablation only: force a partitioner. Unset keeps the binary's per-path default.
+if [ -n "${PARTITION:-}" ]; then OPT_ARGS="$OPT_ARGS --partition ${PARTITION}"; fi
 
 # Suppress the OpenBLAS thread pool.
 #

@@ -345,6 +345,12 @@ void SimilarityClusterer::run_single_bin() {
     std::cout << "  Edges:  edlib ANI >= "
               << (config_.no_sketch_prefilter ? config_.ani_threshold : 1.0 - config_.edit_frac)
               << "\n";
+    {
+        const bool leiden = config_.partition.empty() ? config_.no_sketch_prefilter
+                                                      : config_.partition == "leiden";
+        std::cout << "  Partition: " << (leiden ? "leiden-cpm" : "connected-components")
+                  << (config_.partition.empty() ? "" : " (ablation override)") << "\n";
+    }
     std::cout << "========================================\n";
 
     // Load the single bin FASTQ
@@ -423,9 +429,14 @@ void SimilarityClusterer::run_single_bin() {
         // This path is the endpoint filter, which always partitions with Leiden-CPM: CPM is
         // resolution-limit-free, whereas single-linkage chains A~B~C across a whole bin and a
         // community that large intersects each cluster whole, i.e. no split at all.
+        //
+        // The ablation override (partition == "cc") swaps in single-linkage connected
+        // components over the same edges; the CSV holds only pairs at or above the floor.
         std::unordered_map<std::string, int> labels =
-            cluster_via_leiden(csv_path, seq_ids, config_.intermediate_dir,
-                               config_.ani_threshold, config_.leiden_resolution);
+            (config_.partition == "cc")
+                ? ConnectedComponentsClusterer(config_.ani_threshold).cluster(csv_path, seq_ids)
+                : cluster_via_leiden(csv_path, seq_ids, config_.intermediate_dir,
+                                     config_.ani_threshold, config_.leiden_resolution);
         if (config_.cleanup_intermediates) {
             fs::remove(csv_path);
             std::error_code ec; fs::remove(config_.intermediate_dir, ec);
@@ -609,9 +620,16 @@ void SimilarityClusterer::run_single_bin() {
     // Column 3 is edlib ANI, so the floor is the identity implied by the same edit budget the
     // aligner was given -- one number governing both, rather than a second threshold that can
     // silently contradict the ceiling.
+    //
+    // The ablation override (partition == "leiden") partitions the same edges, at the same floor,
+    // with Leiden-CPM instead; cluster_via_leiden drops rows below the floor and the mirrored
+    // direction of each pair, so it sees exactly the graph single-linkage would.
     const double edge_floor = 1.0 - config_.edit_frac;
-    ConnectedComponentsClusterer clusterer(edge_floor);
-    std::unordered_map<std::string, int> labels = clusterer.cluster(csv_path, seq_ids);
+    std::unordered_map<std::string, int> labels =
+        (config_.partition == "leiden")
+            ? cluster_via_leiden(csv_path, seq_ids, config_.intermediate_dir,
+                                 edge_floor, config_.leiden_resolution)
+            : ConnectedComponentsClusterer(edge_floor).cluster(csv_path, seq_ids);
 
     // Clean up metrics CSV
     if (config_.cleanup_intermediates) {
@@ -679,7 +697,10 @@ void print_usage(const char* prog) {
               << "  --no-sketch-prefilter   Skip dashing2 entirely; compare every pair in the bin.\n"
               << "                          Use when the prefilter threshold is 0 (it then rejects\n"
               << "                          nothing and only costs a subprocess per bin).\n"
-              << "  --leiden-resolution F   CPM resolution for the all-pairs mode (default: 0.86)\n"
+              << "  --leiden-resolution F   CPM resolution wherever Leiden-CPM is used (default: 0.86)\n"
+              << "  --partition cc|leiden   ABLATION ONLY: force this partitioner on whichever path\n"
+              << "                          runs. Omit it for the pipeline's behaviour (connected\n"
+              << "                          components with the prefilter, Leiden-CPM without)\n"
               << "  --kmer-sizes INT        K-mer size (default: 21)\n"
               << "  --target-kmers INT      Target k-mers per sketch (default: 100)\n"
               << "  --threads INT           Number of threads\n"
@@ -705,6 +726,7 @@ int main(int argc, char* argv[]) {
         {"bin-fastq",          required_argument, nullptr, 'F'},
         {"bin-id",             required_argument, nullptr, 'D'},
         {"leiden-resolution",  required_argument, nullptr, 'R'},
+        {"partition",          required_argument, nullptr, 'P'},
         {"help",               no_argument,       nullptr, 'h'},
         {nullptr, 0, nullptr, 0}
     };
@@ -727,6 +749,7 @@ int main(int argc, char* argv[]) {
             case 'F': config.bin_fastq = optarg; break;
             case 'D': config.bin_id = optarg; break;
             case 'R': config.leiden_resolution = std::stod(optarg); break;
+            case 'P': config.partition = optarg; break;
             case 'h':
                 print_usage(argv[0]);
                 return 0;
@@ -739,6 +762,10 @@ int main(int argc, char* argv[]) {
     if (!config.single_bin_mode) {
         std::cerr << "Error: --single-bin is required (it is the only supported mode)\n";
         print_usage(argv[0]);
+        return 1;
+    }
+    if (!config.partition.empty() && config.partition != "cc" && config.partition != "leiden") {
+        std::cerr << "Error: --partition must be 'cc' or 'leiden', not '" << config.partition << "'\n";
         return 1;
     }
     if (config.bin_fastq.empty() || config.bin_id.empty() ||

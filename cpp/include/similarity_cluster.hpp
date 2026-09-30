@@ -115,7 +115,8 @@ private:
 //   endpoint filter        no_sketch_prefilter -> all-pairs edlib -> indel-aware ANI edges
 //                          -> Leiden-CPM
 //
-// The partitioner follows from the path, which is why there is no clustering-method knob.
+// The partitioner follows from the path. Config::partition overrides it for the ablation
+// experiments (experiments/ablations/); left empty, each path keeps its own partitioner.
 class SimilarityClusterer {
 public:
     struct Config {
@@ -165,8 +166,16 @@ public:
         std::string bin_fastq;   // Path to single bin FASTQ
         std::string bin_id;      // Bin identifier
 
-        // CPM resolution, used by the no_sketch_prefilter (endpoint filter) path.
+        // CPM resolution, used wherever Leiden-CPM partitions the graph: always on the
+        // no_sketch_prefilter (endpoint filter) path, and on the dashing2 path only when
+        // partition == "leiden".
         double leiden_resolution = 0.86;
+
+        // Partitioner override, for the ablation experiments only. "" keeps each path's own
+        // partitioner (connected components on the dashing2 path, Leiden-CPM on the
+        // no_sketch_prefilter path), which is the pipeline's behaviour. "cc" or "leiden" forces
+        // that partitioner on whichever path runs.
+        std::string partition;
     };
 
     explicit SimilarityClusterer(const Config& config);
