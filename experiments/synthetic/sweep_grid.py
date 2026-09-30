@@ -25,17 +25,17 @@ from multiprocessing import Pool
 import numpy as np
 import parent_select as fs
 
-MEAN, STD = 0.449, 0.064          # 40M TELSEQ pairs (indel-aware); y = target MEAN pairwise ANI
+# y = target MEAN pairwise ANI, placed at mean + k*sd of the TELSEQ pairwise ANI distribution;
+# the mean and sd are computed from the beam matrix in main(), not hard-coded.
 DEFAULT_XS = [5, 10, 25, 100]
 DEFAULT_KS = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]   # confined grid (mean +- {.25,.5,.75,1}sd)
-BAND = 2 * STD                    # per-pair band [y-2sd, y+2sd] enforced by the beam
 N_SUB = 8000                      # founder subsample size for the beam ANI matrix
 EXTRACT_CHUNK = 150               # combos per extraction pass (bounds open files)
 
 # Duplo's whole config surface. Everything the old TELSVirus sweep also wrote --
 # k_reps, overlap_factor, convergence_tolerance, anchor_len/resolution, clustering_method,
-# min_length_cluster_size, target_kmers -- is now hard-coded in the workflow at exactly the
-# tuned values these sweeps found, so it no longer belongs in a generated config.
+# min_length_cluster_size, target_kmers -- is now hard-coded in the workflow, so it no longer
+# belongs in a generated config.
 DUPLO_PARAMS = {
     "output": '"results/rampsim_synth/"',
     "barcodes": None,          # filled from BARCODES env / --barcodes (repo's resources/test)
@@ -86,11 +86,7 @@ VIRAL_REF = os.environ.get(
     if _TV else "")
 STRAIN_DB = os.environ.get("STRAIN_DB", os.path.join(_TV, "resources/test/strain_db.tsv") if _TV else "")
 
-# Per-accuracy indel-aware ANI floor = 5th percentile of within-founder (true-
-# duplicate) pairwise ANI (1 - edit/maxlen) at each accuracy, so >=95% of true
-# duplicates merge. Measured on the sweep datasets; accuracy-driven, ~flat over
-# x and y. The old single 0.93 was that percentile on the indel-BLIND metric.
-# Retained only so callers that still set it do not break; Duplo has no ANI knob on the
+# Per-accuracy ANI floor, no longer used. Retained only so callers that still set it do not break; Duplo has no ANI knob on the
 # similarity-clustering path (dashing2 Jaccard is the edge score).
 ANI_BY_ACC = {}
 # Optional per-accuracy overrides for length_tol / jaccard (empty = use the global DUPLO_PARAMS
@@ -282,14 +278,13 @@ def main():
 
     xs = [int(z) for z in args.xs.split(",")]
     ks = [float(z) for z in args.ks.split(",")]
-    ys = [round(MEAN + k * STD, 3) for k in ks]
     seeds = list(range(args.seed_start, args.seed_start + args.seeds))
 
     ftype = fs.load_founders(args.founders, args.founder_tsv)
     size = fs.family_sizes(args.size_truth)
     cand = [f for f in fs.SEQS if ftype.get(f) == "TELSEQ"]
     accs = acc_dirs(args.data_root)
-    print(f"{len(cand)} TELSEQ candidates | x={xs} | y={ys} | seeds={seeds} | accuracies={accs}",
+    print(f"{len(cand)} TELSEQ candidates | x={xs} | seeds={seeds} | accuracies={accs}",
           file=sys.stderr)
 
     os.makedirs(args.out_root, exist_ok=True)
@@ -307,6 +302,14 @@ def main():
             M = fs.build_submatrix(pool, sub)
             np.save(mpath, M)
             open(spath, "w").write("\n".join(sub))
+        # Centre the y grid on this library's TELSEQ pairwise ANI (upper triangle of the beam
+        # matrix, which is a TELSEQ-only subsample). BAND = the per-pair band [y-2sd, y+2sd].
+        pw = M[np.triu_indices(M.shape[0], 1)].astype(np.float64)
+        MEAN, STD = float(pw.mean()), float(pw.std())
+        BAND = 2 * STD
+        ys = [round(MEAN + k * STD, 3) for k in ks]
+        print(f"TELSEQ pairwise ANI over {M.shape[0]} founders: mean={MEAN:.4f} sd={STD:.4f}; "
+              f"y={ys}", file=sys.stderr)
         t_all = time.time()
         for x in xs:
             for k, y in zip(ks, ys):

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Single-linkage banded CHAIN parent selection -- NO sampling (full pool).
 
-Walk a pointer through the full 99,656-parent pool via the precomputed uint8 ANI
+Walk a pointer through the full parent pool via the precomputed uint8 ANI
 matrix. Each step: from the pointer p, find candidates whose ANI to the last `nback`
 members is in the band [y, y+band]; among those, pick the one with MINIMUM ANI to the
 pointer; add it and move the pointer to it. Grow to 100, multi-restart, keep the longest
-chain. Only consecutive pairs are constrained. Sweeps y over mean +/- 4 sigma.
+chain. Only consecutive pairs are constrained. Sweeps y over mean +/- 4 sigma, where the
+mean and sigma are computed from the matrix itself (all TELSEQ founder pairs), so the grid
+follows whatever library it is run on.
 
   python3 sample_chain.py --seeds 0-9 --band 0.1 --nback 1 [--select-only]
 """
@@ -27,8 +29,37 @@ FA, TSV = f"{DATA}/founders.fa", f"{DATA}/founders.tsv"
 SIZE_TRUTH = f"{DATA}/acc090/truth.tsv"
 U8 = os.environ.get("U8", f"{_DEFAULT_DATA}/founder_ani_u8.npy")
 IDS = os.environ.get("ANI_IDS", f"{_DEFAULT_DATA}/founder_ani_matrix.tsv.ids")
-MEAN, STD = 0.449, 0.064
-GRID = [round(MEAN + 0.5 * k * STD, 3) for k in range(-8, 9)]   # mean +/- 4 sigma
+
+
+def ani_moments(M, ids, ftype, chunk=512):
+    """Mean and SD of pairwise parent ANI over every pair of TELSEQ (on-target) founders.
+
+    Computed exactly from the uint8 matrix rather than hard-coded, so the grid is centred on the
+    library actually loaded -- RAmpSim is unseeded, so each regenerated library differs slightly.
+    TELSEQ only, as before: background (host) fragments are not what the gradient is about. The
+    matrix is symmetric, so the mean over ordered off-diagonal pairs equals the mean over
+    unordered ones; the diagonal (255 = 1.0) is subtracted out. Streams in row chunks to keep
+    memory to a few hundred MB on top of the matrix."""
+    sel = np.array([i for i, f in enumerate(ids) if ftype.get(f) == "TELSEQ"], dtype=np.int64)
+    n = sel.size
+    if n < 2:
+        raise SystemExit(f"ani_moments: only {n} TELSEQ founders in the matrix")
+    s = s2 = 0
+    for a in range(0, n, chunk):
+        block = M[sel[a:a + chunk]][:, sel].astype(np.uint32)
+        s += int(block.sum(dtype=np.int64))
+        s2 += int((block * block).sum(dtype=np.int64))
+    s -= n * 255                                  # drop the diagonal
+    s2 -= n * 255 * 255
+    npairs = n * (n - 1)
+    mean = s / (255.0 * npairs)
+    var = s2 / (255.0 ** 2 * npairs) - mean ** 2
+    return mean, float(np.sqrt(max(var, 0.0))), n
+
+
+def make_grid(mean, std):
+    """y floors at mean +/- 4 sigma in half-sigma steps (17 points)."""
+    return [round(mean + 0.5 * k * std, 3) for k in range(-8, 9)]
 
 
 def parse_seeds(spec):
@@ -91,8 +122,17 @@ def main():
     ids = [l.strip() for l in open(IDS)]
     print(f"loading full uint8 ANI matrix {U8} ...", file=sys.stderr)
     M = np.load(U8)
-    print(f"matrix {M.shape}; band {args.band}; nback {args.nback}; grid={GRID}", file=sys.stderr)
+    mean, std, n_tel = ani_moments(M, ids, ftype)
+    GRID = make_grid(mean, std)
+    print(f"matrix {M.shape}; TELSEQ pairwise ANI over {n_tel} founders: mean={mean:.4f} "
+          f"sd={std:.4f}", file=sys.stderr)
+    print(f"band {args.band}; nback {args.nback}; grid={GRID}", file=sys.stderr)
     os.makedirs(OUT, exist_ok=True)
+    # Record what centred the grid, next to grid.tsv, so a cell label can be traced to it.
+    with open(os.path.join(OUT, "ani_moments.tsv"), "w") as fh:
+        fh.write("matrix\tn_telseq\tmean\tsd\tgrid\n")
+        fh.write(f"{os.path.abspath(U8)}\t{n_tel}\t{mean:.6f}\t{std:.6f}\t"
+                 f"{','.join(f'{y:.3f}' for y in GRID)}\n")
 
     combos = []
     print(f"\n{'y':>6} {'seed':>4} {'len':>4} {'sim_min':>7} {'sim_mean':>8} {'sim_max':>7}", file=sys.stderr)
@@ -135,9 +175,8 @@ def main():
         sfg.extract_all(DATA, combos, OUT, accs)
     # Every Duplo and TLS-BLAT parameter comes from the setting (settings.tsv), identical at
     # every accuracy -- the same values run_full_1m.sh uses, so the two benchmarks agree.
-    # apply_setting() also clears the per-accuracy override tables; this used to install the
-    # DFS coordinate-descent optima here (0.045/0.10 at acc090, 0.04/0.15 above), which were
-    # selected by optimising against this same library.
+    # apply_setting() also clears the per-accuracy override tables, so nothing can re-introduce
+    # accuracy-specific values on top of the setting.
     #
     # Duplo has no anchor knobs left beyond endpoint_ani_threshold: the endpoint filter always
     # runs, scores edges with edlib on a concatenated first+last 30bp record, and partitions with
