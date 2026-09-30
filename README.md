@@ -15,13 +15,18 @@
 
 ## What is Duplo?
 
-Duplo removes PCR duplicates from long-read (Oxford Nanopore) sequencing of bait
-capture-enriched metagenomic libraries. It works directly on the reads: it needs no reference
-genome and no unique molecular identifiers (UMIs).
+Duplo removes PCR duplicates from sequencing reads. It works directly on the reads: it needs no
+reference genome and no unique molecular identifiers (UMIs), and nothing in the method is specific
+to a platform, library type or organism, so it can be run on any single-end FASTQ.
 
-Bait capture enrichment makes rare targets, such as viruses or antimicrobial resistance genes,
-visible in a metagenomic sample, but the PCR amplification that follows creates many copies of
-each captured molecule. Those duplicates inflate abundance estimates and bias downstream
+It was designed with one use case in mind, long-read sequencing of bait capture-enriched
+metagenomic libraries, and has been evaluated on Oxford Nanopore reads. Its default thresholds
+suit reads of roughly 90–99% accuracy; data with very different error profiles may need them
+adjusted (see [Configure](#configure)).
+
+In that setting, bait capture enrichment makes rare targets, such as viruses or antimicrobial
+resistance genes, visible in a metagenomic sample, but the PCR amplification that follows creates
+many copies of each captured molecule. Those duplicates inflate abundance estimates and bias downstream
 analyses. Existing tools either align reads to a reference and group them by position, which
 fails for organisms that are missing from or divergent to the reference, or match reads by exact
 sequence, which fails at nanopore error rates, where no two copies of a molecule are identical.
@@ -31,7 +36,7 @@ the same fragment boundaries, and collapses each group of duplicates into a sing
 read. It is:
 
 - **Reference-free**: it applies equally to reads from organisms that are absent from any
-  database, and to on- and off-target reads.
+  database, and to every read in the sample, whatever its source.
 - **Indel-aware**: reads are compared by edit distance, which tolerates the insertion and
   deletion errors typical of long reads.
 - **Consensus-producing**: each duplicate family becomes one error-corrected read, rather than
@@ -54,7 +59,8 @@ make -C cpp
 
 The environment provides Snakemake, the external tools Duplo calls (dashing2, SPOA, GNU
 parallel) and the libraries the binaries link against (igraph, libleidenalg, zlib). Building
-needs a C++17 compiler with OpenMP, such as GCC. The binaries are written to `cpp/bin/`.
+needs a C++17 compiler with OpenMP; Duplo has been built and tested with GCC 14.2.0. The binaries
+are written to `cpp/bin/`.
 
 ### Prepare your reads
 
@@ -72,7 +78,7 @@ reads/
 ```
 
 Duplo also needs a FASTA of the barcode or adapter sequences to detect and trim. The ONT Rapid
-Barcode set is included at `resources/test/RapidBarcode.fasta`.
+Barcode set is included at `resources/test/RapidBarcode.fasta`, taken from TELSVirus [2].
 
 ### Configure
 
