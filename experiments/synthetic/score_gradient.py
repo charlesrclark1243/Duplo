@@ -36,7 +36,7 @@ BASELINE_TOOLS = [
     ("triededup", "TrieDedup"),
     ("dupaway",   "dupaway"),
 ]
-SETTING_BASELINES = {"clumpify", "cdhitdup"}
+SETTING_BASELINES = {"clumpify", "cdhitdup", "dupaway"}
 
 
 def load_truth(p):
@@ -225,6 +225,10 @@ def main():
             for tool, label in BASELINE_TOOLS:
                 if tool in SETTING_BASELINES and st:
                     base = os.path.join(args.out_root, lbl, f"{acc}_{tool}_{st}")
+                    # fastq-dupaway only gained a setting later; a moderate run from before that
+                    # wrote the untagged name, with the same parameters (--compare-seq tight).
+                    if st == "moderate" and not os.path.exists(f"{base}_dups.txt"):
+                        base = os.path.join(args.out_root, lbl, f"{acc}_{tool}")
                 elif fixed_tools:
                     base = os.path.join(args.out_root, lbl, f"{acc}_{tool}")
                 else:

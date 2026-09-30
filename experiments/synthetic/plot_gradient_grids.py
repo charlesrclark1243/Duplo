@@ -3,10 +3,11 @@
 (right), each a 3x3 grid -- rows = read accuracy (90/95/99%), columns = precision/recall/F1,
 x = mean parent pairwise ANI, one line per deduplicator.
 
-Lines are the MODERATE setting, averaged over seeds. When the loose and strict settings were
-scored too, each tool that has a setting-dependent parameter (Duplo, TLS-BLAT, Clumpify,
-CD-HIT-DUP) gets a shaded band spanning its loose..strict curves; tools with no such parameter
-are a single line. When only one setting was scored, the band is instead +/- 1 sd over seeds.
+One figure per setting (--setting): every line is that tool's mean over seeds AT THAT SETTING,
+and the shaded band is +/- 1 sd over seeds at that setting. Tools with no setting-dependent
+parameter have a single result, scored under moderate, which applies to every setting; they are
+drawn from the moderate rows in every figure. So pass the moderate scores alongside the setting's
+own, e.g. --scores gradient_scores_moderate.tsv gradient_scores_loose.tsv --setting loose.
 
 Input: one or more gradient_scores TSVs from score_gradient.py, columns:
   label  x  y  seed  achieved  sim_mean  accuracy  tool  level  precision  recall  f1  [setting]
@@ -16,6 +17,7 @@ import argparse, os
 from collections import defaultdict
 import numpy as np
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
+from settings import SETTING_TOOL_LABELS
 
 ACCS = ["acc090", "acc095", "acc099"]
 ACCLAB = {"acc090": "90%", "acc095": "95%", "acc099": "99%"}
@@ -81,36 +83,41 @@ def curve(md, xof):
             np.array([p[2] for p in pts]))
 
 
-def draw_panel(ax, data, sm, level, acc, metric, ranged):
-    """One tool per line (moderate); band = loose..strict range, or +/- sd over seeds."""
+def tool_rows(data, setting, level, acc, tool, metric):
+    """A tool's per-floor values at `setting`; for a tool with no rows at that setting (no
+    setting-dependent parameter, so scored once under moderate) its moderate rows, which are its
+    result at every setting."""
+    md = data[setting][level][acc][tool][metric]
+    if any(md.values()):
+        return md
+    if tool in SETTING_TOOL_LABELS:
+        return {}      # it HAS a setting but was not scored at this one: draw nothing, not moderate
+    return data["moderate"][level][acc][tool][metric]
+
+
+def draw_panel(ax, data, sm, level, acc, metric, setting):
+    """One line per tool: mean over seeds at `setting`, band +/- 1 sd over seeds."""
     xof = {fy: np.mean(v) for fy, v in sm[acc].items()}
     drawn = set()
     for tool, (col, mk, ls, lab) in TOOLS.items():
-        md = data["moderate"][level][acc][tool][metric]
-        if not any(md.values()):
+        md = tool_rows(data, setting, level, acc, tool, metric)
+        if not md or not any(md.values()):
             continue
         xs, ys, sd = curve(md, xof)
         if not len(xs):
             continue
-        others = [curve(data[s][level][acc][tool][metric], xof)
-                  for s in ("loose", "strict") if any(data[s][level][acc][tool][metric].values())]
-        if ranged and others:
-            # envelope of the three settings' mean curves, on the moderate x grid
-            stack = [ys] + [np.interp(xs, ox, oy) for ox, oy, _ in others if len(ox)]
-            ax.fill_between(xs, np.min(stack, axis=0), np.max(stack, axis=0),
-                            color=col, alpha=0.18, lw=0)
-        elif not ranged:
-            ax.fill_between(xs, ys - sd, ys + sd, color=col, alpha=0.12, lw=0)
+        ax.fill_between(xs, ys - sd, ys + sd, color=col, alpha=0.12, lw=0)
         ax.plot(xs, ys, color=col, marker=mk, ms=2.5, lw=1.1, ls=ls, label=lab)
         drawn.add(tool)
     return drawn
 
 
-def make_figure(paths, out_prefix, label=""):
+def make_figure(paths, out_prefix, setting, label=""):
     data, sm = load(paths)
-    if "moderate" not in data:
-        raise SystemExit("no moderate rows in the scores -- lines are drawn at moderate")
-    ranged = any(s in data for s in ("loose", "strict"))
+    if setting not in data:
+        raise SystemExit(f"no {setting} rows in the scores")
+    if setting != "moderate" and "moderate" not in data:
+        print("warning: no moderate scores given -- tools without a setting will be missing")
 
     # One portrait page, stacked: title strip, pair-level grid, read-level grid, legend strip.
     # The title and legend get their own strips so neither overlaps a grid.
@@ -124,7 +131,7 @@ def make_figure(paths, out_prefix, label=""):
         for ri, acc in enumerate(ACCS):
             for ci, m in enumerate(METRICS):
                 ax = axes[ri][ci]
-                drawn |= draw_panel(ax, data, sm, level, acc, m, ranged)
+                drawn |= draw_panel(ax, data, sm, level, acc, m, setting)
                 ax.set_ylim(0, 1.03); ax.grid(True, alpha=0.3)
                 ax.tick_params(labelsize=7)
                 if ri == 0:
@@ -143,12 +150,11 @@ def make_figure(paths, out_prefix, label=""):
                           lw=1.1, ms=4, label=TOOLS[t][3]) for t in TOOLS if t in drawn]
     legend_sf.legend(handles=handles, loc="center", ncol=min(len(handles), 6), fontsize=7.5,
                      frameon=False)
-    band = ("shaded: loose–strict range (tools with a tunable parameter)" if ranged
-            else "shaded: ±1 sd over seeds")
-    # The label goes in the title so a figure always states what produced it (mislabelled grids
-    # have cost real debugging time here).
-    title_sf.suptitle("Parent-similarity gradient — line: moderate setting, mean over seeds; "
-                      + band + (f"\n{label}" if label else ""), fontsize=9, y=0.7)
+    # The setting goes in the title so a figure always states what produced it (mislabelled
+    # grids have cost real debugging time here).
+    title_sf.suptitle(f"Parent-similarity gradient — {setting} setting: line = mean over seeds, "
+                      "shaded = ±1 sd over seeds" + (f"\n{label}" if label else ""),
+                      fontsize=9, y=0.7)
     outs = [f"{out_prefix}.pdf", f"{out_prefix}.png"]
     fig.savefig(outs[0])
     fig.savefig(outs[1], dpi=200)
@@ -165,6 +171,9 @@ def main():
     ap.add_argument("--outdir", default=".")
     ap.add_argument("--prefix", default="gradient_figure",
                     help="output basename; files are <prefix>.pdf / <prefix>.png")
+    ap.add_argument("--setting", default=None,
+                    help="which setting to draw (loose/moderate/strict); default: the only "
+                         "non-moderate setting in --scores, else moderate")
     ap.add_argument("--label", default="",
                     help="configuration label stamped into the figure title")
     ap.add_argument("--force", action="store_true",
@@ -178,7 +187,16 @@ def main():
             raise SystemExit(
                 "refusing to overwrite existing plot(s):\n  " + "\n  ".join(clashes) +
                 "\nPass a different --prefix, or --force to overwrite.")
-    make_figure(args.scores, prefix, args.label)
+    setting = args.setting
+    if setting is None:
+        present = set()
+        for p in args.scores:
+            with open(p) as f:
+                next(f)
+                present |= {(ln.rstrip("\n").split("\t") + [""] * 13)[12] or "moderate" for ln in f}
+        others = sorted(present - {"moderate"})
+        setting = others[0] if len(others) == 1 else "moderate"
+    make_figure(args.scores, prefix, setting, args.label)
 
 
 if __name__ == "__main__":

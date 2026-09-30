@@ -14,9 +14,12 @@
 #   clumpify_subs           Clumpify: max substitutions (moderate = its default)
 #   cdhit_e                 cd-hit-dup: max mismatches (moderate = its default, 0, which is also
 #                           the floor -- so strict equals moderate)
+#   dupaway_compare         fastq-dupaway: --compare-seq mode. tight (its default) merges exact
+#                           matches only; loose also merges a read that is an exact prefix of a
+#                           longer one. Only two modes exist, so strict equals moderate.
 #
 # Every other tool has no relevant parameter, so it runs under moderate only.
-setting	length_tol	seq_jaccard_threshold	seq_edit_frac	endpoint_ani_threshold	blat_similarity	clumpify_subs	cdhit_e
-loose	0.07	0.05	0.35	0.65	0.85	4	2
-moderate	0.05	0.10	0.30	0.70	0.90	2	0
-strict	0.03	0.15	0.25	0.75	0.95	0	0
+setting	length_tol	seq_jaccard_threshold	seq_edit_frac	endpoint_ani_threshold	blat_similarity	clumpify_subs	cdhit_e	dupaway_compare
+loose	0.07	0.05	0.35	0.65	0.85	4	2	loose
+moderate	0.05	0.10	0.30	0.70	0.90	2	0	tight
+strict	0.03	0.15	0.25	0.75	0.95	0	0	tight

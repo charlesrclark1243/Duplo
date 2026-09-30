@@ -3,10 +3,11 @@
 # SETTING_NAMES             every setting the file defines, in file order
 # SETTING_TOOLS             the tools whose result depends on the setting (--exclude names)
 # load_setting <name>       sets LENGTH_TOL SEQ_JACCARD SEQ_EDIT_FRAC ENDPOINT_ANI
-#                           BLAT_SIMILARITY CLUMPIFY_SUBS CDHIT_E; returns 1 for an unknown name
+#                           BLAT_SIMILARITY CLUMPIFY_SUBS CDHIT_E DUPAWAY_COMPARE; returns 1 for an
+#                           unknown name
 # expand_settings <spec>    'all' or a comma list -> space-separated names; exits on an unknown one
 SETTINGS_TSV="$(dirname "${BASH_SOURCE[0]}")/settings.tsv"
-SETTING_TOOLS=(duplo telsvirus clumpify cdhitdup)
+SETTING_TOOLS=(duplo telsvirus clumpify cdhitdup dupaway)
 read -ra SETTING_NAMES <<< "$(awk -F'\t' '!/^#/ && $1 != "setting" && NF { printf "%s ", $1 }' "$SETTINGS_TSV")"
 
 load_setting() {
@@ -14,7 +15,7 @@ load_setting() {
     row="$(awk -F'\t' -v s="$1" '!/^#/ && $1 == s' "$SETTINGS_TSV")"
     [ -n "$row" ] || return 1
     IFS=$'\t' read -r _ LENGTH_TOL SEQ_JACCARD SEQ_EDIT_FRAC ENDPOINT_ANI \
-        BLAT_SIMILARITY CLUMPIFY_SUBS CDHIT_E <<< "$row"
+        BLAT_SIMILARITY CLUMPIFY_SUBS CDHIT_E DUPAWAY_COMPARE <<< "$row"
 }
 
 expand_settings() {

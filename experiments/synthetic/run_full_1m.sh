@@ -332,7 +332,7 @@ mkdir -p "$READS" "$MARKDUP_DIR"
 # ----------------------------------------------------------------------------
 log "Setting: $SETTING (Duplo length_tol=$LENGTH_TOL jaccard=$SEQ_JACCARD" \
     "seq_edit_frac=$SEQ_EDIT_FRAC endpoint_ani=$ENDPOINT_ANI; TLS-BLAT $BLAT_SIMILARITY;" \
-    "clumpify subs=$CLUMPIFY_SUBS; cd-hit-dup -e $CDHIT_E) -> $OUTDIR"
+    "clumpify subs=$CLUMPIFY_SUBS; cd-hit-dup -e $CDHIT_E; fastq-dupaway $DUPAWAY_COMPARE) -> $OUTDIR"
 [ -n "$EXCLUDE" ] && log "Excluded: $EXCLUDE"
 log "Step 0: reads dir -> $READS"
 for acc in "${ACCS[@]}"; do
@@ -545,7 +545,7 @@ bl_cdhitdup() {
 bl_dupaway() {
   local acc="$1"; bl_paths "$acc"
   fastq-dupaway -i "$FQ" -o "$WORK/dupaway_out.fq" --format fastq \
-      --compare-seq tight > "$WORK/dupaway.log" 2>&1
+      --compare-seq "$DUPAWAY_COMPARE" > "$WORK/dupaway.log" 2>&1
   python3 "$ADAPT" --tool dupaway --reads "$FQ" --survivors "$WORK/dupaway_out.fq" \
       --out-prefix "$BASELINES_DIR/${acc}_dupaway" || log "    $acc dupaway adapter FAILED"
 }
@@ -610,6 +610,7 @@ if [ "$RUN_BASELINES" = "1" ]; then
     case "$t" in
       cdhitdup)  log "  [$n/7] cd-hit-dup (-e $CDHIT_E)" ;;
       clumpify)  log "  [$n/7] clumpify (subs=$CLUMPIFY_SUBS)" ;;
+      dupaway)   log "  [$n/7] dupaway (--compare-seq $DUPAWAY_COMPARE)" ;;
       triededup) log "  [$n/7] TrieDedup (cpp, whole file, one accuracy at a time)" ;;
       *)         log "  [$n/7] $t" ;;
     esac

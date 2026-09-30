@@ -20,7 +20,8 @@
 #
 # --setting (or SETTING=) picks the tool parameters from settings.tsv, the same file
 # run_full_1m.sh uses: loose, moderate, strict, a comma list, or all. Several run one after
-# another, then a combined figure shows each tool's loose..strict range around its moderate line.
+# another. Each setting gets its own figure, gradient_figure_<setting>.{pdf,png}: every line is
+# that tool's mean over seeds at that setting, shaded +/- 1 sd over seeds.
 # =============================================================================
 set -uo pipefail
 
@@ -86,26 +87,27 @@ done
 # shellcheck source=settings.sh
 source "$HERE/settings.sh"
 _settings="$(expand_settings "$SETTING")" || exit 1
-COMBINED_PREFIX="gradient_figure${TAG}"
 if [[ "$_settings" == *" "* ]]; then
-    # Several settings: run each in turn (every name was checked above), then draw one figure
-    # with each tool's loose..strict range around its moderate line.
-    _rc=0; _files=()
+    # Several settings: run each in turn (every name was checked above), then redraw each
+    # setting's figure, so tools without a setting (scored under moderate) appear in all of them
+    # even if moderate ran after the others.
+    _rc=0
     for _s in $_settings; do
         echo "================ setting: $_s ================"
         # SCORES/PLOT_PREFIX are cleared so each setting falls back to its own tagged name
         # rather than inheriting one explicit path and overwriting the others.
         SETTING="$_s" SCORES="" PLOT_PREFIX="" bash "${BASH_SOURCE[0]}" --setting "$_s" || {
             echo "setting $_s exited with an error" >&2; _rc=1; }
-        _files+=("$OUTDIR/gradient_scores_${_s}${TAG}.tsv")
     done
-    _have=(); for f in "${_files[@]}"; do [ -s "$f" ] && _have+=("$f"); done
-    if [ "${#_have[@]}" -gt 0 ]; then
-        echo "combined figure from: ${_have[*]}"
-        python3 "$HERE/plot_gradient_grids.py" --scores "${_have[@]}" --outdir "$OUTDIR" \
-            --prefix "$COMBINED_PREFIX" --label "${LABEL:-settings: $_settings}" \
-            $([ "$FORCE" = "1" ] && echo --force) || _rc=1
-    fi
+    _mod="$OUTDIR/gradient_scores_moderate${TAG}.tsv"
+    for _s in $_settings; do
+        _f="$OUTDIR/gradient_scores_${_s}${TAG}.tsv"
+        [ -s "$_f" ] || continue
+        _in=("$_f"); [ "$_s" != "moderate" ] && [ -s "$_mod" ] && _in=("$_mod" "$_f")
+        python3 "$HERE/plot_gradient_grids.py" --scores "${_in[@]}" --setting "$_s" \
+            --outdir "$OUTDIR" --prefix "gradient_figure_${_s}${TAG}" \
+            ${LABEL:+--label "$LABEL"} --force || _rc=1
+    done
     exit $_rc
 fi
 SETTING="$_settings"
@@ -127,7 +129,7 @@ REUSE_CELLS="${REUSE_CELLS:-1}"
 # instead of recomputing them for hours.
 TOOLS="${TOOLS:-markdup,Duplo,BLAT,baselines}"
 # markdup has no setting-dependent parameter, so it runs under moderate only; outside moderate,
-# "baselines" likewise runs only the tools that have one (Clumpify, cd-hit-dup).
+# "baselines" likewise runs only the tools that have one (Clumpify, cd-hit-dup, fastq-dupaway).
 if [ "$SETTING" != "moderate" ]; then
     TOOLS="$(echo ",$TOOLS," | sed 's/,markdup,/,/g; s/^,//; s/,$//')"
 fi
@@ -232,7 +234,8 @@ if [ "$FORCE" != "1" ]; then
 fi
 echo "Run: setting=$SETTING (Duplo length_tol=$LENGTH_TOL jaccard=$SEQ_JACCARD" \
      "seq_edit_frac=$SEQ_EDIT_FRAC endpoint_ani=$ENDPOINT_ANI; TLS-BLAT $BLAT_SIMILARITY;" \
-     "clumpify subs=$CLUMPIFY_SUBS; cd-hit-dup -e $CDHIT_E) TAG='${TAG}' TOOLS=$TOOLS" \
+     "clumpify subs=$CLUMPIFY_SUBS; cd-hit-dup -e $CDHIT_E; fastq-dupaway $DUPAWAY_COMPARE)" \
+     "TAG='${TAG}' TOOLS=$TOOLS" \
      "-> $(basename "$SCORES")"
 
 # ---- 1. generate gradient subsamples (chain walk) + per-cell configs + RUNLIST ----
@@ -289,7 +292,7 @@ done
 #
 # These do not depend on any Duplo parameter, so a sweep that only varies Duplo settings can
 # skip them with BASELINES=0 and reuse what is already there.
-# Outside moderate only Clumpify and cd-hit-dup run (the others have no setting-dependent
+# Outside moderate only Clumpify, cd-hit-dup and fastq-dupaway run (the others have no setting-dependent
 # parameter). Their outputs carry the setting -- <acc>_<tool>_<setting>_* -- so settings never
 # share a file; the setting-independent tools keep the plain <acc>_<tool>_* name.
 if [[ ",$TOOLS," == *",baselines,"* ]]; then
@@ -298,7 +301,7 @@ if [[ ",$TOOLS," == *",baselines,"* ]]; then
   if [ "$SETTING" = "moderate" ]; then
     BL_TOOLS=(pbmarkdup seqkit cdhitdup dupaway fastx clumpify triededup)
   else
-    BL_TOOLS=(cdhitdup clumpify)
+    BL_TOOLS=(cdhitdup dupaway clumpify)
   fi
   _missing=""
   for t in "${BL_TOOLS[@]}"; do
@@ -325,7 +328,7 @@ if [[ ",$TOOLS," == *",baselines,"* ]]; then
         W="$CELL/_bl_${SETTING}_$acc"; mkdir -p "$W"
         FQ="$W/norm.fastq"
         for t in "${BL_TOOLS[@]}"; do
-          case "$t" in cdhitdup|clumpify) OUT="$CELL/${acc}_${t}_${SETTING}" ;;
+          case "$t" in cdhitdup|clumpify|dupaway) OUT="$CELL/${acc}_${t}_${SETTING}" ;;
                        *)                 OUT="$CELL/${acc}_${t}" ;; esac
           # Skip what is already done: unlike Duplo these outputs cannot go stale from a Duplo
           # config change, and the setting is in the name of the two that depend on one.
@@ -359,7 +362,7 @@ if [[ ",$TOOLS," == *",baselines,"* ]]; then
               python3 "$ADAPT" --tool cdhitdup --reads "$FQ" --native "$W/cdhit.fq.clstr" \
                   --out-prefix "$OUT" >>"$W/log" 2>&1 ;;
             dupaway)
-              fastq-dupaway -i "$FQ" -o "$W/dupaway.fq" --format fastq --compare-seq tight \
+              fastq-dupaway -i "$FQ" -o "$W/dupaway.fq" --format fastq --compare-seq "$DUPAWAY_COMPARE" \
                   >>"$W/log" 2>&1
               python3 "$ADAPT" --tool dupaway --reads "$FQ" --survivors "$W/dupaway.fq" \
                   --out-prefix "$OUT" >>"$W/log" 2>&1 ;;
@@ -400,18 +403,18 @@ echo "[3/4] scoring ..."
 python3 "$HERE/score_gradient.py" --out-root "$CHAIN" --repo "$REPO" --out "$SCORES" \
     --setting "$SETTING"
 
-# ---- 4. render the one-page figure (pair- and read-level grids) ----
-# Lines are always the moderate setting, so this setting's figure also needs the moderate
-# scores; outside moderate the band is this setting's range around moderate.
+# ---- 4. render this setting's one-page figure (pair- and read-level grids) ----
+# Every line is the tool's mean over seeds AT THIS SETTING, shaded +/- 1 sd over seeds. Tools
+# without a setting are scored under moderate only, so the moderate scores are passed too;
+# without them those tools are missing from this figure (redraw once moderate exists).
 echo "[4/4] plotting ..."
 PLOT_SCORES=("$SCORES")
 MOD_SCORES="$OUTDIR/gradient_scores_moderate${TAG}.tsv"
-[ "$SETTING" != "moderate" ] && PLOT_SCORES=("$MOD_SCORES" "$SCORES")
-if [ -s "${PLOT_SCORES[0]}" ]; then
-  python3 "$HERE/plot_gradient_grids.py" --scores "${PLOT_SCORES[@]}" --outdir "$OUTDIR" \
-      --prefix "$PLOT_PREFIX" --label "${LABEL:-setting: $SETTING}" \
-      $([ "$FORCE" = "1" ] && echo --force)
-  echo "Done -> $SCORES, $OUTDIR/${PLOT_PREFIX}.{pdf,png}"
-else
-  echo "Done -> $SCORES (no figure: lines are drawn at moderate, and $MOD_SCORES does not exist yet)"
+if [ "$SETTING" != "moderate" ]; then
+  if [ -s "$MOD_SCORES" ]; then PLOT_SCORES=("$MOD_SCORES" "$SCORES")
+  else echo "      note: $MOD_SCORES not found -- tools without a setting will be missing"; fi
 fi
+python3 "$HERE/plot_gradient_grids.py" --scores "${PLOT_SCORES[@]}" --setting "$SETTING" \
+    --outdir "$OUTDIR" --prefix "$PLOT_PREFIX" ${LABEL:+--label "$LABEL"} \
+    $([ "$FORCE" = "1" ] && echo --force)
+echo "Done -> $SCORES, $OUTDIR/${PLOT_PREFIX}.{pdf,png}"

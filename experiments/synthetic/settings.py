@@ -6,7 +6,7 @@ SETTINGS_TSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "setting
 
 # Scorer/plot display labels of the tools whose result depends on the setting. Every other tool
 # runs under moderate only, since its result is the same at every setting.
-SETTING_TOOL_LABELS = {"Duplo", "TLS", "TLS-BLAT", "Clumpify", "CD-HIT-DUP"}
+SETTING_TOOL_LABELS = {"Duplo", "TLS", "TLS-BLAT", "Clumpify", "CD-HIT-DUP", "dupaway"}
 
 
 def load_settings(path=SETTINGS_TSV):
