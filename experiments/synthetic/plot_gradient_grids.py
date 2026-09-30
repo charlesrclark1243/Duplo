@@ -36,6 +36,10 @@ CORE = {
     "samtools": ("#ff7f0e", "x", "--", "samtools"),
     "TLS":      ("#2ca02c", "^", "-.", "TLS-BLAT"),
     "FastDup":  ("#c49c94", "1", "--", "FastDup"),
+    # Same markers aligned to viral panel + host (run_markdup_hostref.sh): same colour, dotted.
+    "Picard (viral+host)":   ("#d62728", "s", ":", "Picard (viral+host)"),
+    "samtools (viral+host)": ("#ff7f0e", "x", ":", "samtools (viral+host)"),
+    "FastDup (viral+host)":  ("#c49c94", "1", ":", "FastDup (viral+host)"),
 }
 BASELINES = {
     "pbmarkdup":  ("#8c564b", "P", "-",  "pbmarkdup"),

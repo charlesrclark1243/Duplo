@@ -292,7 +292,11 @@ def main():
                     if ln.rstrip("\n").endswith(" duplicate"):
                         removed.add(ln[1:].split()[0])
                     f.readline(); f.readline(); f.readline()
-        survivors = set(all_read_ids(args.reads)) - removed
+        # Read-level only, as the module docstring says: no exact-sequence reconstruction.
+        # Running it anyway "verified" whenever removals happened to match identity (always at
+        # subs=0, and trivially when nothing was removed), so pair rows came and went by setting.
+        write_outputs(args.out_prefix, None, removed, "read-level only (pair-level n/a)")
+        return
     else:
         # ---- survivor-set tools: fastx, dupaway ----------------------------------------
         if not os.path.exists(args.survivors):

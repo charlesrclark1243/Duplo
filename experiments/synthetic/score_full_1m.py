@@ -329,7 +329,10 @@ def main():
                 dups = marked_txt(f"{args.baselines_dir}/{acc}_{tool}_dups.txt")
                 if dups is None:
                     continue
-                cl = clusters_json(f"{args.baselines_dir}/{acc}_{tool}_clusters.json")
+                # Clumpify is read-level only (a substitution budget, not an exact-sequence
+                # partition); ignore any clusters.json an older adapter run left behind.
+                cl = (None if tool == "clumpify" else
+                      clusters_json(f"{args.baselines_dir}/{acc}_{tool}_clusters.json"))
                 methods[label] = (cl, dups)
         for scope, pred in SCOPES:
             keep = (lambda p: (lambda r: pred(ftype, r)))(pred)

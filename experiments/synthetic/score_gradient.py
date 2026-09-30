@@ -37,6 +37,16 @@ BASELINE_TOOLS = [
     ("dupaway",   "dupaway"),
 ]
 SETTING_BASELINES = {"clumpify", "cdhitdup", "dupaway"}
+# Scored read-level only, whatever files exist. Clumpify's criterion is a substitution budget, so
+# an exact-sequence partition is not its partition; older adapter runs still wrote one whenever
+# the removals happened to match (always at subs=0, only for empty removals otherwise), which
+# gave pair rows for some settings/accuracies and not others.
+READ_LEVEL_ONLY = {"clumpify"}
+
+# Coordinate markers, each scored against every reference condition it was run under:
+# (display suffix, BAM/dups infix). "" is the original viral-panel-only alignment; ".hostref"
+# is viral panel + Sus scrofa host (run_markdup_hostref.sh), reported as separate tools.
+MARKDUP_REFS = [("", ""), (" (viral+host)", ".hostref")]
 
 
 def load_truth(p):
@@ -145,6 +155,19 @@ def first_existing(paths):
     return None
 
 
+def first_blat_dups(paths):
+    """Like first_existing, but an EMPTY duplicates.txt counts when its rule's .done marker
+    exists: BLAT then genuinely found no duplicates. Skipping those dropped 85 of 130 strict
+    acc090 cells and scored the read-level mean over the remaining 45 only."""
+    for p in paths:
+        if not os.path.exists(p):
+            continue
+        done = p.replace("_duplicates.txt", "_find_duplcates.done")   # (sic) rule's spelling
+        if os.path.getsize(p) > 0 or os.path.exists(done):
+            return p
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-root", required=True)
@@ -191,15 +214,14 @@ def main():
             marks = {}
             d2c_dup = os.path.join(d2c_root, f"sweep_{tag}{lbl}", f"{acc}_dup_reads.fastq.gz")
             if os.path.exists(d2c_dup): marks["Duplo"] = marked_fq(d2c_dup)
-            tls = first_existing([os.path.join(r, f"sweep_blat_{tag}{lbl}", f"{acc}_duplicates.txt") for r in blat_roots])
+            tls = first_blat_dups([os.path.join(r, f"sweep_blat_{tag}{lbl}", f"{acc}_duplicates.txt") for r in blat_roots])
             if tls: marks["TLS"] = marked_txt(tls)
             if fixed_tools:
-                pic = os.path.join(args.out_root, lbl, f"pos_{acc}.picard_dups.txt")
-                if os.path.exists(pic): marks["Picard"] = marked_txt(pic)
-                smd = os.path.join(args.out_root, lbl, f"pos_{acc}.smdup_dups.txt")
-                if os.path.exists(smd): marks["samtools"] = marked_txt(smd)
-                fdp = os.path.join(args.out_root, lbl, f"pos_{acc}.fastdup_dups.txt")
-                if os.path.exists(fdp): marks["FastDup"] = marked_txt(fdp)
+                for sfx, ref in MARKDUP_REFS:
+                    for tool, inf in (("Picard", "picard"), ("samtools", "smdup"),
+                                      ("FastDup", "fastdup")):
+                        p = os.path.join(args.out_root, lbl, f"pos_{acc}{ref}.{inf}_dups.txt")
+                        if os.path.exists(p): marks[tool + sfx] = marked_txt(p)
             for tool, mk in marks.items():
                 emit(tool, "read", *read_level(mk, fam, size))
             # pair-level
@@ -211,11 +233,12 @@ def main():
                 emit("TLS", "pair", *pair_level(cc_partition(clusters_json(tls_cl)), fam, size))
             # FastDup reimplements Picard, so it shares Picard's coordinate
             # position-groups for pair-level (same sorted BAM).
-            for tool, suf in ((("Picard", "picard"), ("samtools", "smdup"),
-                               ("FastDup", "picard")) if fixed_tools else ()):
-                bam = os.path.join(args.out_root, lbl, f"pos_{acc}.{suf}.bam")
-                if os.path.exists(bam):
-                    emit(tool, "pair", *pair_level(clusters_bam(bam), fam, size))
+            for sfx, ref in (MARKDUP_REFS if fixed_tools else ()):
+                for tool, suf in (("Picard", "picard"), ("samtools", "smdup"),
+                                  ("FastDup", "picard")):
+                    bam = os.path.join(args.out_root, lbl, f"pos_{acc}{ref}.{suf}.bam")
+                    if os.path.exists(bam):
+                        emit(tool + sfx, "pair", *pair_level(clusters_bam(bam), fam, size))
 
             # Third-party baselines, written per cell by run_gradient.sh in the same two-file
             # convention the full-1M benchmark uses: a dups.txt (removed read IDs) always, and a
@@ -238,7 +261,7 @@ def main():
                     continue
                 emit(label, "read", *read_level(marked_txt(dups), fam, size))
                 cl = f"{base}_clusters.json"
-                if os.path.exists(cl):
+                if os.path.exists(cl) and tool not in READ_LEVEL_ONLY:
                     emit(label, "pair", *pair_level(clusters_json(cl), fam, size))
 
     with open(args.out, "w") as o:
