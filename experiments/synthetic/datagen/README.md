@@ -164,4 +164,4 @@ achievable range — but that model still tops out at **~0.96 mean / ~0.977 medi
 target of **0.99 is physically unreachable**. `check_accuracy.py` records the realized
 accuracy to `acc*/realized_accuracy.tsv` and prints a red warning when reads miss target;
 the run still completes (warn, don't abort). If you need a clean high tier, set the top of
-the sweep to ~0.97 rather than 0.99, or re-tune dedup thresholds to the *measured* accuracy.
+the sweep to ~0.97 rather than 0.99, or report results against the *measured* accuracy.

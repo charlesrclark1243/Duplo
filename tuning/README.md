@@ -73,7 +73,3 @@ where the current setting falls.
 - These are educated guesses, not optima. Nothing here scores a deduplication result, which is
   also why it is legitimate to use on real data: the threshold comes from a property of the
   reads, not from the outcome being reported. State the rule you used in the methods.
-- A check on synthetic data (RAmpSim, 95% accuracy, 3 × 400 reads) against ground truth:
-  the Jaccard valley was 0.108, and Jaccard ≥ 0.10 kept 96% of same-molecule pairs and 0.18%
-  of unrelated ones. Any `seq_edit_frac` from 0.25 to 0.35 kept 99.6–100% of same-molecule
-  pairs and under 0.4% of unrelated ones.

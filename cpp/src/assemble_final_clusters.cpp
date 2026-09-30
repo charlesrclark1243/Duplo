@@ -131,7 +131,7 @@ void emit_anchor_records(
     // split_one does, and only flips on real evidence (rev beats fwd AND clears the threshold).
     // A frame-free min(cat, revcomp(cat)) key is NOT equivalent: it is a knife-edge on the first
     // differing base, so two noisy copies of one molecule can land on opposite sides and their
-    // records become reverse complements (measured: 22.2% of true-duplicate pairs broken).
+    // records become reverse complements.
     fs::create_directories(out_bins_dir);
     const std::string qual(static_cast<size_t>(2 * anchor_len), 'I');
 

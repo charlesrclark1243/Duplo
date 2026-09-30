@@ -378,6 +378,6 @@ if (( ACC_FAIL )); then
         echo "${RED}WARNING: one or more accuracy levels did NOT match their target (see the"
         echo "         accuracy-gate banners above and acc*/realized_accuracy.tsv). The reads"
         echo "         are noisier than labeled; downstream dedup expectations may be wrong."
-        echo "         Lower the target/model or re-tune thresholds to the realized accuracy.${NC}"
+        echo "         Lower the target/model or report against the realized accuracy.${NC}"
     } >&2
 fi

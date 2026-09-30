@@ -1,8 +1,7 @@
 # Duplo configuration
 #
 # Reference-free, indel-aware, consensus-producing deduplication of long bait-capture reads.
-# Every tuned constant that is not listed here is hard-coded in the workflow -- these are the
-# only knobs.
+# Every constant not listed here is hard-coded in the workflow -- these are the only knobs.
 
 # --- Run identity and I/O -----------------------------------------------------
 run_id: "apr15"                      # results land in <output><run_id>/
@@ -14,8 +13,7 @@ crop_len: 37                        # bases cropped from each end after barcode 
 # C++ binary directory, relative to the workflow root
 cpp_bin_dir: "cpp/bin"
 
-# ---- Validated defaults for 90%-accuracy (10%-error) long reads ----
-# Reproduces the acc090 DFS-optimised configuration from the benchmarks.
+# ---- Defaults for noisy (~90-99% accuracy) long reads ----
 
 # --- Length clustering --------------------------------------------------------
 length_tol: 0.05                   # fractional read-length tolerance for a length bin
@@ -36,7 +34,6 @@ seq_max_iterations: 10              # safety cap on iterative merge rounds for s
 #
 # This replaces seq_ani_threshold, which was inert: the edit ceiling rejected pairs before any
 # threshold below 1-ceiling was consulted, so every value in [0, 0.70] gave identical output.
-# The ceiling was always the real knob, and it has never been tuned.
 seq_edit_frac: 0.25
 
 # --- Endpoint (end-anchor) filter (edlib identity edges, Leiden-CPM) ----------
@@ -45,8 +42,8 @@ seq_edit_frac: 0.25
 # resulting communities are intersected with the clusters, which can only subdivide them.
 # endpoint_max_bin_sizes needs to stay well below seq_max_bin_size as this step is more
 # computationally intensive.
-# 0.70 is the operating point the benchmark is run at. Note the anchor record is only 60bp, so
-# this threshold also sets edlib's edit budget for it (1-0.70 => 18 edits); an earlier build
+# The anchor record is only 60bp, so this threshold also sets edlib's edit budget for it
+# (1-0.70 => 18 edits); an earlier build
 # capped that at a flat 0.30 (18 edits) regardless, which silently pinned the effective
 # threshold at 0.70 no matter what was configured here.
 endpoint_ani_threshold: 0.7         # minimum anchor identity for an edge
