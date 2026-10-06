@@ -12,6 +12,11 @@ own, e.g. --scores gradient_scores_moderate.tsv gradient_scores_loose.tsv --sett
 Input: one or more gradient_scores TSVs from score_gradient.py, columns:
   label  x  y  seed  achieved  sim_mean  accuracy  tool  level  precision  recall  f1  [setting]
 (a file without the setting column is read as moderate). Writes <prefix>.pdf and <prefix>.png.
+
+--paper writes the manuscript figures instead: <prefix>_read.{pdf,png} and <prefix>_pair.{pdf,png},
+each one 3x3 grid with publication tool names and no title. Every method is drawn once, with the
+coordinate-based tools taken from their viral+host rows (the condition the paper reports); their
+viral-only rows are left out. Clumpify has no pair-level rows, so it is absent from the pair figure.
 """
 import argparse, os
 from collections import defaultdict
@@ -51,6 +56,24 @@ BASELINES = {
     "dupaway":    ("#aec7e8", "h", "-",  "dupaway"),
 }
 TOOLS = {**CORE, **BASELINES}
+
+# Manuscript figures (--paper): score-file tool -> (colour, marker, linestyle, label), in legend
+# order. Coordinate tools come from their viral+host rows only.
+PAPER_TOOLS = {
+    "Duplo":                 ("#1f77b4", "o", "-",  "Duplo"),
+    "TLS":                   ("#2ca02c", "^", "-.", "TELSVirus"),
+    "Picard (viral+host)":   ("#d62728", "s", "--", "Picard MarkDuplicates"),
+    "samtools (viral+host)": ("#ff7f0e", "x", ":",  "SAMtools markdup"),
+    "FastDup (viral+host)":  ("#c49c94", "1", "-.", "FastDup"),
+    "pbmarkdup":             ("#8c564b", "P", "-",  "pbmarkdup"),
+    "Clumpify":              ("#bcbd22", "<", "-",  "BBTools Clumpify"),
+    "FASTX":                 ("#9467bd", "v", ":",  "FASTX Collapser"),
+    "CD-HIT-DUP":            ("#e377c2", "D", "--", "CD-HIT-DUP"),
+    "seqkit":                ("#7f7f7f", "*", "-.", "seqkit rmdup"),
+    "TrieDedup":             ("#17becf", ">", ":",  "TrieDedup"),
+    "dupaway":               ("#aec7e8", "h", "--", "Fastq-dupaway"),
+}
+PAPER_MLAB = {"precision": "Precision", "recall": "Recall", "f1": "$F_1$-score"}
 
 
 def floor_of(label):
@@ -103,19 +126,19 @@ def tool_rows(data, setting, level, acc, tool, metric):
     return data["moderate"][level][acc][tool][metric]
 
 
-def draw_panel(ax, data, sm, level, acc, metric, setting):
+def draw_panel(ax, data, sm, level, acc, metric, setting, tools=TOOLS, ms=2.5, lw=1.1, alpha=0.12):
     """One line per tool: mean over seeds at `setting`, band +/- 1 sd over seeds."""
     xof = {fy: np.mean(v) for fy, v in sm[acc].items()}
     drawn = set()
-    for tool, (col, mk, ls, lab) in TOOLS.items():
+    for tool, (col, mk, ls, lab) in tools.items():
         md = tool_rows(data, setting, level, acc, tool, metric)
         if not md or not any(md.values()):
             continue
         xs, ys, sd = curve(md, xof)
         if not len(xs):
             continue
-        ax.fill_between(xs, ys - sd, ys + sd, color=col, alpha=0.12, lw=0)
-        ax.plot(xs, ys, color=col, marker=mk, ms=2.5, lw=1.1, ls=ls, label=lab)
+        ax.fill_between(xs, ys - sd, ys + sd, color=col, alpha=alpha, lw=0)
+        ax.plot(xs, ys, color=col, marker=mk, ms=ms, lw=lw, ls=ls, label=lab)
         drawn.add(tool)
     return drawn
 
@@ -172,6 +195,49 @@ def make_figure(paths, out_prefix, setting, label=""):
     return outs
 
 
+def make_paper_figures(paths, out_prefix, setting):
+    """The manuscript figures: one 3x3 grid per level, in separate files, no title."""
+    data, sm = load(paths)
+    if setting not in data:
+        raise SystemExit(f"no {setting} rows in the scores")
+    hostref = [t for t in PAPER_TOOLS if "viral+host" in t]
+    if not any(data["moderate"]["read"][a][t]["f1"] for a in ACCS for t in hostref):
+        print("warning: no viral+host rows -- run run_markdup_hostref.sh first; the "
+              "coordinate-based tools will be missing")
+    outs = []
+    for level in LEVELS:
+        fig, axes = plt.subplots(3, 3, figsize=(11, 10), sharex=True, sharey=True)
+        drawn = set()
+        for ri, acc in enumerate(ACCS):
+            for ci, m in enumerate(METRICS):
+                ax = axes[ri][ci]
+                drawn |= draw_panel(ax, data, sm, level, acc, m, setting, tools=PAPER_TOOLS,
+                                    ms=4, lw=1.4, alpha=0.15)
+                ax.set_ylim(-0.02, 1.02); ax.grid(True, alpha=0.3)
+                if ri == 0:
+                    ax.set_title(PAPER_MLAB[m])
+                if ci == 0:
+                    ax.set_ylabel(f"{ACCLAB[acc]} accuracy")
+                if ri == 2:
+                    ax.set_xlabel("Mean pairwise parent identity")
+        if not drawn:
+            plt.close(fig)
+            raise SystemExit(f"nothing to plot at {level} level")
+        handles = [plt.Line2D([], [], color=c, marker=mk, ls=ls, lw=1.4, ms=4, label=lab)
+                   for t, (c, mk, ls, lab) in PAPER_TOOLS.items() if t in drawn]
+        fig.legend(handles=handles, loc="lower center", ncol=6, frameon=False,
+                   bbox_to_anchor=(0.5, 0))
+        fig.tight_layout(rect=(0, 0.07, 1, 1))
+        for ext in ("pdf", "png"):
+            o = f"{out_prefix}_{level}.{ext}"
+            fig.savefig(o, dpi=200)
+            outs.append(o)
+        plt.close(fig)
+    for o in outs:
+        print("wrote", o)
+    return outs
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scores", nargs="+", default=["gradient_scores.tsv"],
@@ -186,11 +252,16 @@ def main():
                     help="configuration label stamped into the figure title")
     ap.add_argument("--force", action="store_true",
                     help="allow overwriting existing plots (refused by default)")
+    ap.add_argument("--paper", action="store_true",
+                    help="write the manuscript figures, <prefix>_read and <prefix>_pair, instead "
+                         "of the one-page overview (see the module docstring)")
     args = ap.parse_args()
 
     prefix = os.path.join(args.outdir, args.prefix)
     if not args.force:
-        clashes = [p for p in (f"{prefix}.pdf", f"{prefix}.png") if os.path.exists(p)]
+        targets = ([f"{prefix}_{lv}.{e}" for lv in LEVELS for e in ("pdf", "png")]
+                   if args.paper else [f"{prefix}.pdf", f"{prefix}.png"])
+        clashes = [p for p in targets if os.path.exists(p)]
         if clashes:
             raise SystemExit(
                 "refusing to overwrite existing plot(s):\n  " + "\n  ".join(clashes) +
@@ -204,7 +275,10 @@ def main():
                 present |= {(ln.rstrip("\n").split("\t") + [""] * 13)[12] or "moderate" for ln in f}
         others = sorted(present - {"moderate"})
         setting = others[0] if len(others) == 1 else "moderate"
-    make_figure(args.scores, prefix, setting, args.label)
+    if args.paper:
+        make_paper_figures(args.scores, prefix, setting)
+    else:
+        make_figure(args.scores, prefix, setting, args.label)
 
 
 if __name__ == "__main__":

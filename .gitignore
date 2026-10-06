@@ -4,6 +4,7 @@ results/
 cpp/bin/
 cpp/obj/
 paper/
+data/
 *.mmi
 
 sweep/

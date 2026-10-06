@@ -168,6 +168,9 @@ if part score; then
         in=("$f"); [ "$s" != moderate ] && in=("$MOD" "$f")
         python3 "$HERE/plot_gradient_grids.py" --scores "${in[@]}" --setting "$s" \
             --outdir "$GRAD_OUT" --prefix "gradient_figure_$s" --force
+        # Manuscript figures: separate read- and pair-level grids, viral+host coordinate rows.
+        python3 "$HERE/plot_gradient_grids.py" --scores "${in[@]}" --setting "$s" \
+            --outdir "$GRAD_OUT" --prefix "gradient_grid_$s" --paper --force
     done
 fi
 log "done"
