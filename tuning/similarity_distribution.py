@@ -15,16 +15,14 @@ lengths differ by at most --length-tol (as a fraction of the longer read) are ke
 Output (in --outdir):
   pairs.tsv                 one row per pair: round, read ids, lengths, jaccard, edit_frac
                             (edit_frac is NA when it exceeds --edit-cap)
-  summary.txt               per-round and pooled percentiles, and valley estimates
+  summary.txt               per-round and pooled percentiles
   similarity_distribution.{pdf,png}
                             pooled histograms of jaccard and edit_frac (shaded: per-round
                             min..max), plus the jaccard-vs-edit_frac joint density
 
-With no ground truth, the pair distribution is a mixture: reads of the SAME molecule (high
-jaccard, low edit_frac) and unrelated reads (low jaccard, high edit_frac). When the mixture is
-bimodal, the valley between the modes is a reasonable threshold; the lower tail of edit_frac
-also approximates twice the per-read error rate. Both are educated guesses, not optima -- see
-README.md.
+With no ground truth, the pair distribution is a mixture of reads of the same molecule (high
+jaccard, low edit_frac) and unrelated reads (low jaccard, high edit_frac). The plot shows the
+distributions only; reading a threshold off them is left to the user -- see README.md.
 
   python3 similarity_distribution.py reads.fq.gz --rounds 5 --size 1000 --seed 0 --outdir out/
 """
@@ -135,35 +133,6 @@ def pct_line(vals):
     return "  " + "  ".join(f"p{q}={v:.3f}" for q, v in zip(PCTS, p))
 
 
-def valley(vals, lo, hi, bins=60, overflow=0):
-    """Threshold at the deepest point between the two dominant, well-separated modes, or None.
-
-    Counts are smoothed in log space so a small duplicate mode is not swamped by a large
-    unrelated-pairs mode. `overflow` pairs (edit_frac beyond the cap) are added to the last bin:
-    they ARE the unrelated mode, and leaving them out makes noise inside the duplicate mode look
-    like two modes. Edge bins count as peaks for the same reason. Crude by design: a starting
-    point to confirm by eye on the plot.
-    """
-    if len(vals) + overflow < 50:
-        return None
-    h, edges = np.histogram(vals, bins=bins, range=(lo, hi))
-    h[-1] += overflow
-    y = np.convolve(np.log1p(h), np.ones(5) / 5, mode="same")
-    pad = np.concatenate(([-np.inf], y, [-np.inf]))
-    peaks = [i for i in range(bins) if pad[i + 1] >= pad[i] and pad[i + 1] >= pad[i + 2] and h[i] > 0]
-    if len(peaks) < 2:
-        return None
-    # the highest peak, then the highest one at least a quarter of the range away from it
-    p1 = max(peaks, key=lambda i: y[i])
-    far = [i for i in peaks if abs(i - p1) >= bins // 4]
-    if not far:
-        return None
-    p2 = max(far, key=lambda i: y[i])
-    a, b = sorted((p1, p2))
-    m = a + int(np.argmin(y[a:b + 1]))
-    return (edges[m] + edges[m + 1]) / 2
-
-
 # ---- plotting -----------------------------------------------------------------------------------
 def plot(rows, rounds, cap, marks, out_prefix, title):
     import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
@@ -189,14 +158,10 @@ def plot(rows, rounds, cap, marks, out_prefix, title):
         ax.set_xlabel(xlabel); ax.set_ylabel("pairs"); ax.set_xlim(lo, hi)
         if mark is not None:
             ax.axvline(mark, color="#d62728", ls="--", lw=1.2, label=f"current: {mark:g}")
-        v = valley(vals[~np.isnan(vals)], lo, hi, overflow=overflow or 0)
-        if v is not None:
-            ax.axvline(v, color="#2ca02c", ls=":", lw=1.5, label=f"valley: {v:.3f}")
         if overflow:
             ax.plot([], [], " ", label=f"+{overflow} pairs > cap {cap:g} (not shown)")
         ax.legend(fontsize=8, loc="upper center")
         ax.grid(True, alpha=0.3)
-
     hist_panel(axes[0], jac, 0, 1, "dashing2 Jaccard (seq_jaccard_threshold)", marks[0])
     hist_panel(axes[1], ef, 0, cap, "edit distance / longer read (seq_edit_frac)", marks[1],
                overflow=int(np.isnan(ef).sum()))
@@ -293,11 +258,6 @@ def main():
             lines.append(f" round {r}:{pct_line(v)}")
         v = [x[idx] for x in rows if x[idx] is not None]
         lines.append(f" pooled: {pct_line(v)}")
-        hi = 1.0 if idx == 5 else args.edit_cap
-        over = sum(1 for x in rows if x[idx] is None) if idx == 6 else 0
-        vl = valley(np.array(v), 0, hi, overflow=over)
-        lines.append(f" valley between modes: {vl:.3f}" if vl is not None
-                     else " valley between modes: none found (not clearly bimodal)")
         lines.append("")
     summary = "\n".join(lines)
     open(os.path.join(args.outdir, "summary.txt"), "w").write(summary + "\n")
