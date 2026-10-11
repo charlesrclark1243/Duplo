@@ -16,8 +16,15 @@ over primary mapped alignments only (no secondary, no supplementary):
 
   minimap2 ... | read_metrics.py --arm duplo --titration apr03 --barcode bc01 --reads-in 295356 \
       --summary out.tsv --hist out_hist.tsv
+
+With --split-consensus, two more rows are written for the same read set: <arm>_cons (reads whose
+name ends in _cons<N>, i.e. Duplo's consensus sequences) and <arm>_single (every other read: the
+singletons Duplo passes through unchanged and any representative kept when SPOA failed). Their
+reads_in comes from --reads-in-cons / --reads-in-single.
 """
 import argparse
+import os
+import re
 import statistics
 import sys
 
@@ -51,9 +58,17 @@ def main():
     ap.add_argument("--windows", default="0,5,10", help="end tolerances W in bp")
     ap.add_argument("--summary", required=True, help="append one row (header written if new)")
     ap.add_argument("--hist", required=True, help="append identity histogram rows")
+    ap.add_argument("--split-consensus", action="store_true",
+                    help="also report consensus reads (name ends _cons<N>) and the rest separately")
+    ap.add_argument("--reads-in-cons", type=int, default=0)
+    ap.add_argument("--reads-in-single", type=int, default=0)
     a = ap.parse_args()
 
-    ident, coords = [], []
+    cons_name = re.compile(r"_cons\d+$")
+    data = {a.arm: ([], [])}
+    if a.split_consensus:
+        data[a.arm + "_cons"] = ([], [])
+        data[a.arm + "_single"] = ([], [])
     with pysam.AlignmentFile(a.sam, "r") as sam:
         for r in sam:
             if r.is_unmapped or r.is_secondary or r.is_supplementary:
@@ -61,13 +76,25 @@ def main():
             cols = sum(n for op, n in r.cigartuples if op in (0, 1, 2, 7, 8))   # M I D = X
             if cols == 0 or not r.has_tag("NM"):
                 continue
-            ident.append(1.0 - r.get_tag("NM") / cols)
-            coords.append((1 if r.is_reverse else 0, r.reference_start, r.reference_end))
+            x = 1.0 - r.get_tag("NM") / cols
+            c = (1 if r.is_reverse else 0, r.reference_start, r.reference_end)
+            keys = [a.arm]
+            if a.split_consensus:
+                keys.append(a.arm + ("_cons" if cons_name.search(r.query_name) else "_single"))
+            for k in keys:
+                data[k][0].append(x)
+                data[k][1].append(c)
 
+    reads_in = {a.arm: a.reads_in, a.arm + "_cons": a.reads_in_cons, a.arm + "_single": a.reads_in_single}
+    for arm, (ident, coords) in data.items():
+        report(a, arm, reads_in[arm], ident, coords)
+
+
+def report(a, arm, reads_in, ident, coords):
     n = len(ident)
     windows = [int(x) for x in a.windows.split(",")]
-    row = {"arm": a.arm, "titration": a.titration, "barcode": a.barcode,
-           "reads_in": a.reads_in, "reads_aligned": n}
+    row = {"arm": arm, "titration": a.titration, "barcode": a.barcode,
+           "reads_in": reads_in, "reads_aligned": n}
     if n:
         q = statistics.quantiles(ident, n=4) if n > 1 else [ident[0]] * 3
         row.update(identity_median=f"{statistics.median(ident):.5f}", identity_q25=f"{q[0]:.5f}",
@@ -83,7 +110,6 @@ def main():
             row[f"distinct_ends_w{w}"] = 0
             row[f"distinct_ends_per_read_w{w}"] = "NA"
 
-    import os
     new = not os.path.exists(a.summary) or os.path.getsize(a.summary) == 0
     with open(a.summary, "a") as fh:
         if new:
@@ -102,9 +128,9 @@ def main():
     with open(a.hist, "a") as fh:
         if newh:
             fh.write("arm\ttitration\tbarcode\tbin_low\tcount\n")
-        fh.write(f"{a.arm}\t{a.titration}\t{a.barcode}\tbelow_{HIST_LO}\t{below}\n")
+        fh.write(f"{arm}\t{a.titration}\t{a.barcode}\tbelow_{HIST_LO}\t{below}\n")
         for i, c in enumerate(counts):
-            fh.write(f"{a.arm}\t{a.titration}\t{a.barcode}\t{HIST_LO + i * HIST_STEP:.3f}\t{c}\n")
+            fh.write(f"{arm}\t{a.titration}\t{a.barcode}\t{HIST_LO + i * HIST_STEP:.3f}\t{c}\n")
     print("\t".join(f"{k}={v}" for k, v in row.items()), file=sys.stderr)
 
 
