@@ -15,39 +15,23 @@
 
 ## What is Duplo?
 
-Duplo removes PCR duplicates from sequencing reads. It works directly on the reads: it needs no
-reference genome and no unique molecular identifiers (UMIs), and nothing in the method is specific
-to a platform, library type or organism, so it can be run on any single-end FASTQ.
+Duplo removes PCR duplicates from sequencing reads. It works directly on the reads: it needs no reference genome and no unique molecular identifiers (UMIs), and nothing in the method is specific to a platform, library type or organism, so it can be run on any single-end FASTQ.
 
-It was designed with one use case in mind, long-read sequencing of bait capture-enriched
-metagenomic libraries, and has been evaluated on Oxford Nanopore reads. Its default thresholds
-suit reads of roughly 90–99% accuracy; data with very different error profiles may need them
-adjusted (see [Configure](#configure)).
+It was designed with one use case in mind, long-read sequencing of bait capture-enriched metagenomic libraries, and has been evaluated on Oxford Nanopore reads. Its default thresholds suit reads of roughly 90–99% accuracy; data with very different error profiles may need them adjusted (see [Configure](#configure)).
 
-In that setting, bait capture enrichment makes rare targets, such as viruses or antimicrobial
-resistance genes, visible in a metagenomic sample, but the PCR amplification that follows creates
-many copies of each captured molecule. Those duplicates inflate abundance estimates and bias downstream
-analyses. Existing tools either align reads to a reference and group them by position, which
-fails for organisms that are missing from or divergent to the reference, or match reads by exact
-sequence, which fails at nanopore error rates, where no two copies of a molecule are identical.
+In that setting, bait capture enrichment makes rare targets, such as viruses or antimicrobial resistance genes, visible in a metagenomic sample, but the PCR amplification that follows creates many copies of each captured molecule. Those duplicates inflate abundance estimates and bias downstream analyses. Existing tools either align reads to a reference and group them by position, which fails for organisms that are missing from or divergent to the reference, or match reads by exact sequence, which fails at nanopore error rates, where no two copies of a molecule are identical.
 
-Duplo instead groups reads by length and sequence similarity, confirms that grouped reads share
-the same fragment boundaries, and collapses each group of duplicates into a single consensus
-read. It is:
+Duplo instead groups reads by length and sequence similarity, confirms that grouped reads share the same fragment boundaries, and collapses each group of duplicates into a single consensus read. It is:
 
-- **Reference-free**: it applies equally to reads from organisms that are absent from any
-  database, and to every read in the sample, whatever its source.
-- **Indel-aware**: reads are compared by edit distance, which tolerates the insertion and
-  deletion errors typical of long reads.
-- **Consensus-producing**: each duplicate family becomes one error-corrected read, rather than
-  one arbitrarily chosen copy.
+- **Reference-free**: it applies equally to reads from organisms that are absent from any database, and to every read in the sample, whatever its source.
+- **Indel-aware**: reads are compared by edit distance, which tolerates the insertion and deletion errors typical of long reads.
+- **Consensus-producing**: each duplicate family becomes one error-corrected read, rather than one arbitrarily chosen copy.
 
 ## How do I use Duplo?
 
 ### Install
 
-Duplo is a Snakemake workflow that drives a set of C++ binaries. Clone the repository, create
-the conda environment, and build the binaries inside it:
+Duplo is a Snakemake workflow that drives a set of C++ binaries. Clone the repository, create the conda environment, and build the binaries inside it:
 
 ```bash
 git clone https://github.com/charlesrclark1243/Duplo.git
@@ -57,16 +41,11 @@ conda activate duplo
 make -C cpp
 ```
 
-The environment provides Snakemake, the external tools Duplo calls (dashing2, SPOA, GNU
-parallel) and the libraries the binaries link against (igraph, libleidenalg, zlib). Building
-needs a C++17 compiler with OpenMP; Duplo has been built and tested with GCC 14.2.0. The binaries
-are written to `cpp/bin/`.
+The environment provides Snakemake, the external tools Duplo calls (dashing2, SPOA, GNU parallel) and the libraries the binaries link against (igraph, libleidenalg, zlib). Building needs a C++17 compiler with OpenMP; Duplo has been built and tested with GCC 14.2.0. The binaries are written to `cpp/bin/`.
 
 ### Prepare your reads
 
-Put each sample's reads in its own subdirectory. Duplo concatenates every file in a
-subdirectory, so a sample may be split across many FASTQ files, as it usually is straight off a
-nanopore run:
+Put each sample's reads in its own subdirectory. Duplo concatenates every file in a subdirectory, so a sample may be split across many FASTQ files, as it usually is straight off a nanopore run:
 
 ```
 reads/
@@ -77,8 +56,7 @@ reads/
     └── part_0.fastq.gz
 ```
 
-Duplo also needs a FASTA of the barcode or adapter sequences to detect and trim. The ONT Rapid
-Barcode set is included at `resources/test/RapidBarcode.fasta`, taken from TELSVirus [2].
+Duplo also needs a FASTA of the barcode or adapter sequences to detect and trim. The ONT Rapid Barcode set is included at `resources/test/RapidBarcode.fasta`, taken from TELSVirus [2].
 
 ### Configure
 
@@ -102,8 +80,7 @@ The defaults of the clustering parameters suit nanopore reads of roughly 90–99
 | `endpoint_ani_threshold` | 0.70 | minimum identity of two reads' end anchors for them to stay in one cluster |
 | `threads_per_job` | 4 | threads per clustering job; the number of concurrent jobs follows from the cores the profile grants |
 
-Each key is documented in `config/config.yaml` itself. Set `run_visualization: true` to also
-produce the diagnostic plots described below.
+Each key is documented in `config/config.yaml` itself. Set `run_visualization: true` to also produce the diagnostic plots described below.
 
 ### Run
 
@@ -115,14 +92,9 @@ snakemake --profile workflow/profiles/hpc        # a single large node, 64 cores
 snakemake --profile workflow/profiles/slurm      # a Slurm cluster, one job per rule
 ```
 
-The `slurm` profile needs Snakemake 8 or later with the cluster-generic executor plugin
-(`snakemake-executor-plugin-cluster-generic`). Set the account, partition and e-mail for its jobs
-through sbatch's environment variables before starting Snakemake, for example
-`export SBATCH_ACCOUNT=mylab SBATCH_PARTITION=default`. To use a different config file, pass
-`--configfile path/to/config.yaml`.
+The `slurm` profile needs Snakemake 8 or later with the cluster-generic executor plugin (`snakemake-executor-plugin-cluster-generic`). Set the account, partition and e-mail for its jobs through sbatch's environment variables before starting Snakemake, for example `export SBATCH_ACCOUNT=mylab SBATCH_PARTITION=default`. To use a different config file, pass `--configfile path/to/config.yaml`.
 
-To try Duplo on the small test data bundled with the repository, run the local profile with the
-default config, which points at `resources/test/reads`.
+To try Duplo on the small test data bundled with the repository, run the local profile with the default config, which points at `resources/test/reads`.
 
 ### Outputs
 
@@ -136,15 +108,9 @@ For each sample, in `<output><run_id>/`:
 | `{sample}_trimmed.fastq.gz` | the reads after barcode trimming and chimera splitting, before deduplication |
 | `{sample}_trimmed.log` | trimming statistics, including the number of chimeric reads split |
 
-Consensus reads are named `{representative_id}_cons{cluster_size}`, so each one records how many
-reads it replaced. Their quality string is a single value, the mean base quality of the cluster's
-reads capped at Q40, repeated along the read. Per-rule logs are in `snakemake_logs/` and runtime
-benchmarks in `snakemake_benchmarks/`.
+Consensus reads are named `{representative_id}_cons{cluster_size}`, so each one records how many reads it replaced. Their quality string is a single value, the mean base quality of the cluster's reads capped at Q40, repeated along the read. Per-rule logs are in `snakemake_logs/` and runtime benchmarks in `snakemake_benchmarks/`.
 
-With `run_visualization: true`, Duplo also writes `{sample}_jaccard_histogram.png`, the
-distribution of pairwise similarities, which helps choose thresholds for unusual data, and
-multiple sequence alignment views of the `max_msas` smallest clusters, to inspect what was
-merged.
+With `run_visualization: true`, Duplo also writes `{sample}_jaccard_histogram.png`, the distribution of pairwise similarities, which helps choose thresholds for unusual data, and multiple sequence alignment views of the `max_msas` smallest clusters, to inspect what was merged.
 
 ## How does Duplo work?
 
@@ -152,23 +118,10 @@ merged.
 
 Duplo runs in four stages.
 
-1. **Preprocessing.** Barcodes are found by exact match. A barcode inside a read marks a ligation
-   junction between two fragments, so the read is split there, and each piece is trimmed at its
-   ends.
-2. **Similarity clustering.** Duplicates come from the same sheared fragment, so they have
-   nearly the same length. Reads are first binned by length. Within each bin, dashing2 sketches
-   estimate k-mer similarity cheaply and nominate candidate pairs, and each candidate is aligned
-   with edlib to compute an indel-aware identity. Pairs above the identity threshold are linked,
-   and linked reads form a cluster (single linkage). Large bins are split into capped batches so
-   that memory and runtime stay bounded, and an iterative merge reconnects clusters across
-   batches until the cluster count stops changing.
-3. **Endpoint filtering.** Sequence similarity cannot tell apart two different fragments from
-   the same place in a genome, but PCR copies of one fragment also share its exact start and end.
-   Duplo compares the first and last 30 bp of every read in a cluster and splits clusters whose
-   members disagree at their ends, using Leiden community detection. This is a reference-free
-   version of the position check that alignment-based deduplicators rely on.
-4. **Consensus.** Each final cluster is collapsed into one read by partial-order alignment with
-   SPOA. Reads with no duplicate pass through unchanged.
+1. **Preprocessing.** Barcodes are found by exact match. A barcode inside a read marks a ligation junction between two fragments, so the read is split there, and each piece is trimmed at its ends.
+2. **Similarity clustering.** Duplicates come from the same sheared fragment, so they have nearly the same length. Reads are first binned by length. Within each bin, dashing2 sketches estimate k-mer similarity cheaply and nominate candidate pairs, and each candidate is aligned with edlib to compute an indel-aware identity. Pairs above the identity threshold are linked, and linked reads form a cluster (single linkage). Large bins are split into capped batches so that memory and runtime stay bounded, and an iterative merge reconnects clusters across batches until the cluster count stops changing.
+3. **Endpoint filtering.** Sequence similarity cannot tell apart two different fragments from the same place in a genome, but PCR copies of one fragment also share its exact start and end. Duplo compares the first and last 30 bp of every read in a cluster and splits clusters whose members disagree at their ends, using Leiden community detection. This is a reference-free version of the position check that alignment-based deduplicators rely on.
+4. **Consensus.** Each final cluster is collapsed into one read by partial-order alignment with SPOA. Reads with no duplicate pass through unchanged.
 
 The complete method, including every fixed constant, is described in the paper's Methods section.
 
@@ -178,48 +131,35 @@ The complete method, including every fixed constant, is described in the paper's
 read-level results against reference-free and coordinate-based tools, the reference-degradation
 result, and the serum titration outcome. Keep numbers consistent with the paper. -->
 
-We benchmarked Duplo on simulated long-read bait-capture libraries with known duplicate
-relationships, against coordinate-based tools (Picard MarkDuplicates, SAMtools markdup,
-FastDup), reference-free tools (TELSVirus, pbmarkdup, FASTX Collapser, CD-HIT-DUP, seqkit rmdup,
-BBTools Clumpify, TrieDedup, Fastq-dupaway), and on a PRRSV serum dilution series. Results are
-reported in the paper.
+We benchmarked Duplo on simulated long-read bait-capture libraries with known duplicate relationships, against coordinate-based tools (Picard MarkDuplicates, SAMtools markdup, FastDup), reference-free tools (TELSVirus, pbmarkdup, FASTX Collapser, CD-HIT-DUP, seqkit rmdup, BBTools Clumpify, TrieDedup, Fastq-dupaway), and on a PRRSV serum dilution series. Results are reported in the paper.
 
 The benchmark code is in `experiments/`, with a README per experiment:
 
-- `experiments/synthetic/`: simulated libraries with known duplicates, full-sample benchmark and
-  parent-similarity gradient
+- `experiments/synthetic/`: simulated libraries with known duplicates, full-sample benchmark and parent-similarity gradient
 - `experiments/titrations/`: the serum dilution series
 - `experiments/haplotypes/`: haplotype reconstruction before and after deduplication
-- `experiments/common/`: target selection and abundance profiles shared by the real-data
-  experiments
+- `experiments/common/`: target selection and abundance profiles shared by the real-data experiments
 
 ## Where can I read more about Duplo?
 
 <!-- TODO: add the citation and link once the paper is published or on a preprint server. -->
 
-Clark CR, Bravo JE, Noyes N, Boucher C. *Duplo: A Reference-Free Long-Read Deduplication
-Pipeline for Metagenomics.* In preparation.
+Clark CR, Bravo JE, Noyes N, Boucher C. *Duplo: A Reference-Free Long-Read Deduplication Pipeline for Metagenomics.* In preparation.
 
 Duplo builds on the deduplication approach of TELSeq [1] and TELSVirus [2].
 
 ## Acknowledgements
 
-<!-- TODO: funding, computing resources (e.g. UF HiPerGator), and contributors. -->
+This work was supported by the National Institute of Allergy and Infectious Diseases of the National Institutes of Health under award number R01AI173928. The content is solely the responsibility of the authors and does not necessarily represent the official views of the National Institutes of Health. The authors acknowledge University of Florida Research Computing for providing computational resources (HiPerGator) that contributed to the results reported here.
 
 ## References
 
-1. Slizovskiy IB, et al. Target-enriched long-read sequencing (TELSeq) contextualizes
-   antimicrobial resistance genes in metagenomes. *Microbiome*. 2022.
-2. Meneguzzi M, et al. Enriched long-read sequencing of co-circulating viruses in complex
-   samples. *Molecular Biology and Evolution*. 2025. doi:10.1093/molbev/msaf261.
-3. Baker DN, Langmead B. Genomic sketching with multiplicities and locality-sensitive hashing
-   using Dashing 2. *Genome Research*. 2023.
-4. Šošić M, Šikić M. Edlib: a C/C++ library for fast, exact sequence alignment using edit
-   distance. *Bioinformatics*. 2017.
-5. Vaser R, Sović I, Nagarajan N, Šikić M. Fast and accurate de novo genome assembly from long
-   uncorrected reads. *Genome Research*. 2017. (SPOA)
-6. Traag VA, Waltman L, van Eck NJ. From Louvain to Leiden: guaranteeing well-connected
-   communities. *Scientific Reports*. 2019.
+1. Slizovskiy IB, et al. Target-enriched long-read sequencing (TELSeq) contextualizes antimicrobial resistance genes in metagenomes. *Microbiome*. 2022.
+2. Meneguzzi M, et al. Enriched long-read sequencing of co-circulating viruses in complex samples. *Molecular Biology and Evolution*. 2025. doi:10.1093/molbev/msaf261.
+3. Baker DN, Langmead B. Genomic sketching with multiplicities and locality-sensitive hashing using Dashing 2. *Genome Research*. 2023.
+4. Šošić M, Šikić M. Edlib: a C/C++ library for fast, exact sequence alignment using edit distance. *Bioinformatics*. 2017.
+5. Vaser R, Sović I, Nagarajan N, Šikić M. Fast and accurate de novo genome assembly from long uncorrected reads. *Genome Research*. 2017. (SPOA)
+6. Traag VA, Waltman L, van Eck NJ. From Louvain to Leiden: guaranteeing well-connected communities. *Scientific Reports*. 2019.
 7. Mölder F, et al. Sustainable data analysis with Snakemake. *F1000Research*. 2021.
 8. Tange O. GNU Parallel. 2011.
 
