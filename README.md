@@ -115,9 +115,11 @@ snakemake --profile workflow/profiles/hpc        # a single large node, 64 cores
 snakemake --profile workflow/profiles/slurm      # a Slurm cluster, one job per rule
 ```
 
-The `slurm` profile needs Snakemake 8 or later with the cluster-generic executor plugin, and its
-`account`, `qos` and `email` must be edited before first use. To use a different config file,
-pass `--configfile path/to/config.yaml`.
+The `slurm` profile needs Snakemake 8 or later with the cluster-generic executor plugin
+(`snakemake-executor-plugin-cluster-generic`). Set the account, partition and e-mail for its jobs
+through sbatch's environment variables before starting Snakemake, for example
+`export SBATCH_ACCOUNT=mylab SBATCH_PARTITION=default`. To use a different config file, pass
+`--configfile path/to/config.yaml`.
 
 To try Duplo on the small test data bundled with the repository, run the local profile with the
 default config, which points at `resources/test/reads`.
