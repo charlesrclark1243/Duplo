@@ -1,0 +1,12 @@
+email: ""                       # set by the job from NCBI_EMAIL (slurm/env.sh)
+run_id: "oral_samples"
+output: "results/"
+host_organism: "Sus Scrofa"
+host_genome: "resources/hosts/Sus_Scrofa_ref_genome.fna.gz"
+viral_genomes: "resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta"
+strain_db: "resources/test/strain_db.tsv"
+barcodes: "resources/test/RapidBarcode.fasta"
+reads: "resources/oral_samples"
+similarity_threshold: 0.9
+crop_len: 37
+sftclp_cutoff: 0.5

@@ -25,7 +25,7 @@ Outputs, in `--outdir`:
 | file | contents |
 |---|---|
 | `pairs.tsv` | one row per pair: round, read ids, lengths, `jaccard`, `edit_frac` (`NA` above `--edit-cap`) |
-| `summary.txt` | per-round and pooled percentiles, and a valley estimate for each metric |
+| `summary.txt` | per-round and pooled percentiles for each metric |
 | `similarity_distribution.{pdf,png}` | Jaccard and edit-fraction histograms (shading: per-round min–max), and their joint density |
 
 ### Reading the plot
@@ -37,16 +37,14 @@ No ground truth is used, so each distribution is a **mixture** of two kinds of p
 - **unrelated reads:** Jaccard near 0 and edit fraction near or above the cap. This is the
   large spike at Jaccard 0 and the pile-up at the right edge of the edit-fraction histogram.
 
-A good threshold sits in the gap between the two. Three ways to read it:
+The unrelated mode outnumbers the other by roughly a thousand to one, so the two do **not**
+separate into a visible valley: the histogram simply rises monotonically into the bulk. Looking
+for a dip in the counts either finds nothing or finds noise. Two ways to read the boundary:
 
-1. **The valley.** When the mixture is bimodal, `summary.txt` and the plot (green dotted
-   line) mark the lowest point between the two modes. For edit fraction, the valley is a
-   *loose* upper bound, because it sits wherever the gap is emptiest, which can be well above
-   the edge of the duplicate mode.
-2. **The edge of the duplicate mode.** A tighter `seq_edit_frac` is the value that still
+1. **The edge of the duplicate mode.** A tighter `seq_edit_frac` is the value that still
    contains nearly all of the low mode: read it off the histogram, or take a high percentile
    of `edit_frac` among pairs with high Jaccard from `pairs.tsv`.
-3. **The error rate.** Two reads of one molecule, each with error rate *e*, differ by up to
+2. **The error rate.** Two reads of one molecule, each with error rate *e*, differ by up to
    about 2*e*. The centre of the low edit-fraction mode is therefore roughly 2*e*, which
    gives a check against the read accuracy you expect.
 
@@ -73,3 +71,10 @@ where the current setting falls.
 - These are educated guesses, not optima. Nothing here scores a deduplication result, which is
   also why it is legitimate to use on real data: the threshold comes from a property of the
   reads, not from the outcome being reported. State the rule you used in the methods.
+- The low edit-fraction mode is not purely PCR duplicates. On a small genome at high coverage,
+  two reads from *different* molecules that overlap the same locus are also near-identical, and
+  edit distance cannot tell them apart from copies of one fragment. Separating those needs
+  end/breakpoint evidence, not sequence identity. Describe the mode as near-identical pairs,
+  not as the duplicates.
+- Run it on more than one barcode. A threshold read off a high-titre sample has not been shown
+  to hold at low input, where the mixture is different.

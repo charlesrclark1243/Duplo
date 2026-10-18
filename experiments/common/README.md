@@ -22,7 +22,9 @@ reads
 Every command mirrors the corresponding TELSVirus rule (`viral_alignment.smk`,
 `find_viral_targets.smk`), including the samtools and minimap2 defaults — `samtools mpileup`'s
 default `--min-BQ 13`, secondary/duplicate exclusion and depth cap are all load-bearing for the
-published numbers, so none of them are overridden.
+published numbers, so none of them are overridden. The depth cap is samtools' 8000 by default
+(`viral_targets.sh --pileup-max-depth`, set back to 8000 on 2026-10-07 after running uncapped
+since 2026-08-31); pass `--pileup-max-depth 0` only for an explicitly uncapped analysis.
 
 Output per sample:
 

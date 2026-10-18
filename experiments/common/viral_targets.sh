@@ -40,9 +40,9 @@ HOST_GENOME=""; THREADS=8; SFTCLP_CUTOFF="0.5"; EMAIL=""; KEEP_BAM=0; DEFAULT_ST
 # not deduplicated, understating their depth 2.5-fold and their genome fraction by ~2.3 points,
 # while leaving deduplicated arms untouched. Measured at apr03/bc05: mean depth 2016.9 capped
 # vs 4967.0 uncapped; genome fraction 92.84% vs 95.13%, the latter identical to the arm that
-# never hit the cap. 0 means unlimited. Set 8000 to reproduce TELSVirus's published numbers,
-# which carry the cap.
-PILEUP_MAX_DEPTH=0
+# never hit the cap. Default 8000 (samtools' own), so results are comparable with TELSVirus's
+# published numbers (Table 2), which carry the cap. Pass --pileup-max-depth 0 for unlimited.
+PILEUP_MAX_DEPTH=8000
 SFTCLIPPER="$HERE/../titrations/sftclipper.py"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -70,11 +70,11 @@ Options:
                          run's .provenance file either way.
   --threads N            default 8
   --sftclp-cutoff F      soft-clip filter cutoff, default 0.5 (the pipeline default)
-  --pileup-max-depth N   samtools mpileup per-file depth cap, default 0 (unlimited). samtools'
-                         own default of 8000 DISCARDS reads above that depth rather than
-                         clamping the reported value, so it silently penalises undeduplicated
-                         libraries -- see the note beside PILEUP_MAX_DEPTH. Pass 8000 to
-                         reproduce TELSVirus's published numbers.
+  --pileup-max-depth N   samtools mpileup per-file depth cap, default 8000 (samtools' own
+                         default, as in TELSVirus's published numbers). The cap DISCARDS reads
+                         above that depth rather than clamping the reported value, so it
+                         penalises undeduplicated libraries -- see the note beside
+                         PILEUP_MAX_DEPTH. Pass 0 for unlimited.
   --email ADDR           run add_viral_segments.py to annotate serotype/strain/segment from
                          NCBI. Off by default: it needs network access and does not affect the
                          four Table 2 columns.
@@ -187,7 +187,7 @@ rm -f "$WORK.viruses_sorted.bam" "$WORK.viruses_sorted.bam.bai"
 # samtools mpileup defaults are load-bearing here (min-BQ 13, secondary/dup exclusion) and are
 # not overridden -- with ONE deliberate exception, the per-file depth cap, which is not a
 # measurement choice but a memory guard that drops reads and biases against high-coverage arms.
-# See PILEUP_MAX_DEPTH above; pass --pileup-max-depth 8000 to restore samtools' default.
+# See PILEUP_MAX_DEPTH above (default 8000, samtools' own); pass --pileup-max-depth 0 for unlimited.
 # ---------------------------------------------------------------------------------------------
 log "$PREFIX: pileup"
 # One pileup pass feeds two consumers: the accession/depth pairs find_viral_targets.py expects,

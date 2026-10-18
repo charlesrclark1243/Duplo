@@ -1,0 +1,12 @@
+email: ""                       # set by the job from NCBI_EMAIL (slurm/env.sh)
+run_id: "rep3"
+output: "results/serum_titrations/"
+host_organism: "Sus Scrofa"
+host_genome: "resources/hosts/Sus_Scrofa_ref_genome.fna.gz"
+viral_genomes: "resources/test/only_prrsv.uniq.fna"
+strain_db: "resources/test/all_prrsv.uniq.strain_db.tsv"
+barcodes: "resources/test/RapidBarcode.fasta"
+reads: "resources/apr15"
+similarity_threshold: 0.90
+crop_len: 37
+sftclp_cutoff: 0.5
