@@ -65,6 +65,41 @@ Paper Sections 2.3 and 5.5, Supplementary Note S9. Replicates 1-3 are `apr03`, `
 
 Scripts with the same order number are independent of each other.
 
+## Haplotype reconstruction (`haplotypes/`)
+
+Paper Sections 2.5 and 5.8, Table 3. Run after the serum jobs.
+
+| Order | Script | Produces |
+|---|---|---|
+| 1 | `make_subsamples.sh` | random subsamples of the input, Duplo's size (also used by `serum/read_metrics.sh`) |
+| 2 | `make_tool_subsamples.sh` | each tool's output subsampled to Duplo's on-target and other read counts; needs `serum/read_metrics.sh` |
+| 2 | `rvhaplo.sh <tool> <rep>` | RVHaplo on each tool's reads, four days per job (Table 3) |
+| 3 | `rvhaplo_sizematched.sh <arm> all` | RVHaplo on the size-matched arms, two days per job |
+| 4 | `rvhaplo_fixedref.sh <arm>` | RVHaplo on MN073106.1 alone, from each arm's host-removed reads; resubmit to resume |
+
+## Oral fluid samples (`oral/`)
+
+Paper Sections 2.4 and 5.6, Table 2, Supplementary Table S28.
+
+| Order | Script | Produces |
+|---|---|---|
+| 1 | `duplo.sh` | Duplo, delta = 0.175: `results/oral_samples/` |
+| 1 | `telsvirus.sh` | TELSVirus through deduplication; resubmit to resume |
+| 2 | `rel_abundances.sh` | every arm's alignments, per-target statistics and abundance profiles (Table 2) |
+| 3 | `detection_support.sh` | detections under stricter criteria (Table S28) |
+
+## Runtime and memory (`runtime/`)
+
+Paper Sections 2.6 and 5.7, Supplementary Figure S9: `prep.sh`, then `bench.sh <tool>` for each of
+duplo, telsvirus, picard, samtools and pbmarkdup, then `plot.sh`.
+
+## Threshold tuning (`tuning/`)
+
+Paper Section 5.2.5, Supplementary Figures S7 and S8: `check.sh`, then `figures.sh`. Run after the
+serum and oral Duplo jobs.
+
+Figures are written under `results/`; copy the ones used in the paper into its figures directory.
+
 ## Synthetic benchmark (`synthetic/`)
 
 Paper Sections 2.2 and 5.3-5.4, Supplementary Notes S2-S8, S10-S11. The held-out libraries use seeds
