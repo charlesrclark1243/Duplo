@@ -64,3 +64,36 @@ Paper Sections 2.3 and 5.5, Supplementary Note S9. Replicates 1-3 are `apr03`, `
 | 4 | `evidence_delta_snv.sh` | edit fraction between copies of one molecule; reads at RVHaplo SNV sites |
 
 Scripts with the same order number are independent of each other.
+
+## Synthetic benchmark (`synthetic/`)
+
+Paper Sections 2.2 and 5.3-5.4, Supplementary Notes S2-S8, S10-S11. The held-out libraries use seeds
+2026, 2027 and 2028 (libraries 1-3). Shared helpers are in `synthetic/common.sh`. The inputs of
+`experiments/synthetic/datagen/fetch_inputs.sh` (the viral panel, the host genome, the strain table
+and the TELSVirus probe set, which is not public) must be in place first.
+
+| Order | Script | Produces |
+|---|---|---|
+| 1 | `datagen.sh <seed>` | the held-out library: `$DATA_DIR/Synth_heldout_s<seed>/` |
+| 2 | `ani.sh <seed>` | pairwise parent identity: `$DATA_DIR/Synth_heldout_s<seed>_ani/` |
+| 2 | `full1m.sh <seed>` | every method at every setting (Figure 2, Tables S1-S7) |
+| 2 | `hostref_full.sh <seed>` | coordinate-based tools on the complete reference (Figure 2) |
+| 2 | `degraded_reference.sh` | coordinate-based tools without the source sequences (Tables S8-S9) |
+| 3 | `trim_matched.sh` (array 2026-2028) | coordinate-based tools on Duplo's trimmed reads (Note S3) |
+| 3 | `gradient.sh`, then `hostref_gradient.sh`, `gradient_srcremoved.sh`, `gradient_ext.sh` | the parent-similarity gradient (Figure 3, Note S2); `experiments/synthetic/merge_gradient_ext.py` merges the extension |
+| 3 | `chain_fullrange.sh`, `gradient_nn_identity.sh` | limits of the chain walk; nearest-relative identity (Note S2) |
+| 3 | `sequence_ceiling.sh`, `diagnosis.sh` | sequence-only bound and origin of false pairs (Note S6, Table S12) |
+| 3 | `rare_parent_survival.sh`, then `seq_level_survival.sh` | parent survival (Tables S20, S23) |
+| 3 | `split_families.sh`, `oracle_coord.sh`, `both_ends.sh` | Tables S24, S22, S25 |
+| 3 | `consensus_accuracy.sh v2`, `consensus_accuracy.sh v3` | consensus accuracy (Figure 4, Note S5, Tables S14-S15) |
+| 3 | `mixed_strands.sh`, then `mixed_strands_tels_pbmd.sh` | reads from both strands (Note S4, Table S29) |
+| 1 | `minor_haplotypes.sh` (array 0-6) | minor-haplotype libraries and their scores (Note S11, Table S27) |
+| 2 | `minor_mixed_strands.sh`, then `minor_mixed_duplo.sh` (arrays 0-27) | the same on reads from both strands |
+| 2 | `minor_strict_endpoint.sh` (array 0-6) | Duplo with endpoint threshold 0.75 |
+
+## Development library (`dev/`)
+
+The scripts run on the development library (`$DATA_DIR/Synth_rampsim_v2`, seed 42), on which Duplo's
+length tolerance and endpoint threshold were chosen. No reported result comes from it; they are
+kept as run, with paths made portable, for transparency. `synth_datagen.sh` refuses to overwrite an
+existing library: RAmpSim cannot be seeded, so a regenerated library would differ from the original.
