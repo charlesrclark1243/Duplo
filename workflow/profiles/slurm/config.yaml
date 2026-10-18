@@ -1,6 +1,10 @@
-# Slurm profile (Snakemake 8+, cluster-generic executor).
+# Slurm profile (Snakemake 8+, cluster-generic executor). Run Snakemake from the repository root.
 #
-# EDIT BEFORE FIRST USE: account, qos and email in default-resources below.
+# Account, partition, QOS and e-mail are not set here: export SBATCH_ACCOUNT, SBATCH_PARTITION,
+# SBATCH_QOS, SBATCH_MAIL_USER and SBATCH_MAIL_TYPE before starting Snakemake, and sbatch applies
+# them to every job (as for the jobs in slurm/). status.sh reports each job's state from sacct, so
+# a job that SLURM ends (time limit, out of memory, node failure) fails the run instead of being
+# waited for; on interrupt, Snakemake cancels its running jobs with scancel.
 #
 # set-threads is load-bearing here, not decoration. It becomes --cpus-per-task (the cgroup
 # width) AND the input to Duplo's job derivation: a clustering rule runs
@@ -12,25 +16,19 @@ cluster-generic-submit-cmd:
   mkdir -p results/logs/ &&
   sbatch
     --parsable
-    --account={resources.account}
-    --qos={resources.qos}
     --cpus-per-task={threads}
     --nodes=1
     --mem={resources.mem_mb}
     --time={resources.runtime}
     --job-name=smk-{rule}
-    --mail-user={resources.email}
-    --mail-type={resources.mail_type}
     --output="results/logs/log_{rule}_%j.log"
     --error="results/logs/err_{rule}_%j.log"
+cluster-generic-status-cmd: workflow/profiles/slurm/status.sh
+cluster-generic-cancel-cmd: scancel
 
 default-resources:
   - mem_mb=8000
   - runtime=240
-  - account="CHANGEME"
-  - qos="CHANGEME"
-  - email="CHANGEME@example.edu"
-  - mail_type="NONE"
   - disk_gb=20
 
 set-threads:
@@ -54,7 +52,7 @@ set-resources:
   - similarity_cluster_all:disk_gb=150
   - collect_merge_input:mem_mb=32000
   - merge_loop:mem_mb=64000
-  - merge_loop:runtime=2160
+  - merge_loop:runtime=4320     # the largest oral sample took 40 h at 10 threads
   - assemble_final_clusters:mem_mb=16000
   # Endpoint filter. It mirrors the read-clustering chain, so it gets the same budgets --
   # without these it would inherit profile defaults and be under-resourced on exactly the large
