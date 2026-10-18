@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Runtime and memory of each tool against input size, from runtime_bench.sh's time.tsv files.
+
+Two panels: wall time (hours) and peak memory (GB) against the number of input reads (log x,
+linear y). Peak memory is Slurm's MaxRSS of the size's srun step (the summed resident memory of
+every process of the run, sampled every second; sacct.tsv), which excludes the operating
+system's file cache. The cgroup peak in time.tsv is NOT used: it counts reclaimable file cache
+and so overstates what a tool needs (215 GB against 4.6 GB resident for TELSVirus at 2^21).
+/usr/bin/time's max RSS (largest single process) is the fallback when sacct has no row.
+Sizes that failed (exit != 0) are skipped.
+
+  plot_runtime_bench.py --bench results/runtime_bench --tools duplo,telsvirus \
+      --out paper/hpg/figures/runtime_bench
+"""
+import argparse
+import csv
+import os
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"
+# tool -> (label, colour, marker, linestyle), in legend order; the same encoding as the
+# gradient figure (plot_gradient_simple.py): Duplo blue circles, coordinate-based tools orange
+# squares, TELSVirus green triangles, pbmarkdup yellow diamonds.
+STYLE = {
+    "duplo": ("Duplo", "#2a78d6", "o", "-"),
+    "picard": ("Picard MarkDuplicates", "#eb6834", "s", "--"),
+    "samtools": ("SAMtools markdup", "#f4a582", "s", "-."),
+    "telsvirus": ("TELSVirus", "#1baf7a", "^", "-."),
+    "pbmarkdup": ("pbmarkdup", "#eda100", "D", ":"),
+}
+
+
+UNIT = {"K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}
+
+
+def sacct_maxrss(path):
+    """step name (k07 ... k21) -> MaxRSS in GB, from runtime_bench.sh's sacct.tsv (KiB-style units)."""
+    out = {}
+    if not os.path.exists(path):
+        return out
+    with open(path) as f:
+        for r in csv.DictReader(f, delimiter="|"):
+            v = r.get("MaxRSS", "")
+            if v and v[-1] in UNIT:
+                out[r["JobName"]] = float(v[:-1]) * UNIT[v[-1]] * 1.024 / 1e9   # sacct K = KiB
+    return out
+
+
+def load(path):
+    rss = sacct_maxrss(os.path.join(os.path.dirname(path), "sacct.tsv"))
+    rows = []
+    with open(path) as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            if r["exit"] != "0":
+                continue
+            gb = rss.get(f"k{r['k']}", int(r["time_maxrss_kb"]) * 1024 / 1e9)
+            rows.append((int(r["reads"]), float(r["wall_s"]) / 3600, gb))
+    return sorted(rows)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--bench", required=True)
+    ap.add_argument("--tools", default="duplo,telsvirus")
+    ap.add_argument("--out", required=True, help="output prefix (.png and .pdf)")
+    a = ap.parse_args()
+
+    plt.rcParams.update({"font.size": 9, "axes.edgecolor": INK2, "axes.labelcolor": INK,
+                         "xtick.color": INK2, "ytick.color": INK2})
+    fig, axes = plt.subplots(1, 2, figsize=(11, 3.7))
+    order = [t for t in STYLE if t in a.tools.split(",")] + \
+            [t for t in a.tools.split(",") if t not in STYLE]
+    for tool in order:
+        p = os.path.join(a.bench, tool, "time.tsv")
+        if not os.path.exists(p):
+            continue
+        rows = load(p)
+        if not rows:
+            continue
+        lab, col, mk, ls = STYLE.get(tool, (tool, INK2, "o", "-"))
+        x = [r[0] for r in rows]
+        for ax, y in zip(axes, ([r[1] for r in rows], [r[2] for r in rows])):
+            ax.plot(x, y, color=col, marker=mk, ms=4.5, lw=2, ls=ls, label=lab,
+                    markeredgecolor="white", markeredgewidth=0.6)
+        print(f"{tool}: {len(rows)} sizes, largest {x[-1]:,} reads: "
+              f"{rows[-1][1]:.2f} h, {rows[-1][2]:.1f} GB")
+    for ax, title, ylab in zip(axes, ("Wall time", "Peak resident memory"),
+                               ("Wall time (h)", "Peak resident memory (GB)")):
+        ax.set_title(title, fontsize=10, color=INK)
+        ax.set_xscale("log", base=2)
+        ax.set_xlabel("Input reads")
+        ax.set_ylabel(ylab)
+        ax.set_ylim(bottom=0)
+        ax.grid(color=GRID, lw=0.8)
+        ax.set_axisbelow(True)
+        ax.spines[["top", "right"]].set_visible(False)
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=len(l), frameon=False, fontsize=8.5,
+               bbox_to_anchor=(0.5, 0))
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    for ext in ("png", "pdf"):
+        fig.savefig(f"{a.out}.{ext}", dpi=300)
+    print("wrote", a.out + ".png")
+
+
+if __name__ == "__main__":
+    main()
