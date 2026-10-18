@@ -23,6 +23,7 @@ while [[ $# -gt 0 ]]; do
         --ani-threshold)      ANI_THRESHOLD="$2"; shift 2 ;;
         --edit-frac)          EDIT_FRAC="$2"; shift 2 ;;
         --partition)          PARTITION="$2"; shift 2 ;;
+        --both-orientations)  BOTH_ORIENTATIONS="true"; shift ;;
         --leiden-resolution)  LEIDEN_RESOLUTION="$2"; shift 2 ;;
         --kmer-sizes)         KMER_SIZES="$2"; shift 2 ;;
         --target-kmers)       TARGET_KMERS="$2"; shift 2 ;;
@@ -49,6 +50,8 @@ if [ -n "${TARGET_KMERS:-}" ]; then OPT_ARGS="$OPT_ARGS --target-kmers ${TARGET_
 if [ -n "${LEIDEN_RESOLUTION:-}" ]; then OPT_ARGS="$OPT_ARGS --leiden-resolution ${LEIDEN_RESOLUTION}"; fi
 # Ablation only: force a partitioner. Unset keeps the binary's per-path default.
 if [ -n "${PARTITION:-}" ]; then OPT_ARGS="$OPT_ARGS --partition ${PARTITION}"; fi
+# Ablation only: compare reads in both orientations.
+if [ "${BOTH_ORIENTATIONS:-false}" = "true" ]; then OPT_ARGS="$OPT_ARGS --both-orientations"; fi
 
 # Suppress the OpenBLAS thread pool.
 #

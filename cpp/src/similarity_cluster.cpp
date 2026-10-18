@@ -144,6 +144,33 @@ std::vector<EdlibAligner::Result> EdlibAligner::align_pair(
         edlibNewAlignConfig(max_k, EDLIB_MODE_NW, EDLIB_TASK_DISTANCE, nullptr, 0)
     );
 
+    // Ablation only: also try the reference's reverse complement and keep the better alignment.
+    if (both_orientations_) {
+        std::string rc(ref_seq.rbegin(), ref_seq.rend());
+        for (char& c : rc) {
+            switch (c) {
+                case 'A': c = 'T'; break; case 'T': c = 'A'; break;
+                case 'C': c = 'G'; break; case 'G': c = 'C'; break;
+                case 'a': c = 't'; break; case 't': c = 'a'; break;
+                case 'c': c = 'g'; break; case 'g': c = 'c'; break;
+                default: break;
+            }
+        }
+        EdlibAlignResult rev = edlibAlign(
+            query_seq.c_str(), static_cast<int>(query_seq.size()),
+            rc.c_str(), static_cast<int>(rc.size()),
+            edlibNewAlignConfig(max_k, EDLIB_MODE_NW, EDLIB_TASK_DISTANCE, nullptr, 0)
+        );
+        const bool fwd_ok = result.status == EDLIB_STATUS_OK && result.editDistance != -1;
+        const bool rev_ok = rev.status == EDLIB_STATUS_OK && rev.editDistance != -1;
+        if (rev_ok && (!fwd_ok || rev.editDistance < result.editDistance)) {
+            edlibFreeAlignResult(result);
+            result = rev;
+        } else {
+            edlibFreeAlignResult(rev);
+        }
+    }
+
     if (result.status != EDLIB_STATUS_OK || result.editDistance == -1) {
         results.push_back({query_id, ref_id, 0.0});
         results.push_back({ref_id, query_id, 0.0});
@@ -495,7 +522,7 @@ void SimilarityClusterer::run_single_bin() {
         // edge floor below is derived from the same number as (1 - edit_frac), so the ceiling
         // and the floor cannot drift apart. Note this is the opposite convention to the endpoint
         // path, which is given an identity floor and derives its edit budget from it.
-        EdlibAligner aligner(config_.edit_frac);
+        EdlibAligner aligner(config_.edit_frac, config_.both_orientations);
 
         // Parse the dense upper-triangular dashing2 output
         std::ifstream dfile(pairwise_path);
@@ -699,6 +726,7 @@ void print_usage(const char* prog) {
               << "                          nothing and only costs a subprocess per bin).\n"
               << "  --leiden-resolution F   CPM resolution wherever Leiden-CPM is used (default: 0.86)\n"
               << "  --partition cc|leiden   ABLATION ONLY: force this partitioner on whichever path\n"
+              << "  --both-orientations     ABLATION ONLY: compare reads in both orientations (dashing2 path)\n"
               << "                          runs. Omit it for the pipeline's behaviour (connected\n"
               << "                          components with the prefilter, Leiden-CPM without)\n"
               << "  --kmer-sizes INT        K-mer size (default: 21)\n"
@@ -727,6 +755,7 @@ int main(int argc, char* argv[]) {
         {"bin-id",             required_argument, nullptr, 'D'},
         {"leiden-resolution",  required_argument, nullptr, 'R'},
         {"partition",          required_argument, nullptr, 'P'},
+        {"both-orientations",  no_argument,       nullptr, 'O'},
         {"help",               no_argument,       nullptr, 'h'},
         {nullptr, 0, nullptr, 0}
     };
@@ -750,6 +779,7 @@ int main(int argc, char* argv[]) {
             case 'D': config.bin_id = optarg; break;
             case 'R': config.leiden_resolution = std::stod(optarg); break;
             case 'P': config.partition = optarg; break;
+            case 'O': config.both_orientations = true; break;
             case 'h':
                 print_usage(argv[0]);
                 return 0;

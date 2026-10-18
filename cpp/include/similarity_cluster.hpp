@@ -70,7 +70,11 @@ public:
     // max_edit_frac is edlib's early-exit budget as a fraction of the longer sequence. It must
     // never be tighter than the edge floor's own budget, or pairs the threshold would accept
     // are rejected before it is ever applied -- see align_pair.
-    explicit EdlibAligner(double max_edit_frac = 0.30) : max_edit_frac_(max_edit_frac) {}
+    // both_orientations (ABLATION ONLY, --both-orientations): also align the query against the
+    // reverse complement of the reference and keep the smaller edit distance, so copies of one
+    // molecule read from opposite strands can be joined. Off in the pipeline.
+    explicit EdlibAligner(double max_edit_frac = 0.30, bool both_orientations = false)
+        : max_edit_frac_(max_edit_frac), both_orientations_(both_orientations) {}
 
     // Align a pair, returns results for BOTH directions
     std::vector<Result> align_pair(
@@ -82,6 +86,7 @@ public:
 
 private:
     double max_edit_frac_;
+    bool both_orientations_;
 };
 
 // ============================================================================
@@ -176,6 +181,10 @@ public:
         // no_sketch_prefilter path), which is the pipeline's behaviour. "cc" or "leiden" forces
         // that partitioner on whichever path runs.
         std::string partition;
+
+        // Ablation only (--both-orientations): compare reads in both orientations on the dashing2
+        // path. dashing2 already sketches canonical k-mers, so only the edlib step is affected.
+        bool both_orientations = false;
     };
 
     explicit SimilarityClusterer(const Config& config);

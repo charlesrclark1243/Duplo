@@ -71,13 +71,16 @@ SEQ_PARTITION_FLAG = (
     f"--partition leiden --leiden-resolution {SEQ_LEIDEN_RESOLUTION}"
     if SEQ_PARTITION == "leiden" else ""
 )
+# Ablation only (2026-10-16): compare reads in both orientations in similarity clustering.
+if str(config.get("both_orientations", "false")).lower() in ("1", "true", "yes"):
+    SEQ_PARTITION_FLAG = (SEQ_PARTITION_FLAG + " --both-orientations").strip()
 ANCHOR_PARTITION_FLAG = "--partition cc" if ANCHOR_PARTITION == "cc" else ""
 
 # --- Hard-coded: fixed constants, not knobs ----------------------------------
 MIN_LENGTH_CLUSTER_SIZE = 2      # a bin needs two reads to hold a duplicate pair
 TARGET_KMERS = 1024              # sketch size for the dashing2 prefilter
 OVERLAP_FACTOR = 2               # each read appears in this many merge sub-bins
-K_REPS = 8                       # representatives per cluster sent to the merge step
+K_REPS = int(config.get("k_reps", 8))  # representatives per cluster sent to the merge step (8; a knob only for the 2026-10 sweep)
 CONVERGENCE_TOLERANCE = 0.005    # converge when the rep count moves less than 0.5%
 ANCHOR_LEN = 30                  # bases taken from each read end
 ANCHOR_RESOLUTION = 0.05         # Leiden-CPM resolution for the endpoint split

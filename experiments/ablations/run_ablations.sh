@@ -73,6 +73,7 @@ variant_config() {
         baseline)   echo "seq_partition=cc anchor_partition=leiden" ;;
         seq_leiden) echo "seq_partition=leiden anchor_partition=leiden seq_leiden_resolution=0.05" ;;
         anchor_cc)  echo "seq_partition=cc anchor_partition=cc" ;;
+        both_orient) echo "seq_partition=cc anchor_partition=leiden both_orientations=true" ;;
         *) return 1 ;;
     esac
 }
