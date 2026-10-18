@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Serum dilution series at a glance: the main-text figure that replaces the old Table 2.
+
+Grouped bars, one group per dilution point and one column per replicate series, in the colors of
+main-text Figure 2:
+  (A) share of the reads aligned to MN073106.1 that each tool removed (Supplementary Table S16);
+  (B) mean depth of MN073106.1 before deduplication and after each tool, capped as in the TELSVirus
+      pipeline (log scale);
+  (C) genome fraction of MN073106.1 before deduplication and after each tool.
+Picard MarkDuplicates stands for the coordinate-based tools (SAMtools markdup tracks it closely);
+pbmarkdup removed nothing and is not drawn. Points with a depth of 25x or less before
+deduplication, excluded from the text's comparisons, are shaded. Exact values: Supplementary
+Tables S16 and S19.
+
+  plot_serum_summary.py --metrics results/experiments/titrations/metrics_long.tsv \
+      --reads results/read_metrics/read_metrics.tsv --out paper/hpg/figures/serum_summary
+"""
+import argparse
+import csv
+from collections import defaultdict
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
+
+INK, INK2, GRID, SHADE, BEFORE = "#0b0b0b", "#52514e", "#e4e3df", "#f4f3ef", "#b9b7b0"
+BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"          # as in main-text Figure 2
+REPS = [("apr03", "Replicate 1"), ("apr07", "Replicate 2"), ("apr15", "Replicate 3")]
+BCS = [f"bc0{i}" for i in range(1, 10)]
+# (metrics_long key, read_metrics key, label, color)
+TOOLS = [("duplo", "duplo", "Duplo", BLUE),
+         ("picard", "picard", "Coordinate-based (Picard MarkDuplicates)", ORANGE),
+         ("blat", "telsvirus", "TELSVirus", AQUA)]
+# Drawn at print width (7 in) so text prints at about 7-8 pt (2026-10-13).
+W = 0.26                                                        # bar width; 3 tools per group
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--metrics", required=True)
+    ap.add_argument("--reads", required=True)
+    ap.add_argument("--min-depth", type=float, default=25.0)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+
+    gf, depth = {}, {}
+    for r in csv.DictReader(open(a.metrics), delimiter="\t"):
+        k = (r["Tool"], r["Sample"], r["Titration"])
+        gf[k], depth[k] = float(r["PinnedGenomeFrac"]), float(r["MeanDepth"])
+    aligned = defaultdict(dict)
+    for r in csv.DictReader(open(a.reads), delimiter="\t"):
+        aligned[(r["titration"], r["barcode"])][r["arm"]] = int(r["reads_aligned"])
+
+    plt.rcParams.update({"font.size": 8, "axes.edgecolor": INK2, "axes.labelcolor": INK,
+                         "xtick.color": INK2, "ytick.color": INK2})
+    fig, axes = plt.subplots(3, 3, figsize=(7.0, 5.3), sharex=True, sharey="row")
+    for c, (s, title) in enumerate(REPS):
+        have = [b for b in BCS if ("pre_dedup", s, b) in depth]
+        xs = [int(b[-1]) for b in have]
+        low = [x for x, b in zip(xs, have) if depth[("pre_dedup", s, b)] <= a.min_depth]
+        for row in range(3):
+            ax = axes[row][c]
+            for xi in low:
+                ax.axvspan(xi - 0.5, xi + 0.5, color=SHADE, zorder=0, lw=0)
+            ax.grid(axis="y", color=GRID, lw=0.7); ax.set_axisbelow(True)
+            for b in BCS:
+                if b not in have:
+                    ax.text(int(b[-1]), 0.5, "n/a", transform=ax.get_xaxis_transform(),
+                            ha="center", va="center", fontsize=6, color=INK2)
+        # B: the input's depth as a wide grey bar behind the three tools' bars
+        axes[1][c].bar(xs, [depth[("pre_dedup", s, b)] for b in have], width=3 * W + 0.06,
+                       color=BEFORE, zorder=1)
+        axes[2][c].bar(xs, [gf[("pre_dedup", s, b)] for b in have], width=3 * W + 0.06,
+                       color=BEFORE, zorder=1)
+        for t, (mk, rk, lab, col) in enumerate(TOOLS):
+            x = [xi + (t - 1) * W for xi in xs]
+            rem = []
+            for b in have:
+                d = aligned.get((s, b), {}); pre = d.get("pre_dedup", 0); n = d.get(rk)
+                rem.append(100 * (1 - n / pre) if pre and n is not None else 0.0)
+            kw = dict(width=W, color=col, edgecolor="white", linewidth=0.4, zorder=2)
+            axes[0][c].bar(x, rem, **kw)
+            axes[1][c].bar(x, [depth[(mk, s, b)] for b in have], **kw)
+            axes[2][c].bar(x, [gf[(mk, s, b)] for b in have], **kw)
+        axes[0][c].set_title(title, fontsize=9, color=INK, fontweight="bold")
+        axes[2][c].set_xticks(range(1, 10))
+        axes[2][c].set_xticklabels(BCS, rotation=45, fontsize=6.5)
+        axes[2][c].set_xlim(0.4, 9.6)
+        axes[2][c].set_xlabel("Dilution (bc01 most concentrated)")
+    axes[0][0].set_ylabel("Reads removed (%)")
+    axes[1][0].set_ylabel("Mean depth (×)")
+    axes[1][0].set_yscale("log")
+    axes[2][0].set_ylabel("Genome fraction (%)")
+    axes[2][0].set_ylim(0, 105)
+    for row, letter in enumerate("ABC"):
+        axes[row][0].text(-0.30, 1.06, letter, transform=axes[row][0].transAxes,
+                          fontsize=10, fontweight="bold", color=INK)
+    handles = [Patch(color=col, label=lab) for _, _, lab, col in TOOLS]
+    handles += [Patch(color=BEFORE, label="Before deduplication"),
+                Patch(color=SHADE, label=f"Depth {a.min_depth:g}× or less before deduplication")]
+    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=7.5,
+               bbox_to_anchor=(0.5, -0.005))
+    fig.tight_layout(rect=(0.02, 0.11, 1, 1))
+    for ext in ("png", "pdf"):
+        fig.savefig(f"{a.out}.{ext}", dpi=200)
+    print("wrote", a.out + ".png")
+
+
+if __name__ == "__main__":
+    main()

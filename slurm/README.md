@@ -1,0 +1,134 @@
+# SLURM jobs for the paper's experiments
+
+Each script here runs one step of an experiment in the paper, with the resources it was run with.
+Submit every job from the repository root; each one reads `slurm/env.sh` for paths and environments.
+
+```bash
+cd /path/to/Duplo
+sbatch -A <account> -p <partition> slurm/serum/duplo.sh apr03
+```
+
+Job logs go to `logs/<job name>_<job id>.{out,err}`.
+
+## Settings
+
+The job scripts set no account, partition, QOS or e-mail. Pass them to `sbatch`, or export
+`SBATCH_ACCOUNT`, `SBATCH_PARTITION`, `SBATCH_QOS`, `SBATCH_MAIL_USER` and `SBATCH_MAIL_TYPE` once,
+which `sbatch` reads as defaults.
+
+Paths and environments come from `slurm/env.sh`. Export any of these before `sbatch` to override them.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DUPLO_REPO` | the directory `sbatch` was run from | this repository |
+| `DATA_DIR` | `<repo>/../data` | synthetic libraries and derived datasets |
+| `TELSVIRUS_REPO` | `<repo>/../TELSVirus` | TELSVirus checkout (see below) |
+| `DUPLO_ENV` | `duplo` | conda environment from `workflow/envs/duplo.yaml` |
+| `BENCH_ENV` | `duplo-bench` | conda environment from `experiments/synthetic/environment.yaml` |
+| `NCBI_EMAIL` | (none) | required by TELSVirus jobs, which query NCBI |
+| `MODULES` | `conda gcc/14` | environment modules loaded where a module system exists |
+
+## External requirements
+
+- **TELSVirus** at commit `e7a93dd`, with `experiments/synthetic/blat_clusters_json.patch` applied
+  (`git apply` in the TELSVirus checkout). The patch only writes out the duplicate lists TELSVirus
+  already builds, for pair-level scoring. TELSVirus stores its FASTA and FASTQ files in git LFS:
+  install `git-lfs` and run `git lfs pull` in the checkout. Without it, its barcode file is a pointer
+  that TELSVirus reads as an empty FASTA without error, and no read is trimmed by barcode. The
+  TELSVirus jobs here refuse to run in that case. Configs for its serum and oral runs are in
+  `config/telsvirus/`.
+- **Serum and oral reads** (BioProject PRJNA1087754), one subdirectory per sample, in `resources/apr03`,
+  `resources/apr07`, `resources/apr15` and `resources/oral_samples` of both this repository and the
+  TELSVirus checkout.
+- **References** in `resources/`: `MN073106.1.fna`, `all_prrsv.genomes.fna`, `strain_db.tsv`,
+  `allvirusgenomes_poly-a_removed_hand_edit.fasta`, and `hosts/Sus_Scrofa_ref_genome.fna.gz`
+  (GCF_000003025.6, Sscrofa11.1).
+
+## Serum dilution series (`serum/`)
+
+Paper Sections 2.3 and 5.5, Supplementary Note S9. Replicates 1-3 are `apr03`, `apr07` and `apr15`.
+
+| Order | Script | Produces |
+|---|---|---|
+| 1 | `duplo.sh <rep>` | Duplo, delta = 0.175: `results/titrations/<rep>/` |
+| 1 | `telsvirus.sh <rep>` | TELSVirus through deduplication: `results/titrations/tls/rep<n>/` |
+| 2 | `titrations.sh` | Picard MarkDuplicates, SAMtools markdup, `pbmarkdup`; target scoring of every arm (Figure 5, Table S19) |
+| 3 | `titrations_uncapped.sh` | MN073106.1 depth without the 8,000-read cap (Table S11) |
+| 3 | `titrations_sftclp05.sh` | target scoring at the soft-clip cutoff 0.5 (Note S9) |
+| 3 | `quality_filter.sh` | target scoring with the base-quality filter off (Table S30) |
+| 3 | `coverage_gain_check.sh` | where Duplo's genome fraction exceeds the input's (Note S9) |
+| 3 | `picard_singleref.sh`, then `picard_start_saturation.sh` | Picard on MN073106.1 alone (Table S13) |
+| 3 | `jackpot_ends.sh` | the replicate 2 bc09 PCR jackpot (Note S9) |
+| 3 | `consensus_vs_members.sh` | each consensus against its own reads (Table S17) |
+| 4 | `read_metrics.sh`, then `read_metrics_w20.sh` | per-read identity and distinct fragment ends (Tables S16, S18; Note S9). Needs the subsamples from `haplotypes/` |
+| 4 | `evidence_delta_snv.sh` | edit fraction between copies of one molecule; reads at RVHaplo SNV sites |
+
+Scripts with the same order number are independent of each other.
+
+## Haplotype reconstruction (`haplotypes/`)
+
+Paper Sections 2.5 and 5.8, Table 3. Run after the serum jobs.
+
+| Order | Script | Produces |
+|---|---|---|
+| 1 | `make_subsamples.sh` | random subsamples of the input, Duplo's size (also used by `serum/read_metrics.sh`) |
+| 2 | `make_tool_subsamples.sh` | each tool's output subsampled to Duplo's on-target and other read counts; needs `serum/read_metrics.sh` |
+| 2 | `rvhaplo.sh <tool> <rep>` | RVHaplo on each tool's reads, four days per job (Table 3) |
+| 3 | `rvhaplo_sizematched.sh <arm> all` | RVHaplo on the size-matched arms, two days per job |
+| 4 | `rvhaplo_fixedref.sh <arm>` | RVHaplo on MN073106.1 alone, from each arm's host-removed reads; resubmit to resume |
+
+## Oral fluid samples (`oral/`)
+
+Paper Sections 2.4 and 5.6, Table 2, Supplementary Table S28.
+
+| Order | Script | Produces |
+|---|---|---|
+| 1 | `duplo.sh` | Duplo, delta = 0.175: `results/oral_samples/` |
+| 1 | `telsvirus.sh` | TELSVirus through deduplication; resubmit to resume |
+| 2 | `rel_abundances.sh` | every arm's alignments, per-target statistics and abundance profiles (Table 2) |
+| 3 | `detection_support.sh` | detections under stricter criteria (Table S28) |
+
+## Runtime and memory (`runtime/`)
+
+Paper Sections 2.6 and 5.7, Supplementary Figure S9: `prep.sh`, then `bench.sh <tool>` for each of
+duplo, telsvirus, picard, samtools and pbmarkdup, then `plot.sh`.
+
+## Threshold tuning (`tuning/`)
+
+Paper Section 5.2.5, Supplementary Figures S7 and S8: `check.sh`, then `figures.sh`. Run after the
+serum and oral Duplo jobs.
+
+Figures are written under `results/`; copy the ones used in the paper into its figures directory.
+
+## Synthetic benchmark (`synthetic/`)
+
+Paper Sections 2.2 and 5.3-5.4, Supplementary Notes S2-S8, S10-S11. The held-out libraries use seeds
+2026, 2027 and 2028 (libraries 1-3). Shared helpers are in `synthetic/common.sh`. The inputs of
+`experiments/synthetic/datagen/fetch_inputs.sh` (the viral panel, the host genome, the strain table
+and the TELSVirus probe set, which is not public) must be in place first.
+
+| Order | Script | Produces |
+|---|---|---|
+| 1 | `datagen.sh <seed>` | the held-out library: `$DATA_DIR/Synth_heldout_s<seed>/` |
+| 2 | `ani.sh <seed>` | pairwise parent identity: `$DATA_DIR/Synth_heldout_s<seed>_ani/` |
+| 2 | `full1m.sh <seed>` | every method at every setting (Figure 2, Tables S1-S7) |
+| 2 | `hostref_full.sh <seed>` | coordinate-based tools on the complete reference (Figure 2) |
+| 2 | `degraded_reference.sh` | coordinate-based tools without the source sequences (Tables S8-S9) |
+| 3 | `trim_matched.sh` (array 2026-2028) | coordinate-based tools on Duplo's trimmed reads (Note S3) |
+| 3 | `gradient.sh`, then `hostref_gradient.sh`, `gradient_srcremoved.sh`, `gradient_ext.sh` | the parent-similarity gradient (Figure 3, Note S2); `experiments/synthetic/merge_gradient_ext.py` merges the extension |
+| 3 | `chain_fullrange.sh`, `gradient_nn_identity.sh` | limits of the chain walk; nearest-relative identity (Note S2) |
+| 3 | `sequence_ceiling.sh`, `diagnosis.sh` | sequence-only bound and origin of false pairs (Note S6, Table S12) |
+| 3 | `rare_parent_survival.sh`, then `seq_level_survival.sh` | parent survival (Tables S20, S23) |
+| 3 | `split_families.sh`, `oracle_coord.sh`, `both_ends.sh` | Tables S24, S22, S25 |
+| 3 | `consensus_accuracy.sh v2`, `consensus_accuracy.sh v3` | consensus accuracy (Figure 4, Note S5, Tables S14-S15) |
+| 3 | `mixed_strands.sh`, then `mixed_strands_tels_pbmd.sh` | reads from both strands (Note S4, Table S29) |
+| 1 | `minor_haplotypes.sh` (array 0-6) | minor-haplotype libraries and their scores (Note S11, Table S27) |
+| 2 | `minor_mixed_strands.sh`, then `minor_mixed_duplo.sh` (arrays 0-27) | the same on reads from both strands |
+| 2 | `minor_strict_endpoint.sh` (array 0-6) | Duplo with endpoint threshold 0.75 |
+
+## Development library (`dev/`)
+
+The scripts run on the development library (`$DATA_DIR/Synth_rampsim_v2`, seed 42), on which Duplo's
+length tolerance and endpoint threshold were chosen. No reported result comes from it; they are
+kept as run, with paths made portable, for transparency. `synth_datagen.sh` refuses to overwrite an
+existing library: RAmpSim cannot be seeded, so a regenerated library would differ from the original.

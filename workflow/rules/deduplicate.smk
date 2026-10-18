@@ -54,7 +54,7 @@ ENDPOINT_MAX_ITERATIONS = config.get("endpoint_max_iterations", 15)
 ENDPOINT_ANI_THRESHOLD = config.get("endpoint_ani_threshold", 0.7)
 RUN_VISUALIZATION = config.get("run_visualization", False)
 
-# --- Hard-coded: tuned constants, not knobs ----------------------------------
+# --- Hard-coded: fixed constants, not knobs ----------------------------------
 MIN_LENGTH_CLUSTER_SIZE = 2      # a bin needs two reads to hold a duplicate pair
 TARGET_KMERS = 1024              # sketch size for the dashing2 prefilter
 OVERLAP_FACTOR = 2               # each read appears in this many merge sub-bins

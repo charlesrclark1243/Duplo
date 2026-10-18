@@ -112,16 +112,22 @@ JOBS=4
 THREADS=4
 MIN_READS=0
 REF_LEN_LIMIT=50000
-# RVHaplo's own defaults. Nothing is retuned here -- the only edits to RVHaplo are the threading
-# change and the binomtest n=0 crash fix (see PATCH_FLAGS below), neither of which alters how
-# haplotypes are called.
+# RVHaplo's own defaults. Nothing is retuned here, and nothing is patched: RVHaplo is the pinned
+# jonathan-bravo fork, run exactly as Johnny ships it (see PATCH_FLAGS below).
 LAR_CLUSTER=50
 OVLAP_READ=5
 PHASE="all"
 DEREP=1
-PATCH_FLAGS="--with-binom-guard"
+# Empty on purpose: RVHaplo is now the pinned jonathan-bravo fork, which already carries the
+# threading change AND the binomtest n=0 guard, plus four fixes our patch layer never had. Our
+# own guards are therefore not applied -- what runs is Johnny's code. patch_rvhaplo.py still
+# runs, but as a VERIFIER: against the fork it modifies 0 files and simply asserts that no
+# ProcessPoolExecutor or live fork start-method survives.
+PATCH_FLAGS=""
+TARGETS=""
+SELECT=0; STRAIN_DB=""; HOST=""; SKIP_HOST=0
 ENV_NAME="rvhaplo"
-RVHAPLO_DIR="${RVHAPLO_DIR:-$(dirname "$REPO")/RVHaplo}"
+RVHAPLO_DIR="${RVHAPLO_DIR:-$REPO/RVHaplo}"
 
 usage() {
     sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -138,27 +144,55 @@ Options:
   --ref-length-limit N  phase 2 skips references at or above this length (default 50000).
   --lar-cluster N     RVHaplo -l  (default 50, RVHaplo's own default).
   --ovlap-read N      RVHaplo -or (default 5, RVHaplo's own default).
+  --targets FILE      restrict to these accessions, one per line. Produced by
+                      select_targets.sh, which applies TELSVirus's selection: >80% horizontal
+                      coverage, then the single best accession per virus. Without it every
+                      reference in the panel is processed, which on a 44k panel meant 43,296
+                      empty BAMs and 925 PRRSV references reconstructing one population.
+  --select-targets    choose ONE reference per virus with TELSVirus's own method before running,
+                      instead of every reference: host removal, one panel-wide alignment, soft-clip
+                      filter, then breadth > 80% and the broadest reference per virus. Runs
+                      select_targets.sh, which calls TELSVirus's scripts unchanged. Needs
+                      --strain-db, and --host unless --skip-host-removal.
+  --strain-db FILE    accession<TAB>virus table, for --select-targets.
+  --host FILE         host genome FASTA(.gz), for --select-targets.
+  --skip-host-removal select from the reads as given (not TELSVirus-faithful).
   --no-derep          skip exact-duplicate removal from the panel.
-  --patch-flags STR   flags passed to patch_rvhaplo.py (default "--with-binom-guard"; use ""
-                      for threading only, or "--with-guards" to add the c_more guard too).
+  --patch-flags STR   flags passed to patch_rvhaplo.py (default "": apply nothing, just verify
+                      the pinned fork. Use "--with-cmore-guard" to add the empty-c_more guard,
+                      which the fork does NOT carry).
   -h, --help          this message.
 EOF
 }
 
+# An option whose value is missing silently swallows the NEXT flag: `--outdir $D` with D unset
+# became `--outdir --phase`, leaving "rvhaplo" as a stray argument. Reject a value that is empty
+# or looks like a flag instead.
+req() {
+    case "${2:-}" in
+        ""|--*) echo "ERROR: $1 requires a value (got '${2:-}')" >&2; exit 1 ;;
+    esac
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --reads)             READS="$2"; shift 2 ;;
-        --ref)               REF="$2"; shift 2 ;;
-        --outdir)            OUTDIR="$2"; shift 2 ;;
-        --jobs)              JOBS="$2"; shift 2 ;;
-        --threads)           THREADS="$2"; shift 2 ;;
-        --phase)             PHASE="$2"; shift 2 ;;
-        --min-reads)         MIN_READS="$2"; shift 2 ;;
-        --ref-length-limit)  REF_LEN_LIMIT="$2"; shift 2 ;;
-        --lar-cluster)       LAR_CLUSTER="$2"; shift 2 ;;
-        --ovlap-read)        OVLAP_READ="$2"; shift 2 ;;
+        --reads)             req "$1" "${2:-}"; READS="$2"; shift 2 ;;
+        --ref)               req "$1" "${2:-}"; REF="$2"; shift 2 ;;
+        --outdir)            req "$1" "${2:-}"; OUTDIR="$2"; shift 2 ;;
+        --jobs)              req "$1" "${2:-}"; JOBS="$2"; shift 2 ;;
+        --threads)           req "$1" "${2:-}"; THREADS="$2"; shift 2 ;;
+        --phase)             req "$1" "${2:-}"; PHASE="$2"; shift 2 ;;
+        --min-reads)         req "$1" "${2:-}"; MIN_READS="$2"; shift 2 ;;
+        --ref-length-limit)  req "$1" "${2:-}"; REF_LEN_LIMIT="$2"; shift 2 ;;
+        --lar-cluster)       req "$1" "${2:-}"; LAR_CLUSTER="$2"; shift 2 ;;
+        --ovlap-read)        req "$1" "${2:-}"; OVLAP_READ="$2"; shift 2 ;;
+        --targets)           req "$1" "${2:-}"; TARGETS="$2"; shift 2 ;;
+        --select-targets)    SELECT=1; shift ;;
+        --strain-db)         req "$1" "${2:-}"; STRAIN_DB="$2"; shift 2 ;;
+        --host)              req "$1" "${2:-}"; HOST="$2"; shift 2 ;;
+        --skip-host-removal) SKIP_HOST=1; shift ;;
         --no-derep)          DEREP=0; shift ;;
-        --patch-flags)       PATCH_FLAGS="$2"; shift 2 ;;
+        --patch-flags)       req "$1" "${2:-}"; PATCH_FLAGS="$2"; shift 2 ;;
         -h|--help)           usage; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; usage >&2; exit 1 ;;
     esac
@@ -186,11 +220,16 @@ for t in minimap2 samtools python3 mcl mcxload mcxdump medaka; do
 done
 python3 -c "import tqdm, pysam, scipy, numpy" 2>/dev/null || die "python deps missing from '$ENV_NAME'"
 
+# mkdir BEFORE readlink: `readlink -f` returns an EMPTY string when more than the final path
+# component is missing, which silently blanked OUTDIR and sent every derived path to /panel/...
+mkdir -p "$OUTDIR" || die "could not create $OUTDIR"
 OUTDIR="$(readlink -f "$OUTDIR")"
+[ -n "$OUTDIR" ] || die "could not resolve --outdir"
 mkdir -p "$OUTDIR"/{refs,bam,runs,panel,logs/align,logs/rvhaplo}
 
 # ---- panel -----------------------------------------------------------------
 # Exact duplicates would otherwise produce two identical BAMs and two identical RVHaplo runs.
+ORIG_REF="$REF"
 if [ "$DEREP" = 1 ]; then
     DEREP_REF="$OUTDIR/panel/$(basename "${REF%.*}").derep.fasta"
     if [ -s "$DEREP_REF" ] && [ "$DEREP_REF" -nt "$REF" ]; then
@@ -204,8 +243,65 @@ if [ "$DEREP" = 1 ]; then
     REF="$DEREP_REF"
 fi
 [ -s "$REF.fai" ] || samtools faidx "$REF" || die "could not index $REF"
+# ---- optional: TELSVirus target selection ------------------------------------
+# Selection runs against the ORIGINAL panel, exactly as TELSVirus does, because dereplication
+# changes which near-identical references compete for reads. The one bridge needed: if TELSVirus
+# picks an accession that dereplication dropped, that name no longer exists in this run's panel
+# and would silently vanish from --targets. The derep mapping records its byte-identical kept
+# twin, so the pick is translated to that name -- same sequence, so the same reference.
+if [ "$SELECT" = 1 ]; then
+    [ -z "$TARGETS" ] || die "--select-targets and --targets are mutually exclusive"
+    [ -n "$STRAIN_DB" ] || die "--select-targets needs --strain-db"
+    if [ "$SKIP_HOST" = 1 ]; then host_args=(--skip-host-removal)
+    else [ -n "$HOST" ] || die "--select-targets needs --host (or --skip-host-removal)"; host_args=(--host "$HOST"); fi
+    SEL_DIR="$OUTDIR/selection"
+    # -f, not -s: an EMPTY targets.txt is a finished selection (no virus above 80% breadth),
+    # and must be cached like any other result rather than re-running host removal every time.
+    if [ -f "$SEL_DIR/targets.txt" ]; then
+        log "target selection cached ($(wc -l < "$SEL_DIR/targets.txt") target(s))"
+    else
+        log "selecting targets with TELSVirus's method"
+        "$HERE/select_targets.sh" --reads "$READS" --ref "$ORIG_REF" --strain-db "$STRAIN_DB" \
+            --outdir "$SEL_DIR" --threads "$(( JOBS * THREADS ))" "${host_args[@]}" \
+            || die "target selection failed"
+    fi
+    MAP="${REF%.fasta}_mapping.tsv"
+    if [ "$DEREP" = 1 ] && [ -s "$MAP" ]; then
+        awk -F'\t' 'NR==FNR { if (FNR>1) twin[$1]=$2; next }
+                    { if ($1 in twin) { print twin[$1]; printf "  %s -> %s (dereplicated twin)\n", $1, twin[$1] > "/dev/stderr" }
+                      else print $1 }' "$MAP" "$SEL_DIR/targets.txt" | sort -u > "$SEL_DIR/targets.panel.txt"
+    else
+        sort -u "$SEL_DIR/targets.txt" > "$SEL_DIR/targets.panel.txt"
+    fi
+    TARGETS="$SEL_DIR/targets.panel.txt"
+    if [ ! -s "$TARGETS" ]; then
+        # A result, not a failure: TELSVirus reports no targets for this sample either.
+        log "no virus passed selection (>80% breadth); nothing for RVHaplo to run"
+        log "per-reference scores: $SEL_DIR/viral_targets.log"
+        exit 0
+    fi
+    log "running $(wc -l < "$TARGETS") selected target(s)"
+    # TELSVirus aligns to each target from non_host.fastq.gz (align_to_target_virus takes
+    # non_host_reads), not from the reads it started with. Do the same, so the per-target BAMs
+    # are what TELSVirus would hand RVHaplo. On apr03/bc01 that is 55,267 of 206,102 reads.
+    if [ "$SKIP_HOST" = 0 ] && [ -s "$SEL_DIR/non_host.fastq.gz" ]; then
+        READS="$SEL_DIR/non_host.fastq.gz"
+        log "per-target alignment will use host-removed reads"
+    fi
+fi
+
 ACC_LIST="$OUTDIR/panel/accessions.txt"
-cut -f1 "$REF.fai" > "$ACC_LIST"
+if [ -n "$TARGETS" ]; then
+    [ -f "$TARGETS" ] || die "--targets file not found: $TARGETS"
+    # Keep only targets that actually exist in the panel: a target list built against a
+    # different panel would otherwise fail one accession at a time, deep into the run.
+    grep -Fxf <(cut -f1 "$REF.fai") "$TARGETS" | sort -u > "$ACC_LIST"
+    missing=$(( $(sort -u "$TARGETS" | wc -l) - $(wc -l < "$ACC_LIST") ))
+    [ "$missing" -eq 0 ] || log "warning: $missing target(s) not present in the panel, skipped"
+    [ -s "$ACC_LIST" ] || die "no targets from $TARGETS are present in $REF"
+else
+    cut -f1 "$REF.fai" > "$ACC_LIST"
+fi
 NREF=$(wc -l < "$ACC_LIST")
 log "panel: $NREF reference(s)"
 
@@ -224,6 +320,26 @@ if [ "$PHASE" != align ] && [ -d "$OUTDIR/bam" ]; then
 fi
 
 # ---- RVHaplo ---------------------------------------------------------------
+# RVHaplo is a pinned submodule: jonathan-bravo/RVHaplo, the fork TELSVirus uses. It carries six
+# fixes upstream lacks -- fork/ProcessPool replaced by threads, the binomtest n=0 crash on
+# deletion-only columns, read-graph files truncated rather than appended, the empty-graph check
+# corrected for subgraph mode, empty MCL partitions handled, and medaka's single-haplotype
+# handoff -- so pinning it is what makes a run reproducible instead of dependent on whatever
+# upstream happens to be. The checkout is verified against the recorded pin: a stale submodule
+# would otherwise change results silently, which is the failure mode this whole pipeline keeps
+# running into.
+if [ "$RVHAPLO_DIR" = "$REPO/RVHaplo" ]; then
+    if [ ! -f "$RVHAPLO_DIR/rvhaplo.sh" ]; then
+        log "initialising RVHaplo submodule"
+        git -C "$REPO" submodule update --init --recursive RVHaplo >/dev/null 2>&1 \
+            || die "could not initialise the RVHaplo submodule"
+    fi
+    want=$(git -C "$REPO" rev-parse :RVHaplo 2>/dev/null)
+    have=$(git -C "$RVHAPLO_DIR" rev-parse HEAD 2>/dev/null)
+    if [ -n "$want" ] && [ "$want" != "$have" ]; then
+        die "RVHaplo checkout is $have but the pin is $want -- run: git submodule update --init --recursive"
+    fi
+fi
 [ -f "$RVHAPLO_DIR/rvhaplo.sh" ] || die "$RVHAPLO_DIR does not look like an RVHaplo checkout"
 # --with-binom-guard fixes an upstream crash, it does not retune anything: scipy rejects n=0 in
 # second_binomial, so a single column where every covering read carries a deletion relative to
@@ -251,11 +367,13 @@ count_done() { find "$1" -maxdepth 1 -name '*.done' -printf . 2>/dev/null | wc -
 # with a subshell instead would fork 44k times on every invocation, which on a resume is most of
 # the runtime before any work starts.
 pending() {
-    # Order-preserving set difference. comm would force both sides through sort and throw away
-    # the ACC_LIST ordering, which is the whole point when the list is prioritised by depth.
-    awk 'NR==FNR{d[$0];next} !($0 in d)' \
-        <(find "$1" -maxdepth 1 -name '*.done' -printf '%f\n' 2>/dev/null | sed 's/\.done$//') \
-        "$ACC_LIST"
+    # Order-preserving set difference, done-set read from a file rather than piped into awk.
+    # The obvious `awk 'NR==FNR{d[$0];next} !($0 in d)' done acc` is WRONG here: when the
+    # done-set is empty awk never switches files, treats the accession list as the done-set, and
+    # reports nothing pending -- so a FRESH run would silently do no work at all.
+    local dl="$OUTDIR/panel/.done_$(basename "$1")"
+    find "$1" -maxdepth 1 -name '*.done' -printf '%f\n' 2>/dev/null | sed 's/\.done$//' | sort > "$dl"
+    if [ -s "$dl" ]; then grep -vxF -f "$dl" "$ACC_LIST"; else cat "$ACC_LIST"; fi
 }
 
 status() {

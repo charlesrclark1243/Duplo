@@ -2,8 +2,8 @@
 # =============================================================================
 # rampsim-attempt-2: labeled synthetic dedup-benchmark pipeline.
 #
-# Implements dedup_benchmark_pipeline.md. The difference from the original
-# run_rampsim_pipeline.sh is that this version PRESERVES PROVENANCE: a stable
+# Implements dedup_benchmark_pipeline.md. The difference from the original v1
+# pipeline (TELSVirus-D2C) is that this version PRESERVES PROVENANCE: a stable
 # founder id is stamped onto every RAmpSim fragment (stage 2) and survives every
 # downstream boundary, so a ground-truth table (read -> founder = duplicate
 # family) is produced. Nothing in the original pipeline is modified; the existing
@@ -19,7 +19,14 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TELS="$(cd "$SCRIPT_DIR/.." && pwd)"
+# REPO is the Duplo repo, WORKSPACE its parent -- the same sibling-directory convention
+# run_full_1m.sh uses for its external clones.
+REPO="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+WORKSPACE="$(dirname "$REPO")"
+
+# CHECK_ONLY=1: verify tools, inputs and RAmpSim, write PROVENANCE.txt, then stop before any
+# data is generated. Missing tools are then reported rather than fatal.
+CHECK_ONLY="${CHECK_ONLY:-0}"
 
 # ----- Tool availability check -----
 missing=()
@@ -28,32 +35,32 @@ for tool in minimap2 samtools pbsim python3; do
 done
 if (( ${#missing[@]} > 0 )); then
     echo "ERROR: missing tools: ${missing[*]}" >&2
-    echo "  These live in the benchmark conda env. Activate it first:" >&2
-    echo "      conda env create -f $TELS/environment.yaml   # first time" >&2
+    echo "  They come from the benchmark conda env (pbsim is the 'pbsim3' package there):" >&2
+    echo "      conda env create -f $REPO/experiments/synthetic/environment.yaml   # first time" >&2
     echo "      conda activate ${CONDA_ENV:-duplo-bench}" >&2
-    exit 1
+    [[ "$CHECK_ONLY" == 1 ]] || exit 1
 fi
 
-# ----- Inputs -----
-# Nothing below is hard-coded to one machine: each path is an override with a discoverable
-# default, so this runs from any checkout. REPO is the Duplo repo, WORKSPACE its parent -- the
-# same sibling-directory convention run_full_1m.sh uses for its TELSVirus and TrieDedup clones.
-REPO="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-WORKSPACE="$(dirname "$REPO")"
-
-# RAmpSim is a Rust program, not a conda package. Use a sibling checkout if there is one,
-# otherwise clone and build it -- same treatment as the other external tools.
+# ----- RAmpSim -----
+# A Rust program, not a conda package. Use a sibling checkout if there is one, otherwise clone
+# and build it. RAMPSIM_COMMIT is the upstream commit the archived library (Synth_rampsim_v2)
+# was built from; a clone is checked out there, and an existing checkout is compared to it.
+# NOTE: RAmpSim seeds its RNG from the OS (rand::rng(), no --seed flag), so fragment sampling
+# is not reproducible run to run even at the pinned commit. Treat the archived library as the
+# dataset; this pipeline regenerates one that is statistically, not bytewise, the same.
 RAMPSIM_DIR="${RAMPSIM_DIR:-$WORKSPACE/RAmpSim}"
 RAMPSIM_URL="${RAMPSIM_URL:-https://github.com/az002/RAmpSim.git}"
+RAMPSIM_COMMIT="${RAMPSIM_COMMIT:-34545e1a8075c4d7c26fca7230f9b61b03ba5adc}"
 RAMPSIM="${RAMPSIM:-$RAMPSIM_DIR/target/release/read_sim}"
 if [[ ! -x "$RAMPSIM" ]]; then
     if command -v read_sim >/dev/null 2>&1; then
         RAMPSIM="$(command -v read_sim)"
     else
         if [[ ! -d "$RAMPSIM_DIR" ]]; then
-            echo "RAmpSim not found -> cloning $RAMPSIM_URL to $RAMPSIM_DIR" >&2
-            git clone --depth 1 "$RAMPSIM_URL" "$RAMPSIM_DIR" >&2 \
-                || { echo "ERROR: RAmpSim clone failed. Set RAMPSIM=/path/to/read_sim." >&2; exit 1; }
+            echo "RAmpSim not found -> cloning $RAMPSIM_URL to $RAMPSIM_DIR @ ${RAMPSIM_COMMIT:0:7}" >&2
+            git clone "$RAMPSIM_URL" "$RAMPSIM_DIR" >&2 \
+                && git -C "$RAMPSIM_DIR" checkout -q "$RAMPSIM_COMMIT" \
+                || { echo "ERROR: RAmpSim clone/checkout failed. Set RAMPSIM=/path/to/read_sim." >&2; exit 1; }
         fi
         command -v cargo >/dev/null 2>&1 \
             || { echo "ERROR: cargo (Rust) is required to build RAmpSim, and it is not on PATH." >&2
@@ -64,35 +71,70 @@ if [[ ! -x "$RAMPSIM" ]]; then
         RAMPSIM="$RAMPSIM_DIR/target/release/read_sim"
     fi
 fi
+RAMPSIM_HEAD="$(git -C "$(dirname "$(dirname "$(dirname "$RAMPSIM")")")" rev-parse HEAD 2>/dev/null || echo unknown)"
+[[ "$RAMPSIM_HEAD" == "$RAMPSIM_COMMIT" ]] \
+    || echo "WARNING: RAmpSim at $RAMPSIM is from commit ${RAMPSIM_HEAD:0:7}, not the pinned ${RAMPSIM_COMMIT:0:7}." >&2
 
-# The probe/reference assets live in the TELSVirus tree, not in this repo. Default to the same
-# sibling clone run_full_1m.sh uses; override with ASSETS=/path/to/TELSVirus.
-ASSETS="${ASSETS:-${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus-main}}"
-[[ -d "$ASSETS/rampsim" ]] || for _c in "$WORKSPACE/TELSVirus" "$WORKSPACE/TELSVirus-main"; do
-    [[ -d "$_c/rampsim" ]] && { ASSETS="$_c"; break; }
-done
+# ----- Scripts (all in this directory) -----
+MKABUND="$SCRIPT_DIR/make_abundances.py"            # abundance model (reused unchanged from TELSVirus)
+PCRSIM="$SCRIPT_DIR/pcr_simulator.py"               # Galton-Watson PCR amplifier (reused unchanged)
+ASSIGN="$SCRIPT_DIR/assign_founders.py"             # stage 2: stamp founder ids
+BUILD_TRUTH="$SCRIPT_DIR/build_truth.py"            # stage 5: truth table from the pbsim MAF
+MAKE_OBS="$SCRIPT_DIR/make_obs_family.py"           # stage 5, optional: observational families
+CHECK_ACC="$SCRIPT_DIR/check_accuracy.py"           # post-pbsim accuracy gate
 
-MKABUND="$ASSETS/rampsim/make_abundances.py"        # reused, unchanged
-PCRSIM="$ASSETS/rampsim/pcr_simulator.py"           # reused, unchanged (the amplifier)
-ASSIGN="$SCRIPT_DIR/assign_founders.py"             # new (stage 2)
-BUILD_TRUTH="$SCRIPT_DIR/build_truth.py"            # new (stage 5)
-MAKE_OBS="$SCRIPT_DIR/make_obs_family.py"           # new (stage 5, optional)
-CHECK_ACC="$SCRIPT_DIR/check_accuracy.py"           # new (post-pbsim accuracy gate)
+# ----- Inputs (all in inputs/, verified against inputs/MANIFEST.md5) -----
+# Only the strain table is in git. The viral panel (160 MB) and the host genome (781 MB) are
+# fetched by fetch_inputs.sh. The SHIC30 probe set is PROPRIETARY and never distributed: copy
+# it into inputs/ yourself (gitignored) or point PROBES= at it. Every input, probes included,
+# is still checked against the manifest, because a different file here silently changes what
+# "the synthetic dataset" is.
+INPUTS="${INPUTS:-$SCRIPT_DIR/inputs}"
+PROBES="${PROBES:-$INPUTS/SHIC30_probes.fasta}"                                   # 19,136 x 120 bp baits (proprietary)
+STRAIN_DB="${STRAIN_DB:-$INPUTS/strain_db.tsv}"                                   # accession -> virus/strain
+VIRAL="${VIRAL:-$INPUTS/allvirusgenomes_poly-a_removed_hand_edit.fasta}"          # TELSVirus viral panel
+HOST_GZ="${HOST_GZ:-$INPUTS/GCF_000003025.6_Sscrofa11.1_genomic.fna.gz}"          # Sus scrofa Sscrofa11.1 (NCBI RefSeq)
 
-PROBES="${PROBES:-$ASSETS/rampsim/SHIC30_probes.fasta}"
-VIRAL="${VIRAL:-$ASSETS/resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta}"
-HOST_GZ="${HOST_GZ:-$ASSETS/resources/downloaded_ref_files/Sus_Scrofa_ref_genome.fna.gz}"
-STRAIN_DB="${STRAIN_DB:-$ASSETS/resources/test/strain_db.tsv}"
-
-for f in "$RAMPSIM" "$MKABUND" "$PCRSIM" "$PROBES" "$VIRAL" "$HOST_GZ" "$STRAIN_DB"; do
+for f in "$RAMPSIM" "$MKABUND" "$PCRSIM" "$ASSIGN" "$BUILD_TRUTH" "$MAKE_OBS" "$CHECK_ACC" \
+         "$PROBES" "$STRAIN_DB" "$VIRAL" "$HOST_GZ"; do
     [[ -e "$f" ]] || { echo "ERROR: missing input: $f" >&2
-                       echo "  Set ASSETS=/path/to/TELSVirus (currently '$ASSETS'), or point at" >&2
-                       echo "  the individual file with PROBES=/VIRAL=/HOST_GZ=/STRAIN_DB=." >&2
+                       if [[ "$f" == "$PROBES" ]]; then
+                           echo "  The SHIC30 probe set is proprietary and not distributed with this repo." >&2
+                           echo "  Copy it to $INPUTS/SHIC30_probes.fasta, or set PROBES=/path/to/it." >&2
+                       else
+                           echo "  The viral panel and host genome are not in git:" >&2
+                           echo "      bash $SCRIPT_DIR/fetch_inputs.sh" >&2
+                           echo "  or point at a copy with VIRAL=/HOST_GZ=." >&2
+                       fi
                        exit 1; }
 done
+if [[ "${SKIP_INPUT_CHECK:-0}" != 1 ]]; then
+    echo "Verifying inputs against $INPUTS/MANIFEST.md5 ..."
+    while read -r want name; do
+        case "$name" in
+            SHIC30_probes.fasta) f="$PROBES" ;;   strain_db.tsv)     f="$STRAIN_DB" ;;
+            allvirusgenomes_*)   f="$VIRAL" ;;    GCF_000003025.6_*) f="$HOST_GZ" ;;
+            *) continue ;;
+        esac
+        got="$(md5sum < "$f" | cut -d' ' -f1)"
+        [[ "$got" == "$want" ]] || {
+            echo "ERROR: $f" >&2
+            echo "  md5 $got, expected $want ($name): not the file the archived library was built from." >&2
+            echo "  Re-run fetch_inputs.sh, or SKIP_INPUT_CHECK=1 to generate from a different input on purpose." >&2
+            exit 1; }
+    done < "$INPUTS/MANIFEST.md5"
+    echo "  inputs verified"
+fi
 
 # ----- Outputs -----
 OUT_BASE="${OUT_BASE:-$WORKSPACE/data/Synth_rampsim_v2}"
+# The default is the ARCHIVED library every benchmark, the ANI matrix and the gradient cells were
+# built from, and RAmpSim is unseeded -- overwriting it cannot be undone. Refuse unless asked.
+if [[ -e "$OUT_BASE/founders.fa" && "${FORCE:-0}" != 1 && "$CHECK_ONLY" != 1 ]]; then
+    echo "ERROR: $OUT_BASE already holds a generated library (founders.fa)." >&2
+    echo "  Set OUT_BASE=/new/dir to generate a new one, or FORCE=1 to overwrite it." >&2
+    exit 1
+fi
 mkdir -p "$OUT_BASE"
 THREADS="${THREADS:-8}"
 SEED="${SEED:-42}"
@@ -103,9 +145,42 @@ SEED="${SEED:-42}"
 # floor. 700 keeps the floor low for multi-kb viral genomes.
 FLEN=700
 LOGNORM_SD=0.4
-NFRAG=100000
+NFRAG="${NFRAG:-100000}"   # override only for a smoke test; the archived library used 100000
 SPLIT=0.7
 TEMP=60.0
+NREADS="${NREADS:-1000000}"  # PCR products drawn across all founders (= reads per accuracy level)
+ACCS=(0.90 0.95 0.99) # requested pbsim accuracy levels (dir names: acc090/acc095/acc099)
+
+# ----- Provenance record: what produced this library -----
+# Written before anything runs so a partial run is still attributable. Tool versions, the
+# RAmpSim commit, input checksums and every simulation parameter, in one place.
+{
+    echo "generated:        $(date -Iseconds) on $(hostname)"
+    echo "run_pipeline.sh:  Duplo $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo '?') " \
+         "$(git -C "$REPO" diff --quiet -- "$SCRIPT_DIR" 2>/dev/null && echo clean || echo '(datagen has uncommitted changes)')"
+    echo "rampsim:          $RAMPSIM  commit ${RAMPSIM_HEAD}  (pinned ${RAMPSIM_COMMIT})"
+    echo "                  NOTE: RAmpSim draws its RNG seed from the OS; fragment sampling is not reproducible."
+    for t in minimap2 samtools; do
+        printf "%-18s%s\n" "$t:" "$(command -v $t >/dev/null && $t --version 2>&1 | head -1 || echo MISSING)"
+    done
+    # pbsim has no --version flag; the conda package record carries it.
+    _pb="$(ls "${CONDA_PREFIX:-/nonexistent}"/conda-meta/pbsim3-*.json 2>/dev/null | head -1)"
+    printf "%-18s%s\n" "pbsim:" "$(command -v pbsim >/dev/null || echo MISSING)${_pb:+$(basename "$_pb" .json)}"
+    printf "%-18s%s\n" "python:" "$(python3 -c 'import sys,numpy,Bio; print(f"{sys.version.split()[0]}  numpy {numpy.__version__}  biopython {Bio.__version__}")' 2>&1)"
+    echo "seed:             $SEED   (make_abundances, probe multiplicity, pcr_simulator, pbsim)"
+    echo "rampsim params:   flen=$FLEN lognorm_sd=$LOGNORM_SD nfrag=$NFRAG split=$SPLIT temperature=$TEMP"
+    echo "probe mult:       1 + Poisson(Gamma(shape=0.4, scale=1.5/0.4))   (negative binomial, floored at 1)"
+    echo "pcr:              num_cycles=10 probability=0.9 error_rate=1e-4 num_reads=$NREADS"
+    echo "pbsim:            --strategy templ --method errhmm --errhmm ERRHMM-ONT-HQ.model  accuracy-mean: ${ACCS[*]}"
+    echo "inputs (md5):"
+    sed 's/^/                  /' "$INPUTS/MANIFEST.md5"
+} > "$OUT_BASE/PROVENANCE.txt"
+echo "Wrote $OUT_BASE/PROVENANCE.txt"
+if [[ "$CHECK_ONLY" == 1 ]]; then
+    cat "$OUT_BASE/PROVENANCE.txt"
+    (( ${#missing[@]} > 0 )) && { echo "CHECK_ONLY: missing tools: ${missing[*]}" >&2; exit 1; }
+    echo "CHECK_ONLY=1: all prerequisites present; not generating."; exit 0
+fi
 
 # ----- Step 1: decompress host -----
 HOST="$OUT_BASE/host.fna"
@@ -226,7 +301,6 @@ echo "  stamped $n_founders founders"
 # Output read headers are >F{i}_read{k}: the founder id is the prefix and will
 # survive into pbsim's MAF as the template name.
 PCR_READS="$OUT_BASE/pcr_reads.fa"
-NREADS=1000000
 python3 "$PCRSIM" \
     --input "$FOUNDERS_FA" \
     --output "$PCR_READS" \
@@ -248,7 +322,6 @@ echo "  PCR simulator wrote $(grep -c '^>' "$PCR_READS") reads"
 # or accept the ceiling -- do not mislabel).
 ERRHMM_MODEL="$CONDA_PREFIX/data/ERRHMM-ONT-HQ.model"
 ACC_TOL=0.02          # accuracy gate: fail if realized median is >tol below target
-ACCS=(0.90 0.95 0.99) # requested accuracy levels (dir names: acc090/acc095/acc099)
 [[ -e "$ERRHMM_MODEL" ]] || { echo "ERROR: missing pbsim model: $ERRHMM_MODEL" >&2; exit 1; }
 ACC_FAIL=0
 
@@ -305,6 +378,6 @@ if (( ACC_FAIL )); then
         echo "${RED}WARNING: one or more accuracy levels did NOT match their target (see the"
         echo "         accuracy-gate banners above and acc*/realized_accuracy.tsv). The reads"
         echo "         are noisier than labeled; downstream dedup expectations may be wrong."
-        echo "         Lower the target/model or re-tune thresholds to the realized accuracy.${NC}"
+        echo "         Lower the target/model or report against the realized accuracy.${NC}"
     } >&2
 fi

@@ -19,10 +19,11 @@
 # 900,148 true duplicates. Near-zero rows there are the finding, not a broken harness.
 #
 # Runtime: hours (Duplo ~90 min/accuracy; TLS-BLAT can run overnight+ on 1M reads).
-# The tools run sequentially so they never contend for memory at once.
+# Tools run one at a time; each runs its three accuracies in parallel (except TrieDedup, whose
+# memory use forces one accuracy at a time). --profile sets the core budget.
 #
-#   bash experiments/synthetic/run_full_1m.sh
-#   DATASET=/path/to/Synth_rampsim_v2 CORES=16 bash experiments/synthetic/run_full_1m.sh
+#   bash experiments/synthetic/run_full_1m.sh --profile hpc
+#   DATASET=/path/to/Synth_rampsim_v2 bash experiments/synthetic/run_full_1m.sh
 # =============================================================================
 set -uo pipefail
 
@@ -33,14 +34,23 @@ WORKSPACE="$(dirname "$REPO")"
 # ---- inputs ----------------------------------------------------------------
 DATASET="${DATASET:-$WORKSPACE/data/Synth_rampsim_v2}"   # acc0{90,95,99}/dedup.fq.gz + truth.tsv
 CONDA_ENV="${CONDA_ENV:-duplo-bench}"
-CORES="${CORES:-12}"
-OUTDIR="${OUTDIR:-$REPO/results/full_1m}"
+# --profile local|hpc (default local) fixes every resource setting, so a run is reproducible
+# from the profile name alone:
+#   Duplo, TLS-BLAT   the pipeline's own workflow/profiles/<profile> snakemake profile
+#   Steps 1 and 4     one tool at a time; that tool's per-accuracy jobs run in parallel, each
+#                     TOOL_THREADS wide, at most CORE_BUDGET/TOOL_THREADS at once
+PROFILE="${PROFILE:-local}"
+# --setting loose|moderate|strict (default moderate) fixes every tool parameter; see the table
+# below. Each setting writes under its own $OUTDIR/<setting>/.
+SETTING="${SETTING:-moderate}"
+OUTDIR_ROOT="${OUTDIR:-$REPO/results/full_1m}"
 ACCS=(acc090 acc095 acc099)
 
-# TLS-BLAT is the TELSVirus main-branch pipeline; it is cloned into the workspace root.
-# Deliberately a DEDICATED path, not a working checkout: the branch guard below checks out
-# main, and pointing this at a repo you are editing would switch it under you.
-TELSVIRUS_REPO="${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus-main}"
+# TLS-BLAT is the TELSVirus main-branch pipeline (latest main; blat_clusters_json.patch is
+# written against it), in the workspace root and cloned there if missing. The branch guard below
+# checks out main, so do not point this at a checkout you are working in on another branch.
+# Same path run_gradient.sh uses.
+TELSVIRUS_REPO="${TELSVIRUS_REPO:-$WORKSPACE/TELSVirus}"
 TELSVIRUS_URL="${TELSVIRUS_URL:-https://github.com/jonathan-bravo/TELSVirus.git}"
 export TELSVIRUS_REPO
 
@@ -49,23 +59,15 @@ export TELSVIRUS_REPO
 VIRAL_REF="${VIRAL_REF:-$TELSVIRUS_REPO/resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta}"
 BARCODES="${BARCODES:-$REPO/resources/test/RapidBarcode.fasta}"
 
-# Duplo clustering params per accuracy (DFS coordinate-descent optima).
-declare -A LT=([acc090]=0.045 [acc095]=0.04 [acc099]=0.04)
-declare -A JAC=([acc090]=0.1  [acc095]=0.15 [acc099]=0.15)
-
-# Passed EXPLICITLY rather than inherited from config/config.yaml, so a benchmark run is
-# reproducible from this script alone. Inheriting them silently is how a run once used
-# endpoint_ani_threshold=0.50, which collapses pair F1 to 0.076 -- worse than Picard -- while
-# read F1 rises to 0.94 and looks fine at a glance.
-#
-# endpoint 0.70: the operating point the edlib comparison was run at (acc090 overall pair F1
-# 0.427 with edlib, 0.417 without). NOTE the endpoint sweep's own optimum was 0.75
-# (pair F1 0.463) WITHOUT edlib; 0.75 with edlib is untested.
-ENDPOINT_ANI="${ENDPOINT_ANI:-0.70}"
-# Max edit distance for the edlib re-score of dashing2 candidates, as a fraction of the longer
-# read; also sets that path's edge floor to 1-F. 0.30 => pairs must be >=70% identical. This is
-# the August-11 behaviour, now unconditional, and the knob has never been tuned.
-SEQ_EDIT_FRAC="${SEQ_EDIT_FRAC:-0.30}"
+# ---- tool parameters: --setting ------------------------------------------------
+# The values for each setting (loose / moderate / strict) live in settings.tsv, shared with
+# run_gradient.sh so the two benchmarks can never drift apart; that file documents every column.
+# All Duplo values are passed EXPLICITLY rather than inherited from config/config.yaml, so a run
+# is reproducible from these files alone. Inheriting them silently is how a run once used
+# endpoint_ani_threshold=0.50, which collapses pair F1 to 0.076. Tools with no relevant
+# parameter run under moderate only; loose and strict skip them automatically.
+# shellcheck source=settings.sh
+source "$HERE/settings.sh"
 
 # ---- third-party baselines (Step 4) ----------------------------------------
 # Seven further deduplicators. pbmarkdup is alignment-based but reference-free; the rest are
@@ -73,50 +75,114 @@ SEQ_EDIT_FRAC="${SEQ_EDIT_FRAC:-0.30}"
 # experiments/synthetic/environment.yaml alongside the rest of the benchmark stack.
 # RUN_BASELINES=0 skips the whole step.
 RUN_BASELINES="${RUN_BASELINES:-1}"
-CDHIT_E="${CDHIT_E:-0}"                 # cd-hit-dup max mismatches (its own default)
-CLUMPIFY_SUBS="${CLUMPIFY_SUBS:-2}"     # clumpify max substitutions (its own default)
 CLUMPIFY_MEM="${CLUMPIFY_MEM:-16g}"
 TRIEDEDUP_DIR="${TRIEDEDUP_DIR:-$WORKSPACE/TrieDedup}"
 TRIEDEDUP_URL="${TRIEDEDUP_URL:-https://github.com/lolrenceH/TrieDedup.git}"
 
-# Selective re-runs. --step1-only and --baselines-only each restrict the run to their own step
-# and are STACKABLE; giving both runs Steps 1 and 4 and skips 2 and 3. Whatever is skipped is
-# read back out of SCORES.tsv rather than recomputed, so it cannot be disturbed -- and Duplo and
-# TLS-BLAT, the expensive rows, are never re-scored. Only the selected methods' rows are
-# rewritten; SCORES.txt is regenerated from the merged file and the FULL table (every method) is
-# printed either way.
+# Selective re-runs. --step1-only, --duplo-telsvirus-only and --baselines-only each restrict the run
+# to their own step(s) and are STACKABLE; e.g. giving --step1-only and --baselines-only runs
+# Steps 1 and 4 and skips 2 and 3. Whatever is skipped is read back out of SCORES.tsv rather than
+# recomputed, so it cannot be disturbed. Only the selected methods' rows are rewritten;
+# SCORES.txt is regenerated from the merged file and the FULL table (every method) is printed
+# either way. A selective run therefore needs an existing SCORES.tsv to merge into.
 BASELINES_ONLY="${BASELINES_ONLY:-0}"
 STEP1_ONLY="${STEP1_ONLY:-0}"
-# --exclude: skip named tools entirely. Their EXISTING rows in SCORES.tsv are preserved rather
-# than dropped, so excluding a tool never destroys a result you already have -- it just does not
-# refresh it. Names are the artifact prefixes: pbmarkdup, seqkit, cdhitdup, dupaway, fastx,
-# clumpify, triededup.
+DUPLO_TELSVIRUS_ONLY="${DUPLO_TELSVIRUS_ONLY:-0}"
+# --exclude: skip named tools entirely, in any step. Their EXISTING rows in SCORES.tsv are
+# preserved rather than dropped, so excluding a tool never destroys a result you already have --
+# it just does not refresh it.
 EXCLUDE="${EXCLUDE:-}"
+STEP1_TOOLS=(picard samtools fastdup)
+DUPLO_TELSVIRUS_TOOLS=(duplo telsvirus)
+BASELINE_TOOLS=(pbmarkdup seqkit cdhitdup dupaway fastx clumpify triededup)
+ALL_TOOLS=("${STEP1_TOOLS[@]}" "${DUPLO_TELSVIRUS_TOOLS[@]}" "${BASELINE_TOOLS[@]}")
+ORIG_ARGS=("$@")    # replayed once per setting when --setting names several
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --baselines-only) BASELINES_ONLY=1; shift ;;
-        --step1-only)     STEP1_ONLY=1; shift ;;
-        --exclude)        EXCLUDE="${EXCLUDE:+$EXCLUDE,}$2"; shift 2 ;;
+        --baselines-only)       BASELINES_ONLY=1; shift ;;
+        --step1-only)           STEP1_ONLY=1; shift ;;
+        --duplo-telsvirus-only) DUPLO_TELSVIRUS_ONLY=1; shift ;;
+        --exclude)              EXCLUDE="${EXCLUDE:+$EXCLUDE,}$2"; shift 2 ;;
+        --profile)              PROFILE="$2"; shift 2 ;;
+        --setting)              SETTING="$2"; shift 2 ;;
         -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
                    echo
-                   echo "  --step1-only       re-run only Picard / samtools / FastDup"
-                   echo "  --baselines-only   re-run only the third-party baselines"
-                   echo "                     (stackable; each updates just its own rows in SCORES.tsv)"
-                   echo "  --exclude LIST     skip these tools, e.g. --exclude triededup"
-                   echo "                     (their existing rows are preserved, not dropped)"
+                   echo "  --profile local|hpc     resource profile (default local):"
+                   echo "                            local: pipelines' local profiles; 12 cores, 4-core tool jobs"
+                   echo "                            hpc:   pipelines' hpc profiles;   36 cores, 12-core tool jobs"
+                   echo "  --setting LIST          loose, moderate, strict, a comma list of them, or all"
+                   echo "                          (default moderate; values in settings.tsv). Several run"
+                   echo "                          one after another. loose/strict run only the tools that have one."
+                   echo "  --step1-only            re-run only Picard / samtools / FastDup"
+                   echo "  --duplo-telsvirus-only  re-run only Duplo / TLS-BLAT"
+                   echo "  --baselines-only        re-run only the third-party baselines"
+                   echo "                          (stackable; each updates just its own rows in SCORES.tsv)"
+                   echo "  --exclude LIST          skip these tools, e.g. --exclude triededup,telsvirus"
+                   echo "                          (their existing rows are preserved, not dropped)"
+                   echo "                          names: ${ALL_TOOLS[*]}"
                    exit 0 ;;
         *) echo "Unknown argument: $1" >&2; exit 1 ;;
     esac
 done
+case "$PROFILE" in
+    local) CORE_BUDGET=12; TOOL_THREADS=4 ;;
+    hpc)   CORE_BUDGET=36; TOOL_THREADS=12 ;;
+    *) echo "ERROR: --profile must be 'local' or 'hpc', not '$PROFILE'" >&2; exit 1 ;;
+esac
+MAX_PAR=$(( CORE_BUDGET / TOOL_THREADS ))
+# Both repos keep their profiles at the same relative path.
+SMK_PROFILE="workflow/profiles/$PROFILE"
+# Several settings: run this script once per setting, one after another, with every other
+# argument unchanged. A later --setting overrides an earlier one, so appending it is enough.
+# Every name is checked before any runs: a typo late in the list must not surface hours in.
+_settings="$(expand_settings "$SETTING")" || exit 1
+if [[ "$_settings" == *" "* ]]; then
+    _rc=0
+    for _s in $_settings; do
+        echo "================ setting: $_s ================"
+        SETTING="$_s" bash "${BASH_SOURCE[0]}" "${ORIG_ARGS[@]}" --setting "$_s" || {
+            echo "setting $_s exited with an error" >&2; _rc=1; }
+    done
+    exit $_rc
+fi
+SETTING="$_settings"
+load_setting "$SETTING"
+OUTDIR="$OUTDIR_ROOT/$SETTING"
+RUN_ID="fullbench_$SETTING"
+# Reject unknown --exclude names up front: a typo would otherwise be ignored and the tool would
+# run anyway, possibly for hours.
+for _t in ${EXCLUDE//,/ }; do
+    case " ${ALL_TOOLS[*]} " in *" $_t "*) ;;
+        *) echo "ERROR: --exclude: unknown tool '$_t'. Names: ${ALL_TOOLS[*]}" >&2; exit 1 ;;
+    esac
+done
+if [ "$SETTING" != "moderate" ]; then
+    for _t in "${ALL_TOOLS[@]}"; do
+        case " ${SETTING_TOOLS[*]} " in *" $_t "*) continue ;; esac
+        case ",$EXCLUDE," in *",$_t,"*) ;; *) EXCLUDE="${EXCLUDE:+$EXCLUDE,}$_t" ;; esac
+    done
+fi
 # SELECTIVE means "some steps were explicitly chosen"; anything not chosen is skipped.
 SELECTIVE=0
-[ "$BASELINES_ONLY" = "1" ] || [ "$STEP1_ONLY" = "1" ] && SELECTIVE=1
+if [ "$BASELINES_ONLY" = "1" ] || [ "$STEP1_ONLY" = "1" ] || [ "$DUPLO_TELSVIRUS_ONLY" = "1" ]; then
+    SELECTIVE=1
+fi
 UPDATE_GROUPS=""
 if [ "$STEP1_ONLY" = "1" ]; then UPDATE_GROUPS="markdup"; fi
+if [ "$DUPLO_TELSVIRUS_ONLY" = "1" ]; then UPDATE_GROUPS="${UPDATE_GROUPS:+$UPDATE_GROUPS,}duplo_telsvirus"; fi
 if [ "$BASELINES_ONLY" = "1" ]; then
     RUN_BASELINES=1        # the whole point of the flag
     UPDATE_GROUPS="${UPDATE_GROUPS:+$UPDATE_GROUPS,}baselines"
 fi
+# step_selected 1|23|4 -- true when that step is part of this run (ignoring --exclude)
+step_selected() {
+    [ "$SELECTIVE" != "1" ] && return 0
+    case "$1" in
+        1)  [ "$STEP1_ONLY" = "1" ] ;;
+        23) [ "$DUPLO_TELSVIRUS_ONLY" = "1" ] ;;
+        4)  [ "$BASELINES_ONLY" = "1" ] ;;
+    esac
+}
 
 # Activate $CONDA_ENV, wherever conda lives.
 #
@@ -146,6 +212,24 @@ cd "$REPO"
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 # want_tool <name> -- false when the tool is in --exclude
 want_tool() { case ",$EXCLUDE," in *",$1,"*) return 1 ;; esac; return 0; }
+# per_acc <max_parallel> <fn> -- run `fn <acc>` for every accuracy, at most max_parallel at once,
+# and return only when all of them have finished, so the next tool never overlaps this one.
+per_acc() {
+    local max="$1" fn="$2" acc
+    for acc in "${ACCS[@]}"; do
+        while [ "$(jobs -rp | wc -l)" -ge "$max" ]; do wait -n; done
+        "$fn" "$acc" &
+    done
+    wait
+}
+# The Step 1 markers still wanted, as a comma list for markdup.sh (empty = skip Step 1).
+MARKDUP_TOOLS=""
+for _t in "${STEP1_TOOLS[@]}"; do
+    want_tool "$_t" && MARKDUP_TOOLS="${MARKDUP_TOOLS:+$MARKDUP_TOOLS,}$_t"
+done
+export MARKDUP_TOOLS
+RUN_DUPLO=1
+{ step_selected 23 && want_tool duplo; } || RUN_DUPLO=0
 
 # ---- prerequisites ---------------------------------------------------------
 # DATASET defaults to a sibling of the repo, which is right on a workstation and usually wrong
@@ -160,7 +244,9 @@ for _acc in "${ACCS[@]}"; do
         echo "  DATASET must hold acc0{90,95,99}/{dedup.fq.gz,truth.tsv}." >&2; exit 1; }
 done
 
-if [ ! -d "$TELSVIRUS_REPO" ] && { [ "$SELECTIVE" != "1" ] || [ "$STEP1_ONLY" = "1" ]; }; then
+# The clone supplies both the viral reference (Step 1) and the BLAT pipeline (Step 3).
+if [ ! -d "$TELSVIRUS_REPO" ] && { { step_selected 1 && [ -n "$MARKDUP_TOOLS" ]; } \
+                                   || { step_selected 23 && want_tool telsvirus; }; }; then
   log "cloning TELSVirus (TLS-BLAT baseline + viral panel) -> $TELSVIRUS_REPO"
   if git clone --branch main "$TELSVIRUS_URL" "$TELSVIRUS_REPO"; then
     # The viral panel is git-lfs tracked (*.fasta in .gitattributes). A plain clone leaves a
@@ -177,7 +263,7 @@ fi
 
 RUN_BLAT=1
 [ -d "$TELSVIRUS_REPO" ] || RUN_BLAT=0
-[ "$SELECTIVE" = "1" ] && RUN_BLAT=0
+{ step_selected 23 && want_tool telsvirus; } || RUN_BLAT=0
 
 # TLS-BLAT is the MAIN-branch pipeline. The clone above is skipped when the directory already
 # exists, so this can resolve to a checkout sitting on some other branch -- and on a
@@ -218,7 +304,7 @@ fi
 # baselines read the FASTQ directly -- so a --baselines-only run must not be blocked by it.
 RUN_MARKDUP=1
 _NEED_REF=0
-{ [ "$SELECTIVE" != "1" ] || [ "$STEP1_ONLY" = "1" ]; } && _NEED_REF=1
+{ step_selected 1 && [ -n "$MARKDUP_TOOLS" ]; } && _NEED_REF=1
 if [ "$_NEED_REF" = "0" ]; then
   RUN_MARKDUP=0        # Step 1 is not running; the reference is irrelevant
 elif [ ! -f "$VIRAL_REF" ]; then
@@ -236,14 +322,18 @@ fi
 
 READS="$OUTDIR/reads"
 MARKDUP_DIR="$OUTDIR/markdup"
-DUPLO_DIR="$REPO/results/full_1m_duplo/fullbench"
-BLAT_DIR="$TELSVIRUS_REPO/results/full_1m_blat/fullbench"
+DUPLO_DIR="$REPO/results/full_1m_duplo/$RUN_ID"
+BLAT_DIR="$TELSVIRUS_REPO/results/full_1m_blat/$RUN_ID"
 BASELINES_DIR="$OUTDIR/baselines"
 mkdir -p "$READS" "$MARKDUP_DIR"
 
 # ----------------------------------------------------------------------------
 # Step 0: one sample dir per accuracy, as the pipeline expects.
 # ----------------------------------------------------------------------------
+log "Setting: $SETTING (Duplo length_tol=$LENGTH_TOL jaccard=$SEQ_JACCARD" \
+    "seq_edit_frac=$SEQ_EDIT_FRAC endpoint_ani=$ENDPOINT_ANI; TLS-BLAT $BLAT_SIMILARITY;" \
+    "clumpify subs=$CLUMPIFY_SUBS; cd-hit-dup -e $CDHIT_E; fastq-dupaway $DUPAWAY_COMPARE) -> $OUTDIR"
+[ -n "$EXCLUDE" ] && log "Excluded: $EXCLUDE"
 log "Step 0: reads dir -> $READS"
 for acc in "${ACCS[@]}"; do
   mkdir -p "$READS/$acc"
@@ -253,15 +343,31 @@ done
 # ----------------------------------------------------------------------------
 # Step 1: Picard MarkDuplicates + samtools markdup (align to the viral ref, mark).
 # ----------------------------------------------------------------------------
-if [ "$RUN_MARKDUP" = "1" ] && { [ "$SELECTIVE" != "1" ] || [ "$STEP1_ONLY" = "1" ]; }; then
-  log "Step 1: Picard + samtools + FastDup"
-  for acc in "${ACCS[@]}"; do
-    log "  markdup $acc"
-    bash "$HERE/markdup.sh" "$DATASET/$acc/dedup.fq.gz" "$MARKDUP_DIR/$acc" "$VIRAL_REF" \
-      || log "  markdup $acc FAILED"
+# md_<phase> <acc> -- one markdup.sh phase for one accuracy (run via per_acc).
+md_phase() {
+  THREADS="$TOOL_THREADS" bash "$HERE/markdup.sh" "$DATASET/$2/dedup.fq.gz" "$MARKDUP_DIR/$2" \
+      "$VIRAL_REF" "$1" || log "  $1 $2 FAILED"
+}
+md_align()    { md_phase align "$1"; }
+md_picard()   { md_phase picard "$1"; }
+md_samtools() { md_phase samtools "$1"; }
+md_fastdup()  { md_phase fastdup "$1"; }
+
+if [ "$RUN_MARKDUP" = "1" ]; then
+  log "Step 1: coordinate markers ($MARKDUP_TOOLS; $MAX_PAR x $TOOL_THREADS threads)"
+  # The index is shared by every accuracy, so build it once before aligning in parallel.
+  bash "$HERE/markdup.sh" - - "$VIRAL_REF" index || log "  minimap2 index FAILED"
+  log "  align"
+  per_acc "$MAX_PAR" md_align
+  for t in "${STEP1_TOOLS[@]}"; do
+    want_tool "$t" || continue
+    log "  $t"
+    per_acc "$MAX_PAR" "md_$t"
   done
-elif [ "$SELECTIVE" = "1" ]; then
+elif ! step_selected 1; then
   log "Step 1: SKIPPED (not selected)"
+elif [ -z "$MARKDUP_TOOLS" ]; then
+  log "Step 1: SKIPPED (--exclude)"
 else
   log "Step 1: SKIPPED (no viral reference)"
 fi
@@ -269,20 +375,22 @@ fi
 # ----------------------------------------------------------------------------
 # Step 2: Duplo.
 # ----------------------------------------------------------------------------
-if [ "$SELECTIVE" = "1" ]; then
+if ! step_selected 23; then
   log "Step 2: SKIPPED (not selected)"
+elif [ "$RUN_DUPLO" != "1" ]; then
+  log "Step 2: SKIPPED (--exclude)"
 else
 log "Step 2: Duplo"
 for acc in "${ACCS[@]}"; do
-  log "  Duplo $acc (length_tol=${LT[$acc]} jaccard=${JAC[$acc]} seq_edit_frac=$SEQ_EDIT_FRAC endpoint_ani=$ENDPOINT_ANI)"
-  snakemake --config \
-      reads="$READS" output="$REPO/results/full_1m_duplo/" run_id=fullbench \
+  log "  Duplo $acc (length_tol=$LENGTH_TOL jaccard=$SEQ_JACCARD seq_edit_frac=$SEQ_EDIT_FRAC endpoint_ani=$ENDPOINT_ANI)"
+  snakemake --profile "$SMK_PROFILE" --config \
+      reads="$READS" output="$REPO/results/full_1m_duplo/" run_id="$RUN_ID" \
       barcodes="$BARCODES" crop_len=37 \
-      length_tol="${LT[$acc]}" seq_jaccard_threshold="${JAC[$acc]}" \
+      length_tol="$LENGTH_TOL" seq_jaccard_threshold="$SEQ_JACCARD" \
       seq_edit_frac="$SEQ_EDIT_FRAC" \
       endpoint_ani_threshold="$ENDPOINT_ANI" \
-      --cores "$CORES" --nolock \
-      "$REPO/results/full_1m_duplo/fullbench/${acc}_clusters.json" \
+      --nolock \
+      "$DUPLO_DIR/${acc}_clusters.json" \
     || log "  Duplo $acc FAILED"
 done
 fi
@@ -295,7 +403,7 @@ if [ "$RUN_BLAT" = "1" ]; then
   BLAT_CFG="$OUTDIR/blat_config.yaml"
   cat > "$BLAT_CFG" <<EOF
 email: ""
-run_id: "fullbench"
+run_id: "$RUN_ID"
 output: "results/full_1m_blat/"
 host_organism: "Sus Scrofa"
 host_genome: ""
@@ -305,17 +413,25 @@ barcodes: "$BARCODES"
 reads: "$READS"
 crop_len: 37
 sftclp_cutoff: 0.5
-silimarity_threshold: 0.82
+similarity_threshold: $BLAT_SIMILARITY
+blat_fast_map: true
 EOF
+  # similarity_threshold comes from --setting (moderate = TELSVirus's own default, 0.90), the same
+  # for every accuracy, and is written out so the run does not depend on TELSVirus's
+  # config/config.yaml staying unchanged. Earlier runs used 0.82, for no recorded reason. The key
+  # was spelled silimarity_threshold before TELSVirus main renamed it; the old spelling would now
+  # be ignored in favour of the repo default. blat_fast_map pins the -fastMap BLAT always used.
   for acc in "${ACCS[@]}"; do
     log "  BLAT $acc"
-    ( cd "$TELSVIRUS_REPO" && snakemake --profile workflow/profiles/local/ \
+    ( cd "$TELSVIRUS_REPO" && snakemake --profile "$SMK_PROFILE" \
         --configfile "$BLAT_CFG" --nolock \
-        "results/full_1m_blat/fullbench/${acc}_clusters.json" ) \
+        "results/full_1m_blat/$RUN_ID/${acc}_clusters.json" ) \
       || log "  BLAT $acc FAILED"
   done
-elif [ "$SELECTIVE" = "1" ]; then
+elif ! step_selected 23; then
   log "Step 3: SKIPPED (not selected)"
+elif ! want_tool telsvirus; then
+  log "Step 3: SKIPPED (--exclude)"
 else
   log "Step 3: SKIPPED (no TELSVirus clone)"
 fi
@@ -343,151 +459,167 @@ fi
 #
 # ----------------------------------------------------------------------------
 ADAPT="$HERE/baselines/adapters.py"
-if [ "$RUN_BASELINES" = "1" ] && { [ "$SELECTIVE" != "1" ] || [ "$BASELINES_ONLY" = "1" ]; }; then
+step_selected 4 || RUN_BASELINES=0
+_WANT_BASELINES=0
+for _t in "${BASELINE_TOOLS[@]}"; do want_tool "$_t" && _WANT_BASELINES=1; done
+if [ "$RUN_BASELINES" = "1" ] && [ "$_WANT_BASELINES" = "0" ]; then
+  log "Step 4: every baseline is excluded"
+  RUN_BASELINES=0
+fi
+if [ "$RUN_BASELINES" = "1" ]; then
   log "Step 4: third-party baselines"
-  for b in seqkit cd-hit-dup fastq-dupaway fastx_collapser clumpify.sh pbmarkdup; do
+  # Only the binaries of tools that will actually run (TrieDedup is cloned, not on PATH).
+  for pair in seqkit:seqkit cdhitdup:cd-hit-dup dupaway:fastq-dupaway fastx:fastx_collapser \
+              clumpify:clumpify.sh pbmarkdup:pbmarkdup; do
+    want_tool "${pair%%:*}" || continue
+    b="${pair#*:}"
     command -v "$b" >/dev/null || { log "  $b not on PATH - skipping baselines"
       log "  update the env: conda env update -f $HERE/environment.yaml"; RUN_BASELINES=0; break; }
   done
 fi
 
+# Per-accuracy working copy and normalised FASTQ (set by bl_paths in each baseline function).
+bl_paths() { WORK="$BASELINES_DIR/work_$1"; FQ="$WORK/${1}_norm.fastq"; }
+
+# ~1.2% of RAmpSim reads carry IUPAC ambiguity codes (R/Y/M/W/K/S) inherited from the real
+# viral genomes. fastx_collapser rejects any non-ACGTN base and aborts mid-file, so every
+# baseline gets the SAME IUPAC->N normalised copy and the comparison stays like-for-like.
+# This matters most for TrieDedup, whose premise is that N matches any base: it sees
+# slightly more matchable reads here than it would on the raw input.
+bl_normalise() {
+  local acc="$1"; bl_paths "$acc"; mkdir -p "$WORK"
+  if [ ! -s "$FQ" ]; then
+    log "  $acc: normalising IUPAC ambiguity codes -> N"
+    zcat "$DATASET/$acc/dedup.fq.gz" \
+      | awk 'NR%4==2 { gsub(/[^ACGTNacgtn]/, "N") } { print }' > "$FQ.tmp" && mv "$FQ.tmp" "$FQ"
+  fi
+}
+
+# pbmarkdup, PacBio's reference-free duplicate marker. It is the closest baseline to Duplo
+# in approach -- its documented scheme compares reads of similar length, checks minimiser
+# similarity, aligns the first and last 250bp in both directions, and clusters -- and it
+# names the representative of every duplicate in the read itself
+# (DUPLICATE=<rep> DS=<count>), so it yields a native partition.
+#
+# SCOPE: documented for HiFi reads ("pbmarkdup takes ... HiFi reads"), and explicitly not
+# CLR. acc099 is HiFi-grade; acc090 and acc095 are below that accuracy, so its rows there
+# are outside its stated design range and should be read as such.
+#
+# The output extension must be .bam/.xml/.fa.gz/.fq.gz -- a plain .fastq is rejected.
+bl_pbmarkdup() {
+  local acc="$1"; bl_paths "$acc"
+  rm -f "$WORK/pbmarkdup_out.fq.gz"
+  if pbmarkdup "$FQ" "$WORK/pbmarkdup_out.fq.gz" --clobber -j "$TOOL_THREADS" \
+       > "$WORK/pbmarkdup.log" 2>&1 && [ -s "$WORK/pbmarkdup_out.fq.gz" ]; then
+    python3 "$ADAPT" --tool pbmarkdup --reads "$FQ" --marked "$WORK/pbmarkdup_out.fq.gz" \
+        --out-prefix "$BASELINES_DIR/${acc}_pbmarkdup" || log "    $acc pbmarkdup adapter FAILED"
+  else
+    log "    $acc pbmarkdup FAILED on this dataset - no rows will be scored for it"
+    log "    (see $WORK/pbmarkdup.log)"
+  fi
+}
+
+# Run at seqkit's own defaults, which compare both strands. An earlier version passed -P to
+# restrict it to the forward strand so it matched the other exact-match tools, but on this
+# data reverse-complement matching finds exactly 0 additional duplicates (measured: 4391
+# either way over 50k reads) -- RAmpSim emits reads in a consistent orientation. The flag
+# bought nothing and only added an unexplained deviation to the method record.
+bl_seqkit() {
+  local acc="$1"; bl_paths "$acc"
+  seqkit rmdup -j "$TOOL_THREADS" -s -D "$WORK/seqkit_dup.txt" -o "$WORK/seqkit_out.fq" "$FQ" \
+      > "$WORK/seqkit.log" 2>&1
+  # seqkit omits its -D file entirely when nothing is duplicated -- a valid "0
+  # duplicates" result, not a failure. Make sure it exists for the adapter.
+  [ -f "$WORK/seqkit_dup.txt" ] || : > "$WORK/seqkit_dup.txt"
+  python3 "$ADAPT" --tool seqkit --reads "$FQ" --native "$WORK/seqkit_dup.txt" \
+      --out-prefix "$BASELINES_DIR/${acc}_seqkit" || log "    $acc seqkit adapter FAILED"
+}
+
+bl_cdhitdup() {
+  local acc="$1"; bl_paths "$acc"
+  cd-hit-dup -i "$FQ" -o "$WORK/cdhit_out.fq" -e "$CDHIT_E" > "$WORK/cdhit.log" 2>&1
+  python3 "$ADAPT" --tool cdhitdup --reads "$FQ" --native "$WORK/cdhit_out.fq.clstr" \
+      --out-prefix "$BASELINES_DIR/${acc}_cdhitdup" || log "    $acc cd-hit-dup adapter FAILED"
+}
+
+bl_dupaway() {
+  local acc="$1"; bl_paths "$acc"
+  fastq-dupaway -i "$FQ" -o "$WORK/dupaway_out.fq" --format fastq \
+      --compare-seq "$DUPAWAY_COMPARE" > "$WORK/dupaway.log" 2>&1
+  python3 "$ADAPT" --tool dupaway --reads "$FQ" --survivors "$WORK/dupaway_out.fq" \
+      --out-prefix "$BASELINES_DIR/${acc}_dupaway" || log "    $acc dupaway adapter FAILED"
+}
+
+bl_fastx() {
+  local acc="$1"; bl_paths "$acc"
+  fastx_collapser -i "$FQ" -o "$WORK/fastx_out.fa" -Q33 > "$WORK/fastx.log" 2>&1
+  python3 "$ADAPT" --tool fastx --reads "$FQ" --survivors "$WORK/fastx_out.fa" \
+      --out-prefix "$BASELINES_DIR/${acc}_fastx" || log "    $acc fastx adapter FAILED"
+}
+
+bl_clumpify() {
+  local acc="$1"; bl_paths "$acc"
+  clumpify.sh -Xmx"$CLUMPIFY_MEM" in="$FQ" out="$WORK/clumpify_marked.fq" \
+      markduplicates=t subs="$CLUMPIFY_SUBS" threads="$TOOL_THREADS" > "$WORK/clumpify.log" 2>&1
+  python3 "$ADAPT" --tool clumpify --reads "$FQ" --marked "$WORK/clumpify_marked.fq" \
+      --out-prefix "$BASELINES_DIR/${acc}_clumpify" || log "    $acc clumpify adapter FAILED"
+}
+
+# TrieDedup, on the WHOLE file, using the C++ implementation.
+#
+# Not per length bin: whether the trie can merge reads of unequal length is not stated in
+# the paper or the tool's docs, so binning by length cannot be justified as lossless and
+# would risk suppressing merges the tool would otherwise make.
+#
+# 'cpp' rather than 'python': the Python trie recurses once per base and dies with
+# RecursionError on any read longer than Python's 1000-frame limit, which is 16% of reads
+# here. Both implementations ship with the tool and support the same uniq2dup output.
+#
+# If it cannot process the dataset (its paper reports ~32x the memory of pairwise
+# comparison), that is reported as a failure rather than worked around. That memory is also
+# why it alone runs one accuracy at a time.
+bl_triededup() {
+  local acc="$1"; bl_paths "$acc"
+  # TrieDedupWrapper SKIPS its run and exits 0 when the output already exists and is >=100
+  # bytes (a resume feature), so a stale file would be silently reused.
+  rm -f "$WORK/triededup_uniq2dup.txt"
+  if ( cd "$TRIEDEDUP_DIR" && python3 TrieDedupWrapper.py cpp trie "$FQ" \
+         uniq2dup "$WORK/triededup_uniq2dup.txt" ) > "$WORK/triededup.log" 2>&1 \
+     && [ -s "$WORK/triededup_uniq2dup.txt" ]; then
+    python3 "$ADAPT" --tool triededup --reads "$FQ" \
+        --native "$WORK/triededup_uniq2dup.txt" \
+        --out-prefix "$BASELINES_DIR/${acc}_triededup" || log "    $acc triededup adapter FAILED"
+  else
+    log "    $acc TrieDedup FAILED on this dataset - no rows will be scored for it"
+    log "    (see $WORK/triededup.log)"
+  fi
+}
+
 if [ "$RUN_BASELINES" = "1" ]; then
   mkdir -p "$BASELINES_DIR"
-  for acc in "${ACCS[@]}"; do
-    WORK="$BASELINES_DIR/work_$acc"; mkdir -p "$WORK"
-
-    # ~1.2% of RAmpSim reads carry IUPAC ambiguity codes (R/Y/M/W/K/S) inherited from the real
-    # viral genomes. fastx_collapser rejects any non-ACGTN base and aborts mid-file, so every
-    # baseline gets the SAME IUPAC->N normalised copy and the comparison stays like-for-like.
-    # This matters most for TrieDedup, whose premise is that N matches any base: it sees
-    # slightly more matchable reads here than it would on the raw input.
-    FQ="$WORK/${acc}_norm.fastq"
-    if [ ! -s "$FQ" ]; then
-      log "  $acc: normalising IUPAC ambiguity codes -> N"
-      zcat "$DATASET/$acc/dedup.fq.gz" \
-        | awk 'NR%4==2 { gsub(/[^ACGTNacgtn]/, "N") } { print }' > "$FQ"
-    fi
-
-    # Run at seqkit's own defaults, which compare both strands. An earlier version passed -P to
-    # restrict it to the forward strand so it matched the other exact-match tools, but on this
-    # data reverse-complement matching finds exactly 0 additional duplicates (measured: 4391
-    # either way over 50k reads) -- RAmpSim emits reads in a consistent orientation. The flag
-    # bought nothing and only added an unexplained deviation to the method record.
-    # pbmarkdup, PacBio's reference-free duplicate marker. It is the closest baseline to Duplo
-    # in approach -- its documented scheme compares reads of similar length, checks minimiser
-    # similarity, aligns the first and last 250bp in both directions, and clusters -- and it
-    # names the representative of every duplicate in the read itself
-    # (DUPLICATE=<rep> DS=<count>), so it yields a native partition.
-    #
-    # SCOPE: documented for HiFi reads ("pbmarkdup takes ... HiFi reads"), and explicitly not
-    # CLR. acc099 is HiFi-grade; acc090 and acc095 are below that accuracy, so its rows there
-    # are outside its stated design range and should be read as such.
-    #
-    # The output extension must be .bam/.xml/.fa.gz/.fq.gz -- a plain .fastq is rejected.
-    if want_tool pbmarkdup; then
-      log "  $acc [1/7] pbmarkdup"
-      rm -f "$WORK/pbmarkdup_out.fq.gz"
-      if pbmarkdup "$FQ" "$WORK/pbmarkdup_out.fq.gz" --clobber -j "$CORES" \
-           > "$WORK/pbmarkdup.log" 2>&1 && [ -s "$WORK/pbmarkdup_out.fq.gz" ]; then
-        python3 "$ADAPT" --tool pbmarkdup --reads "$FQ" --marked "$WORK/pbmarkdup_out.fq.gz" \
-            --out-prefix "$BASELINES_DIR/${acc}_pbmarkdup" || log "    pbmarkdup adapter FAILED"
-      else
-        log "    pbmarkdup FAILED on this dataset - no rows will be scored for it"
-        log "    (see $WORK/pbmarkdup.log)"
-      fi
+  log "  normalising inputs"
+  per_acc "$MAX_PAR" bl_normalise
+  if want_tool triededup && [ ! -d "$TRIEDEDUP_DIR" ]; then
+    log "  cloning $TRIEDEDUP_URL"
+    git clone --depth 1 "$TRIEDEDUP_URL" "$TRIEDEDUP_DIR" >/dev/null 2>&1 || log "    clone FAILED"
+  fi
+  n=0
+  for t in "${BASELINE_TOOLS[@]}"; do
+    n=$((n + 1))
+    if ! want_tool "$t"; then log "  [$n/7] $t SKIPPED (--exclude)"; continue; fi
+    case "$t" in
+      cdhitdup)  log "  [$n/7] cd-hit-dup (-e $CDHIT_E)" ;;
+      clumpify)  log "  [$n/7] clumpify (subs=$CLUMPIFY_SUBS)" ;;
+      dupaway)   log "  [$n/7] dupaway (--compare-seq $DUPAWAY_COMPARE)" ;;
+      triededup) log "  [$n/7] TrieDedup (cpp, whole file, one accuracy at a time)" ;;
+      *)         log "  [$n/7] $t" ;;
+    esac
+    if [ "$t" = "triededup" ]; then
+      [ -d "$TRIEDEDUP_DIR" ] || { log "    no TrieDedup clone - skipped"; continue; }
+      per_acc 1 bl_triededup
     else
-      log "  $acc pbmarkdup SKIPPED (--exclude)"
+      per_acc "$MAX_PAR" "bl_$t"
     fi
-
-    if want_tool seqkit; then
-      log "  $acc [2/7] seqkit rmdup"
-      seqkit rmdup -s -D "$WORK/seqkit_dup.txt" -o "$WORK/seqkit_out.fq" "$FQ" 2>&1 | tail -1
-      # seqkit omits its -D file entirely when nothing is duplicated -- a valid "0
-      # duplicates" result, not a failure. Make sure it exists for the adapter.
-      [ -f "$WORK/seqkit_dup.txt" ] || : > "$WORK/seqkit_dup.txt"
-      python3 "$ADAPT" --tool seqkit --reads "$FQ" --native "$WORK/seqkit_dup.txt" \
-          --out-prefix "$BASELINES_DIR/${acc}_seqkit" || log "    seqkit adapter FAILED"
-    else
-      log "  $acc seqkit SKIPPED (--exclude)"
-    fi
-
-    if want_tool cdhitdup; then
-      log "  $acc [3/7] cd-hit-dup (-e $CDHIT_E)"
-      cd-hit-dup -i "$FQ" -o "$WORK/cdhit_out.fq" -e "$CDHIT_E" > "$WORK/cdhit.log" 2>&1
-      python3 "$ADAPT" --tool cdhitdup --reads "$FQ" --native "$WORK/cdhit_out.fq.clstr" \
-          --out-prefix "$BASELINES_DIR/${acc}_cdhitdup" || log "    cd-hit-dup adapter FAILED"
-    else
-      log "  $acc cdhitdup SKIPPED (--exclude)"
-    fi
-
-    if want_tool dupaway; then
-      log "  $acc [4/7] fastq-dupaway"
-      fastq-dupaway -i "$FQ" -o "$WORK/dupaway_out.fq" --format fastq \
-          --compare-seq tight > "$WORK/dupaway.log" 2>&1
-      python3 "$ADAPT" --tool dupaway --reads "$FQ" --survivors "$WORK/dupaway_out.fq" \
-          --out-prefix "$BASELINES_DIR/${acc}_dupaway" || log "    dupaway adapter FAILED"
-    else
-      log "  $acc dupaway SKIPPED (--exclude)"
-    fi
-
-    if want_tool fastx; then
-      log "  $acc [5/7] fastx_collapser"
-      fastx_collapser -i "$FQ" -o "$WORK/fastx_out.fa" -Q33 > "$WORK/fastx.log" 2>&1
-      python3 "$ADAPT" --tool fastx --reads "$FQ" --survivors "$WORK/fastx_out.fa" \
-          --out-prefix "$BASELINES_DIR/${acc}_fastx" || log "    fastx adapter FAILED"
-    else
-      log "  $acc fastx SKIPPED (--exclude)"
-    fi
-
-    if want_tool clumpify; then
-      log "  $acc [6/7] clumpify (subs=$CLUMPIFY_SUBS)"
-      clumpify.sh -Xmx"$CLUMPIFY_MEM" in="$FQ" out="$WORK/clumpify_marked.fq" \
-          markduplicates=t subs="$CLUMPIFY_SUBS" threads="$CORES" > "$WORK/clumpify.log" 2>&1
-      python3 "$ADAPT" --tool clumpify --reads "$FQ" --marked "$WORK/clumpify_marked.fq" \
-          --out-prefix "$BASELINES_DIR/${acc}_clumpify" || log "    clumpify adapter FAILED"
-
-      # TrieDedup, on the WHOLE file, using the C++ implementation.
-      #
-      # Not per length bin: whether the trie can merge reads of unequal length is not stated in
-      # the paper or the tool's docs, so binning by length cannot be justified as lossless and
-      # would risk suppressing merges the tool would otherwise make.
-      #
-      # 'cpp' rather than 'python': the Python trie recurses once per base and dies with
-      # RecursionError on any read longer than Python's 1000-frame limit, which is 16% of reads
-      # here. Both implementations ship with the tool and support the same uniq2dup output.
-      #
-      # If it cannot process the dataset (its paper reports ~32x the memory of pairwise
-      # comparison), that is reported as a failure rather than worked around.
-    else
-      log "  $acc clumpify SKIPPED (--exclude)"
-    fi
-
-    if want_tool triededup; then
-      log "  $acc [7/7] TrieDedup (cpp, whole file -- see comment)"
-      if [ ! -d "$TRIEDEDUP_DIR" ]; then
-        log "    cloning $TRIEDEDUP_URL"
-        git clone --depth 1 "$TRIEDEDUP_URL" "$TRIEDEDUP_DIR" >/dev/null 2>&1 \
-          || log "    clone FAILED"
-      fi
-      if [ -d "$TRIEDEDUP_DIR" ]; then
-        # TrieDedupWrapper SKIPS its run and exits 0 when the output already exists and is >=100
-        # bytes (a resume feature), so a stale file would be silently reused.
-        rm -f "$WORK/triededup_uniq2dup.txt"
-        if ( cd "$TRIEDEDUP_DIR" && python3 TrieDedupWrapper.py cpp trie "$FQ" \
-               uniq2dup "$WORK/triededup_uniq2dup.txt" ) > "$WORK/triededup.log" 2>&1 \
-           && [ -s "$WORK/triededup_uniq2dup.txt" ]; then
-          python3 "$ADAPT" --tool triededup --reads "$FQ" \
-              --native "$WORK/triededup_uniq2dup.txt" \
-              --out-prefix "$BASELINES_DIR/${acc}_triededup" || log "    triededup adapter FAILED"
-        else
-          log "    TrieDedup FAILED on this dataset - no rows will be scored for it"
-          log "    (see $WORK/triededup.log)"
-        fi
-      fi
-    else
-      log "  $acc triededup SKIPPED (--exclude)"
-    fi
-
   done
 else
   log "Step 4: baselines SKIPPED"
@@ -509,6 +641,7 @@ if [ "$SELECTIVE" = "1" ]; then
     --dataset "$DATASET" \
     --markdup-dir "$MARKDUP_DIR" \
     --duplo-dir "$DUPLO_DIR" \
+    --blat-dir "$([ "$RUN_BLAT" = "1" ] && echo "$BLAT_DIR")" \
     --baselines-dir "$BASELINES_DIR" \
     --tsv "$OUTDIR/SCORES.tsv" \
     --update "$UPDATE_GROUPS" \

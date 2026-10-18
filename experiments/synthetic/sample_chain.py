@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Single-linkage banded CHAIN parent selection -- NO sampling (full pool).
 
-Walk a pointer through the full 99,656-parent pool via the precomputed uint8 ANI
+Walk a pointer through the full parent pool via the precomputed uint8 ANI
 matrix. Each step: from the pointer p, find candidates whose ANI to the last `nback`
 members is in the band [y, y+band]; among those, pick the one with MINIMUM ANI to the
 pointer; add it and move the pointer to it. Grow to 100, multi-restart, keep the longest
-chain. Only consecutive pairs are constrained. Sweeps y over mean +/- 4 sigma.
+chain. Only consecutive pairs are constrained. Sweeps y over mean +/- 4 sigma, where the
+mean and sigma are computed from the matrix itself (all TELSEQ founder pairs), so the grid
+follows whatever library it is run on.
 
   python3 sample_chain.py --seeds 0-9 --band 0.1 --nback 1 [--select-only]
 """
@@ -13,6 +15,7 @@ import argparse, os, sys, random
 from argparse import Namespace
 import numpy as np
 import parent_select as fs
+KEEP_ABOVE = -1.0
 import sweep_grid as sfg
 
 # Data paths come from the environment so run_gradient.sh's BASE/U8/CHAIN actually reach the
@@ -27,8 +30,45 @@ FA, TSV = f"{DATA}/founders.fa", f"{DATA}/founders.tsv"
 SIZE_TRUTH = f"{DATA}/acc090/truth.tsv"
 U8 = os.environ.get("U8", f"{_DEFAULT_DATA}/founder_ani_u8.npy")
 IDS = os.environ.get("ANI_IDS", f"{_DEFAULT_DATA}/founder_ani_matrix.tsv.ids")
-MEAN, STD = 0.449, 0.064
-GRID = [round(MEAN + 0.5 * k * STD, 3) for k in range(-8, 9)]   # mean +/- 4 sigma
+
+
+def ani_moments(M, ids, ftype, chunk=512):
+    """Mean and SD of pairwise parent ANI over every pair of TELSEQ (on-target) founders.
+
+    Computed exactly from the uint8 matrix rather than hard-coded, so the grid is centred on the
+    library actually loaded -- RAmpSim is unseeded, so each regenerated library differs slightly.
+    TELSEQ only, as before: background (host) fragments are not what the gradient is about. The
+    matrix is symmetric, so the mean over ordered off-diagonal pairs equals the mean over
+    unordered ones; the diagonal (255 = 1.0) is subtracted out. Streams in row chunks to keep
+    memory to a few hundred MB on top of the matrix."""
+    sel = np.array([i for i, f in enumerate(ids) if ftype.get(f) == "TELSEQ"], dtype=np.int64)
+    n = sel.size
+    if n < 2:
+        raise SystemExit(f"ani_moments: only {n} TELSEQ founders in the matrix")
+    s = s2 = 0
+    for a in range(0, n, chunk):
+        block = M[sel[a:a + chunk]][:, sel].astype(np.uint32)
+        s += int(block.sum(dtype=np.int64))
+        s2 += int((block * block).sum(dtype=np.int64))
+    s -= n * 255                                  # drop the diagonal
+    s2 -= n * 255 * 255
+    npairs = n * (n - 1)
+    mean = s / (255.0 * npairs)
+    var = s2 / (255.0 ** 2 * npairs) - mean ** 2
+    return mean, float(np.sqrt(max(var, 0.0))), n
+
+
+def make_grid(mean, std, full_range=False):
+    """y floors at mean - 4 sigma up to mean + GRID_KMAX/2 sigma in half-sigma steps (GRID_KMAX
+    defaults to 8, i.e. mean +/- 4 sigma, 17 points). Extra floors are only ever appended above,
+    so for each seed the walks at the original floors draw the same random numbers as before and
+    reproduce the original cells. With full_range, every half-sigma step whose floor lies in
+    [0, 1], to find where chains stop being constructible."""
+    if not full_range:
+        kmax = int(os.environ.get("GRID_KMAX", "8"))
+        return [round(mean + 0.5 * k * std, 3) for k in range(-8, kmax + 1)]
+    lo = -int(mean / (0.5 * std)); hi = int((1.0 - mean) / (0.5 * std))
+    return [round(mean + 0.5 * k * std, 3) for k in range(lo, hi + 1)]
 
 
 def parse_seeds(spec):
@@ -73,6 +113,11 @@ def main():
     ap.add_argument("--nback", type=int, default=1, help="in-band with last N members (1 = pure chain)")
     ap.add_argument("--k", type=int, default=100)
     ap.add_argument("--select-only", action="store_true")
+    ap.add_argument("--full-range", action="store_true",
+                    help="sweep every half-sigma floor in [0, 1] instead of mean +/- 4 sigma")
+    ap.add_argument("--setting", default="moderate",
+                    help="tool-parameter setting from settings.tsv (loose/moderate/strict). Cells "
+                         "are shared by every setting; only the configs + RUNLIST_<setting>.tsv differ.")
     ap.add_argument("--configs-only", action="store_true",
                     help="regenerate per-cell configs + RUNLIST from the EXISTING cells and skip "
                          "read extraction. Use when re-running the benchmark with different D2C "
@@ -80,14 +125,29 @@ def main():
                          "pure cost and needlessly rewrites data other runs are scored against.")
     args = ap.parse_args()
     seeds = parse_seeds(args.seeds)
+    import settings
+    settings.get_setting(args.setting)     # fail on a bad name now, not after the chain walk
 
     ftype = fs.load_founders(FA, TSV)
     size = fs.family_sizes(SIZE_TRUTH)
     ids = [l.strip() for l in open(IDS)]
     print(f"loading full uint8 ANI matrix {U8} ...", file=sys.stderr)
     M = np.load(U8)
-    print(f"matrix {M.shape}; band {args.band}; nback {args.nback}; grid={GRID}", file=sys.stderr)
+    mean, std, n_tel = ani_moments(M, ids, ftype)
+    GRID = make_grid(mean, std, args.full_range)
+    # GRID_KEEP_ABOVE: keep only cells with a floor above this (e.g. to add new floors to an existing
+    # gradient in a separate CHAIN directory without regenerating or re-running the old cells).
+    global KEEP_ABOVE
+    KEEP_ABOVE = float(os.environ.get("GRID_KEEP_ABOVE", "-1"))
+    print(f"matrix {M.shape}; TELSEQ pairwise ANI over {n_tel} founders: mean={mean:.4f} "
+          f"sd={std:.4f}", file=sys.stderr)
+    print(f"band {args.band}; nback {args.nback}; grid={GRID}", file=sys.stderr)
     os.makedirs(OUT, exist_ok=True)
+    # Record what centred the grid, next to grid.tsv, so a cell label can be traced to it.
+    with open(os.path.join(OUT, "ani_moments.tsv"), "w") as fh:
+        fh.write("matrix\tn_telseq\tmean\tsd\tgrid\n")
+        fh.write(f"{os.path.abspath(U8)}\t{n_tel}\t{mean:.6f}\t{std:.6f}\t"
+                 f"{','.join(f'{y:.3f}' for y in GRID)}\n")
 
     combos = []
     print(f"\n{'y':>6} {'seed':>4} {'len':>4} {'sim_min':>7} {'sim_mean':>8} {'sim_max':>7}", file=sys.stderr)
@@ -96,6 +156,8 @@ def main():
         for y in GRID:
             lo8, hi8 = int(round(y * 255)), int(round((y + args.band) * 255))
             idx = chain_walk(M, lo8, hi8, args.k, rng, args.nback)
+            if y <= KEEP_ABOVE:     # walked anyway, so the random stream matches the original run
+                continue
             if len(idx) < args.k:
                 print(f"{y:>6.3f} {seed:>4} {len(idx):>4}   dead-end < k, skip", file=sys.stderr)
                 continue
@@ -128,32 +190,18 @@ def main():
     else:
         print(f"extracting {len(combos)} datasets x {len(accs)} accuracies...", file=sys.stderr)
         sfg.extract_all(DATA, combos, OUT, accs)
-    # Gradient benchmark D2C config: single-linkage clustering + end-anchor split, loose
-    # indel-aware ANI (the edit-distance cap + Jaccard govern clustering; the ANI floor is
-    # inert). Localized here so other sweeps stay unaffected.
+    # Every Duplo and TLS-BLAT parameter comes from the setting (settings.tsv), identical at
+    # every accuracy -- the same values run_full_1m.sh uses, so the two benchmarks agree.
+    # apply_setting() also clears the per-accuracy override tables, so nothing can re-introduce
+    # accuracy-specific values on top of the setting.
     #
-    # END_ANCHOR_METHOD: "leiden" is the validated in-binary split; "dashing2" runs the split
-    # as a size-capped pipeline stage instead (workflow/rules/anchor_split.smk), which is the
-    # only version that survives large clusters. USE_EDLIB_ANI=1 restores the edlib ANI
-    # Duplo has no anchor knobs left: the endpoint filter always runs, always scores edges with
-    # edlib on a concatenated first+last 30bp record, and always partitions with Leiden-CPM at
-    # resolution 0.05 -- the configuration these sweeps selected. The only thing still tunable
-    # is its identity threshold.
-    # 0.70 fallback, matching run_gradient.sh and config/config.yaml. It was 0.5, which was
-    # harmless only while the binary applied a flat 0.30 edit ceiling that pinned the effective
-    # threshold at 0.70 regardless. The current binary derives the edit budget from the
-    # threshold, so 0.5 now means 0.5 -- 30 edits on a 60bp anchor record, dense enough that
-    # Leiden stops subdividing at all. run_gradient.sh exports the value, so this only bites
-    # when sample_chain.py is invoked directly.
-    sfg.DUPLO_PARAMS = {**sfg.DUPLO_PARAMS,
-                        "endpoint_ani_threshold": os.environ.get("ENDPOINT_ANI_THRESHOLD", "0.7")}
-    sfg.EXTRA_BY_ACC = {}
-    # DFS coordinate-descent optima, PER ACCURACY (datagen/dfsopt_params.tsv). These are what
-    # the reported grids used; acc090 specifically needs jaccard 0.10 -- 0.15 is too tight at
-    # 10% error and collapses recall.
-    sfg.LENGTH_TOL_BY_ACC = {"acc090": 0.045, "acc095": 0.04,  "acc099": 0.04}
-    sfg.JACCARD_BY_ACC    = {"acc090": 0.10,  "acc095": 0.15,  "acc099": 0.15}
-    sfg.write_configs_and_runlist(combos, Namespace(out_root=OUT, repo=os.getcwd()), accs)
+    # Duplo has no anchor knobs left beyond endpoint_ani_threshold: the endpoint filter always
+    # runs, scores edges with edlib on a concatenated first+last 30bp record, and partitions with
+    # Leiden-CPM at resolution 0.05.
+    st = sfg.apply_setting(args.setting)
+    print(f"setting {args.setting}: {st}", file=sys.stderr)
+    sfg.write_configs_and_runlist(combos, Namespace(out_root=OUT, repo=os.getcwd()), accs,
+                                  setting=args.setting)
     print(f"DONE -> {OUT}", file=sys.stderr)
 
 

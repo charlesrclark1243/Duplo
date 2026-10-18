@@ -43,6 +43,8 @@ def sizes(fam, keep):
 
 def read_level(marked, fam, size, keep):
     """Family-capped read-level: a family of size k contributes at most k-1 duplicates."""
+    # Precision is undefined when nothing is called (TP+FP == 0): NaN, not 1.0, so a tool that
+    # removed nothing never shows as perfectly precise. F1 is still 0 whenever duplicates exist.
     N = sum(size.values()); F = len(size); td = N - F
     per = Counter()
     for r in marked:
@@ -52,13 +54,15 @@ def read_level(marked, fam, size, keep):
     TP = sum(min(per[f], size[f] - 1) for f in per)
     FP = sum(max(0, per[f] - (size[f] - 1)) for f in per)
     FN = td - TP
-    P = TP / (TP + FP) if TP + FP else 1.0
+    P = TP / (TP + FP) if TP + FP else float("nan")
     R = TP / (TP + FN) if TP + FN else 0.0
     return P, R, (2 * TP / (2 * TP + FP + FN) if 2 * TP + FP + FN else 0.0)
 
 
 def pair_level(clusters, fam, size, keep):
     """Rand-style pair-level over co-clustered read pairs (scope-restricted)."""
+    # Precision is undefined when nothing is called (TP+FP == 0): NaN, not 1.0, so a tool that
+    # removed nothing never shows as perfectly precise. F1 is still 0 whenever duplicates exist.
     sf = sum(comb(s, 2) for s in size.values()); sc = TP = 0
     for m in clusters:
         mv = [x for x in m if x in fam and keep(x)]
@@ -68,7 +72,7 @@ def pair_level(clusters, fam, size, keep):
         cf = Counter(fam[x] for x in mv)
         TP += sum(comb(n, 2) for n in cf.values())
     FP = sc - TP; FN = sf - TP
-    P = TP / (TP + FP) if TP + FP else 1.0
+    P = TP / (TP + FP) if TP + FP else float("nan")
     R = TP / (TP + FN) if TP + FN else 0.0
     return P, R, (2 * TP / (2 * TP + FP + FN) if 2 * TP + FP + FN else 0.0)
 
@@ -144,14 +148,27 @@ BASELINE_TOOLS = [
 ]
 
 # Coordinate-based markers, all scored off the same sorted BAM (Step 1 of run_full_1m.sh).
-MARKDUP_METHODS = ["picard", "samtools", "FastDup"]
+# (--exclude name, display label, dups-file infix written by markdup.sh)
+MARKDUP_TOOLS = [
+    ("picard",   "picard",   "picard"),
+    ("samtools", "samtools", "smdup"),
+    ("fastdup",  "FastDup",  "fastdup"),
+]
+MARKDUP_METHODS = [l for _, l, _ in MARKDUP_TOOLS]
+# The two clustering pipelines (Steps 2 and 3), each emitting {acc}_clusters.json.
+DUPLO_TELSVIRUS_TOOLS = [("duplo", "Duplo"), ("telsvirus", "TLS-BLAT")]
+DUPLO_TELSVIRUS_METHODS = [l for _, l in DUPLO_TELSVIRUS_TOOLS]
 BASELINE_LABELS = [l for _, l in BASELINE_TOOLS]
 
 # Method groups that can be recomputed on their own and merged back into an existing TSV.
-UPDATE_GROUPS = {"markdup": MARKDUP_METHODS, "baselines": BASELINE_LABELS}
+UPDATE_GROUPS = {"markdup": MARKDUP_METHODS, "duplo_telsvirus": DUPLO_TELSVIRUS_METHODS,
+                 "baselines": BASELINE_LABELS}
+
+# --exclude name -> display label, for every method in the table.
+EXCLUDE_NAMES = dict([(t, l) for t, l, _ in MARKDUP_TOOLS] + DUPLO_TELSVIRUS_TOOLS + BASELINE_TOOLS)
 
 # Row order within each accuracy x scope block, so a merged table reads like a full run.
-METHOD_ORDER = MARKDUP_METHODS + ["Duplo", "TLS-BLAT"] + BASELINE_LABELS
+METHOD_ORDER = MARKDUP_METHODS + DUPLO_TELSVIRUS_METHODS + BASELINE_LABELS
 
 SCOPES = [
     ("viral",      lambda ft, r: ft.get(r) == "TELSEQ"),
@@ -233,16 +250,16 @@ def main():
     ap.add_argument("--tsv", default="", help="also write the table here as TSV")
     ap.add_argument("--accs", nargs="+", default=["acc090", "acc095", "acc099"])
     ap.add_argument("--exclude", default="",
-                    help="comma list of baseline tool prefixes that were NOT run (e.g. "
-                         "triededup). They are not loaded, and in --update mode their existing "
-                         "rows are KEPT rather than replaced -- skipping a tool must not destroy "
-                         "a result already in the file.")
+                    help="comma list of tools that were NOT run: " + ", ".join(EXCLUDE_NAMES) +
+                         ". They are not loaded, and their existing rows in --tsv are KEPT "
+                         "rather than replaced -- skipping a tool must not destroy a result "
+                         "already in the file.")
     ap.add_argument("--update", default="",
                     help="comma list of method GROUPS to recompute and merge into an existing "
-                         "--tsv: 'markdup' (picard, samtools, FastDup) and/or 'baselines'. Rows "
-                         "for every other method are carried over from the file untouched, and "
-                         "the printed table is rendered from the merged result so it still shows "
-                         "all methods. Requires --tsv to exist.")
+                         "--tsv: 'markdup' (picard, samtools, FastDup), 'duplo_telsvirus' (Duplo, "
+                         "TLS-BLAT) and/or 'baselines'. Rows for every other method are carried "
+                         "over from the file untouched, and the printed table is rendered from "
+                         "the merged result so it still shows all methods. Requires --tsv to exist.")
     args = ap.parse_args()
 
     base = args.markdup_dir
@@ -263,56 +280,63 @@ def main():
         if "baselines" in update and not args.baselines_dir:
             raise SystemExit("--update baselines needs --baselines-dir")
     excluded = {t.strip() for t in args.exclude.split(",") if t.strip()}
-    excluded_labels = {l for t, l in BASELINE_TOOLS if t in excluded}
+    bad = sorted(excluded - set(EXCLUDE_NAMES))
+    if bad:
+        raise SystemExit(f"--exclude: unknown tool(s) {', '.join(bad)}; "
+                         f"choose from {', '.join(EXCLUDE_NAMES)}")
+    excluded_labels = {EXCLUDE_NAMES[t] for t in excluded}
     # An excluded tool was not re-run, so it must not be in the replaced set: otherwise the merge
     # drops its old rows and the tool silently disappears from the table.
-    recomputed = {m for g in update for m in UPDATE_GROUPS[g]} - excluded_labels
-    if excluded_labels:
+    recomputed = {m for g in (update or UPDATE_GROUPS) for m in UPDATE_GROUPS[g]} - excluded_labels
+    # A selective run with no BLAT output to read (TELSVirus clone missing) must not overwrite
+    # BLAT's existing rows with n/a.
+    if update and "TLS-BLAT" in recomputed and not blat:
+        print("note: no --blat-dir; TLS-BLAT rows carried over, not recomputed")
+        recomputed.discard("TLS-BLAT")
+    # A full run that excludes tools merges too, so excluding never destroys an existing result.
+    merge = bool(update) or bool(excluded_labels and args.tsv and os.path.exists(args.tsv))
+    if excluded_labels and merge:
         print(f"note: excluded (existing rows preserved): {', '.join(sorted(excluded_labels))}")
 
     rows = []
     for acc in args.accs:
         fam, ftype = load_truth(f"{args.dataset}/{acc}/truth.tsv")
-        if update:
-            # Selective mode: build only the groups being refreshed. Duplo and TLS-BLAT are
-            # never in a group, so they are always carried over from the TSV rather than
-            # recomputed -- which is the point, since re-scoring them is the expensive part.
-            methods = {}
-            if "markdup" in update:
-                cbam = clusters_bam(f"{base}/{acc}.sorted.bam")
-                methods["picard"]   = (cbam, marked_txt(f"{base}/{acc}.picard_dups.txt"))
-                methods["samtools"] = (cbam, marked_txt(f"{base}/{acc}.smdup_dups.txt"))
-                methods["FastDup"]  = (cbam, marked_txt(f"{base}/{acc}.fastdup_dups.txt"))
-        else:
+        # Build only the methods being recomputed; everything else is carried over from the TSV,
+        # which also avoids re-reading the multi-GB sorted BAM when no Step 1 tool is scored.
+        methods = {}
+        if recomputed & set(MARKDUP_METHODS):
             cbam = clusters_bam(f"{base}/{acc}.sorted.bam")
+            # FastDup's own --help states it "Use[s] the same algorithm as picard
+            # MarkDuplicates and output[s] identical results", so it shares Picard's
+            # pair-level source (coordinate position-groups from the same sorted BAM) and
+            # differs only in its own flagged-read set. Its rows are expected to match
+            # Picard's; a divergence means one of the two is not behaving as documented.
+            for _, label, infix in MARKDUP_TOOLS:
+                if label in recomputed:
+                    methods[label] = (cbam, marked_txt(f"{base}/{acc}.{infix}_dups.txt"))
+        if "Duplo" in recomputed:
             cd2c = clusters_json(f"{d2c}/{acc}_clusters.json")
+            methods["Duplo"] = (cd2c, marked_from_clusters(cd2c) if cd2c is not None else None)
+        if "TLS-BLAT" in recomputed:
             cblat = clusters_json(f"{blat}/{acc}_clusters.json") if blat else None
             if cblat is not None:
                 cblat = cc_partition(cblat)
-            methods = {
-                "picard":   (cbam, marked_txt(f"{base}/{acc}.picard_dups.txt")),
-                "samtools": (cbam, marked_txt(f"{base}/{acc}.smdup_dups.txt")),
-                # FastDup's own --help states it "Use[s] the same algorithm as picard
-                # MarkDuplicates and output[s] identical results", so it shares Picard's
-                # pair-level source (coordinate position-groups from the same sorted BAM) and
-                # differs only in its own flagged-read set. Its rows are expected to match
-                # Picard's; a divergence means one of the two is not behaving as documented.
-                "FastDup":  (cbam, marked_txt(f"{base}/{acc}.fastdup_dups.txt")),
-                "Duplo":    (cd2c, marked_from_clusters(cd2c) if cd2c is not None else None),
-                "TLS-BLAT": (cblat, marked_from_clusters(cblat) if cblat is not None else None),
-            }
+            methods["TLS-BLAT"] = (cblat, marked_from_clusters(cblat) if cblat is not None else None)
         # Third-party baselines. Each contributes a dups.txt (removed read IDs) and, when its
         # partition could be established, a clusters.json. A tool with dups.txt but no
         # clusters.json is scored read-level only -- see baselines/adapters.py, which refuses to
         # invent a partition it could not verify against the tool's own removals.
-        if args.baselines_dir and (not update or "baselines" in update):
+        if args.baselines_dir:
             for tool, label in BASELINE_TOOLS:
-                if tool in excluded:
+                if label not in recomputed:
                     continue
                 dups = marked_txt(f"{args.baselines_dir}/{acc}_{tool}_dups.txt")
                 if dups is None:
                     continue
-                cl = clusters_json(f"{args.baselines_dir}/{acc}_{tool}_clusters.json")
+                # Clumpify is read-level only (a substitution budget, not an exact-sequence
+                # partition); ignore any clusters.json an older adapter run left behind.
+                cl = (None if tool == "clumpify" else
+                      clusters_json(f"{args.baselines_dir}/{acc}_{tool}_clusters.json"))
                 methods[label] = (cl, dups)
         for scope, pred in SCOPES:
             keep = (lambda p: (lambda r: pred(ftype, r)))(pred)
@@ -327,12 +351,12 @@ def main():
                 rl = read_level(marked, fam, size, keep) if marked is not None else None
                 rows.append((acc, scope, meth, pl, rl))
 
-    if update:
+    if merge:
         rows = merge_rows(rows_from_tsv(args.tsv), rows, recomputed)
 
-    # A selective run rewrites the canonical results file IN PLACE, carrying most of its rows
+    # A merging run rewrites the canonical results file IN PLACE, carrying some of its rows
     # over from the copy being replaced. Keep the previous version so a bad merge is recoverable.
-    if update and args.tsv and os.path.exists(args.tsv):
+    if merge and args.tsv and os.path.exists(args.tsv):
         bak = args.tsv + ".bak"
         with open(args.tsv) as src, open(bak, "w") as dst:
             dst.write(src.read())

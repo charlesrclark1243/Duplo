@@ -11,35 +11,20 @@ reads, so the same numbers can be computed for any deduplicator's output.
 ```
 reads
   -> [optional] host removal            minimap2 --secondary=no
-  -> viral panel alignment              minimap2 --q-occ-frac 0 -f 0
-  -> sorted                             samtools view -Sb | samtools sort
+  -> viral panel alignment              minimap2 --secondary=no --q-occ-frac 0 -f 0
+  -> primary alignments, sorted         samtools view -h -F 2048 | samtools sort
   -> soft-clip filter                   sftclipper.py --cutoff 0.5
-  -> coverage                           coverage_stats.py --include all
+  -> pileup                             samtools mpileup --output-QNAME | awk '{print $1"\t"$4}'
   -> per-accession scoring              find_viral_targets.py
   -> >80% horizontal coverage filter    awk -F'\t' '{ if($3 > 80.0) print}'
 ```
 
-The alignment mirrors TELSVirus's `viral_alignment.smk`. **Coverage deliberately does not
-mirror `find_viral_targets.smk`'s mpileup rule.**
-
-`samtools mpileup` builds its pileup from `SEQ`, and minimap2 writes secondary alignments with
-`SEQ="*"` — so mpileup cannot count them at all, and passing `--ff 0` to un-filter them changes
-nothing, because the records carry no bases. On a panel of near-identical accessions a read
-matching several of them lands its primary alignment on one and contributes nothing to the
-rest, so each accession's coverage is computed from whichever reads happened to win it, and
-which reads those are varies along the genome. Measured on apr07/bc01 against `MN073108.1`:
-**84.84% genome fraction primary-only against 98.23% counting every record.**
-
-The paper specifies secondary alignments be included for exactly this calculation ("…enforced
-secondary alignment inclusion in the output SAM file"), and the pipeline's author has confirmed
-they should be — the published values are under-reported. `coverage_stats.py` counts `POS`+`CIGAR`
-spans, which every record carries. Two mpileup defaults go away with it, both of which moved the
-numbers: `--min-BQ 13` (drops low-quality ONT bases; ~3.2 points of genome fraction here) and
-`-d 8000` (a depth cap that discards reads rather than clamping the reported value, biasing
-against arms that had not deduplicated).
-
-`--coverage-include primary` scores against mpileup's record set. Note that this reproduces its
-record *set*, not its numbers — the two filters above are gone regardless.
+Every command mirrors the corresponding TELSVirus rule (`viral_alignment.smk`,
+`find_viral_targets.smk`), including the samtools and minimap2 defaults — `samtools mpileup`'s
+default `--min-BQ 13`, secondary/duplicate exclusion and depth cap are all load-bearing for the
+published numbers, so none of them are overridden. The depth cap is samtools' 8000 by default
+(`viral_targets.sh --pileup-max-depth`, set back to 8000 on 2026-10-07 after running uncapped
+since 2026-08-31); pass `--pileup-max-depth 0` only for an explicitly uncapped analysis.
 
 Output per sample:
 

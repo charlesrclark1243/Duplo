@@ -142,9 +142,9 @@ public:
 
         // Skip the dashing2 sketch prefilter entirely and compare every pair in the bin.
         // The prefilter exists to shrink the candidate set before alignment; it is only worth
-        // its cost when it actually rejects pairs. For the endpoint filter it cannot: measured
-        // on the gradient cells, the minimum Jaccard among pairs the split accepts is 0.0000,
-        // so no non-zero threshold is safe and the threshold is set to 0 -- at which point
+        // its cost when it actually rejects pairs. For the endpoint filter it cannot: pairs the
+        // split accepts can share no k-mers at all, so no non-zero threshold is safe and the
+        // threshold is set to 0 -- at which point
         // dashing2 accepts everything, and its only effect is one subprocess plus a dense
         // matrix write per bin. With bins as small as a single cluster (median 7 reads) that
         // fixed cost dominates the entire stage.

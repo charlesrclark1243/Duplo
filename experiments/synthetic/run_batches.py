@@ -25,11 +25,11 @@ def sentinel_output(label, tool, command, repo):
         m = re.search(r"results/rampsim_synth/sweep_\S+?_clusters\.json", command)
         return os.path.join(repo, m.group(0)) if m else None
     if tool == "BLAT":
+        # the run id carries the setting (sweep_blat_<setting>_<label>), so read it off the
+        # command's own targets rather than rebuilding it from the label
         tv = os.environ.get("TELSVIRUS_REPO", "")
-        if not tv:
-            return None
-        return os.path.join(tv, "results/rampsim_synth",
-                            f"sweep_blat_{label}", f"{ACCS[-1]}_duplicates.txt")
+        m = re.findall(r"results/rampsim_synth/sweep_blat_\S+?_duplicates\.txt", command)
+        return os.path.join(tv, m[-1]) if tv and m else None
     if tool == "markdup":                      # bash markdup.sh <reads> <prefix> [ref]
         # the prefix is the 3rd token; a reference may follow it
         toks = command.split()

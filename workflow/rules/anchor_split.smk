@@ -23,18 +23,16 @@
 # The intersection only ever subdivides an existing cluster; it can never merge across clusters.
 #
 # Everything about HOW it runs is fixed, and deliberately so:
-#   edges      edlib identity on the anchor record, thresholded at endpoint_ani_threshold.
-#              dashing2 Jaccard was measured worse gradient-wide (F1 -0.01 to -0.06, precision
-#              down to 0.73 at acc090) because a k-mer bag over both ends cannot express the
-#              both-ends rule. The sketch prefilter is skipped entirely: its threshold would
-#              have to be 0 to avoid dropping true pairs (the minimum Jaccard among accepted
-#              pairs is 0.0000), at which point it rejects nothing and costs a subprocess per bin.
+#   edges      edlib identity on the anchor record, thresholded at endpoint_ani_threshold, not
+#              dashing2 Jaccard: a k-mer bag over both ends cannot express the both-ends rule.
+#              The sketch prefilter is skipped entirely: its threshold would have to be 0 to
+#              avoid dropping true pairs, at which point it rejects nothing and costs a
+#              subprocess per bin.
 #   partition  Leiden-CPM. single_linkage CHAINS on high-similarity data -- A~B~C merges a whole
-#              bin into one community, which then intersects each cluster whole, i.e. no split
-#              (P=0.844 vs 0.893 for leiden on ch_y0.641_s6).
+#              bin into one community, which then intersects each cluster whole, i.e. no split.
 #   record     one concatenated first+last anchor per read. Clustering the two ends separately
 #              and intersecting over-fragments: each 30bp end carries only ~22 k-mers, so each
-#              end's partition is noisy, and its tuned optimum was to disable the split entirely.
+#              end's partition is noisy.
 # =============================================================================
 
 ANCHOR_DIR = f"{OUTDIR}/{{sample}}_anchor_work"

@@ -26,6 +26,12 @@ dependencies:
   - picard            # Picard MarkDuplicates
   - blat              # TLS-BLAT baseline (TELSVirus main-branch pipeline)
 
+  # --- synthetic data generation (datagen/run_pipeline.sh) ---
+  # pbsim3 installs the `pbsim` binary and its error models under $CONDA_PREFIX/data/, which is
+  # where run_pipeline.sh looks for ERRHMM-ONT-HQ.model. RAmpSim (Rust) is not on conda:
+  # run_pipeline.sh clones and builds it at a pinned commit.
+  - pbsim3
+
   # Third-party deduplicators (Step 4). All are substitution- or exact-match based.
   - fastx_toolkit     # fastx_collapser
   - cd-hit-auxtools   # cd-hit-dup
