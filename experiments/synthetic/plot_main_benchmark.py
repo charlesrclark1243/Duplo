@@ -4,7 +4,8 @@ reference and with the source sequences removed, plus TELSVirus and the best rem
 tool (pbmarkdup). Rows = read level and pair level; columns = held-out libraries; bars grouped by
 sequencing accuracy.
 
-Usage: plot_main_benchmark.py [--data main_benchmark_ontarget_f1.tsv] [--out prefix]
+Usage: plot_main_benchmark.py [--data results/heldout/main_benchmark_ontarget_f1.tsv] [--out prefix]
+The data table is built by build_main_benchmark_table.py.
 Writes <prefix>.pdf and <prefix>.png.
 """
 import argparse, csv, os
@@ -41,7 +42,8 @@ def load(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default=os.path.join(HERE, "main_benchmark_ontarget_f1.tsv"))
+    ap.add_argument("--data", default=os.path.join(HERE, "..", "..", "results", "heldout",
+                                                   "main_benchmark_ontarget_f1.tsv"))
     ap.add_argument("--out", default="main_benchmark")
     args = ap.parse_args()
     d = load(args.data)
