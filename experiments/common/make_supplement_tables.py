@@ -42,6 +42,13 @@ import pandas as pd
 # ABLATIONS_REPO.
 D = os.environ.get("DUPLO_REPO", os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 A = os.path.join(os.environ.get("ABLATIONS_REPO", os.path.join(os.path.dirname(D), "Duplo-ablations")), "results")
+
+
+def M(sub):
+    """Results of a job on the main branch: this repository's results/<sub>, or the ablations
+    worktree's, where the paper's runs wrote them."""
+    own = os.path.join(D, "results", sub)
+    return own if os.path.exists(own) else os.path.join(A, sub)
 TEX = f"{D}/paper/hpg/supplementary.tex"
 LIBS = [("s2026", 1), ("s2027", 2), ("s2028", 3)]
 ACCS = ["acc090", "acc095", "acc099"]
@@ -145,8 +152,8 @@ def table_s1():
             rf"\textbf{{Method}} & \textbf{{Reads}} & {ACC_HDR} & {ACC_HDR} \\"]
     for lib, n in LIBS:
         s = scores(lib, "moderate")
-        deg = pd.read_csv(f"{A}/degraded_reference/Synth_heldout_{lib}/DEGRADED.tsv", sep="\t")
-        ceil = pd.read_csv(f"{A}/sequence_ceiling/Synth_heldout_{lib}/ceiling.tsv", sep="\t")
+        deg = pd.read_csv(f"{M('degraded_reference')}/Synth_heldout_{lib}/DEGRADED.tsv", sep="\t")
+        ceil = pd.read_csv(f"{M('sequence_ceiling')}/Synth_heldout_{lib}/ceiling.tsv", sep="\t")
         coll = 1 - ceil[(ceil.scope == "viral") & (ceil.ceiling == "exact")].pair_P.iloc[0]
         nsrc = SOURCES[lib]
         rows += [r"\midrule",
@@ -213,7 +220,7 @@ TIERS = [("full", "Full panel"), ("exact", "Sources removed"), ("id99", r"$\geq$
 
 def table_degraded(lib):
     s = scores(lib, "moderate")
-    deg = pd.read_csv(f"{A}/degraded_reference/Synth_heldout_{lib}/DEGRADED.tsv", sep="\t")
+    deg = pd.read_csv(f"{M('degraded_reference')}/Synth_heldout_{lib}/DEGRADED.tsv", sep="\t")
     body = [PRF_HEAD]
     for lvl, name in (("read", "Read level"), ("pair", "Pair level")):
         body += [r"\midrule", rf"\multicolumn{{10}}{{l}}{{\textit{{{name}, on-target (viral) reads}}}} \\", r"\midrule"]
@@ -236,8 +243,8 @@ def table_panels():
             r"\cmidrule(lr){7-9}",
             rf"\textbf{{Condition}} & \textbf{{Threshold}} & \textbf{{Removed}} & \textbf{{Kept}} & \textbf{{Nearest (median)}} & \textbf{{No relative}} & {ACC_HDR} \\"]
     for lib, n in LIBS:
-        p = pd.read_csv(f"{A}/degraded_reference/Synth_heldout_{lib}/PANELS.tsv", sep="\t", dtype=str)
-        deg = pd.read_csv(f"{A}/degraded_reference/Synth_heldout_{lib}/DEGRADED.tsv", sep="\t")
+        p = pd.read_csv(f"{M('degraded_reference')}/Synth_heldout_{lib}/PANELS.tsv", sep="\t", dtype=str)
+        deg = pd.read_csv(f"{M('degraded_reference')}/Synth_heldout_{lib}/DEGRADED.tsv", sep="\t")
         rows += [r"\midrule", rf"\multicolumn{{9}}{{l}}{{\textit{{Library {n} ({SOURCES[lib]:,} source sequences)}}}} \\".replace(",", "{,}")]
         for t, lab in TIERS:
             r = p[p.tier == t].iloc[0]
@@ -308,7 +315,7 @@ def table_false_pairs():
     rows = [r"\toprule", r"& \multicolumn{3}{c}{\textbf{Library 1}} & \multicolumn{3}{c}{\textbf{Library 2}} & \multicolumn{3}{c}{\textbf{Library 3}} \\",
             r"\cmidrule(lr){2-4} \cmidrule(lr){5-7} \cmidrule(lr){8-10}",
             rf" & {ACC_HDR} & {ACC_HDR} & {ACC_HDR} \\", r"\midrule"]
-    T = {lib: pd.read_csv(f"{A}/diagnosis/{lib}_moderate.tsv", sep="\t") for lib, _ in LIBS}
+    T = {lib: pd.read_csv(f"{M('diagnosis')}/{lib}_moderate.tsv", sep="\t") for lib, _ in LIBS}
 
     def val(lib, a, stage, col):
         t = T[lib]
@@ -324,7 +331,7 @@ def table_false_pairs():
     rows += [r"\midrule", r"\multicolumn{10}{l}{\textit{Composition of false pairs after the filter (\%)}} \\"]
     for col, lab in FP:
         rows.append(line(lab, lambda l, a, col=col: f"{100*val(l, a, 'final', col):.1f}"))
-    r80 = pd.read_csv(f"{A}/diagnosis/s2026_moderate_related080.tsv", sep="\t")
+    r80 = pd.read_csv(f"{M('diagnosis')}/s2026_moderate_related080.tsv", sep="\t")
     rows.append(r"\quad of which $<$80\% identical & " + " & ".join(
         f"{100*r80[(r80.accuracy == a) & (r80.stage == 'final') & (r80.scope == 'viral')].frac_unrelated.iloc[0]:.1f}" for a in ACCS)
         + " & -- & -- & -- & -- & -- & -- \\\\")
@@ -350,8 +357,8 @@ SIZES = ["2", "3-5", "6-20", ">20"]
 
 
 def consensus_frames():
-    v2 = pd.read_csv(f"{A}/consensus_accuracy_v2/per_cluster.tsv", sep="\t")
-    v3 = pd.read_csv(f"{A}/consensus_accuracy_v3/per_cluster.tsv", sep="\t")
+    v2 = pd.read_csv(f"{M('consensus_accuracy_v2')}/per_cluster.tsv", sep="\t")
+    v3 = pd.read_csv(f"{M('consensus_accuracy_v3')}/per_cluster.tsv", sep="\t")
     for v in (v2, v3):
         v["cls"] = np.where(v.tied_majority == 1, "tied", np.where(v.purity == 1, "pure", "impure"))
     return v2[v2.scope == "on-target"], v3[v3.scope == "on-target"]

@@ -45,6 +45,8 @@ CORE = {
     "Picard (viral+host)":   ("#d62728", "s", ":", "Picard (viral+host)"),
     "samtools (viral+host)": ("#ff7f0e", "x", ":", "samtools (viral+host)"),
     "FastDup (viral+host)":  ("#c49c94", "1", ":", "FastDup (viral+host)"),
+    # Picard on library 1's sources-removed panel + host (Jobs/gradient_srcremoved_s2026.sh).
+    "Picard (sources removed)": ("#d62728", "s", "-.", "Picard (sources removed)"),
 }
 BASELINES = {
     "pbmarkdup":  ("#8c564b", "P", "-",  "pbmarkdup"),
@@ -170,7 +172,7 @@ def make_figure(paths, out_prefix, setting, label=""):
                 if ci == 0:
                     ax.set_ylabel(f"{ACCLAB[acc]} accuracy", fontsize=8)
                 if ri == 2:
-                    ax.set_xlabel("mean parent pairwise ANI", fontsize=7)
+                    ax.set_xlabel("mean pairwise parent identity", fontsize=7)
         sf.suptitle(f"{level.capitalize()}-level", fontsize=11, fontweight="bold", y=0.975)
     if not drawn:
         plt.close(fig)
@@ -206,7 +208,9 @@ def make_paper_figures(paths, out_prefix, setting):
               "coordinate-based tools will be missing")
     outs = []
     for level in LEVELS:
-        fig, axes = plt.subplots(3, 3, figsize=(11, 10), sharex=True, sharey=True)
+        # Drawn near print width (7.5 in) so text prints at about 7.5 pt (2026-10-13).
+        plt.rcParams.update({"font.size": 8})
+        fig, axes = plt.subplots(3, 3, figsize=(7.5, 7.6), sharex=True, sharey=True)
         drawn = set()
         for ri, acc in enumerate(ACCS):
             for ci, m in enumerate(METRICS):
@@ -225,9 +229,9 @@ def make_paper_figures(paths, out_prefix, setting):
             raise SystemExit(f"nothing to plot at {level} level")
         handles = [plt.Line2D([], [], color=c, marker=mk, ls=ls, lw=1.4, ms=4, label=lab)
                    for t, (c, mk, ls, lab) in PAPER_TOOLS.items() if t in drawn]
-        fig.legend(handles=handles, loc="lower center", ncol=6, frameon=False,
+        fig.legend(handles=handles, loc="lower center", ncol=4, frameon=False, fontsize=7,
                    bbox_to_anchor=(0.5, 0))
-        fig.tight_layout(rect=(0, 0.07, 1, 1))
+        fig.tight_layout(rect=(0, 0.09, 1, 1))
         for ext in ("pdf", "png"):
             o = f"{out_prefix}_{level}.{ext}"
             fig.savefig(o, dpi=200)

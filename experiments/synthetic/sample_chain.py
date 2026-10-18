@@ -15,6 +15,7 @@ import argparse, os, sys, random
 from argparse import Namespace
 import numpy as np
 import parent_select as fs
+KEEP_ABOVE = -1.0
 import sweep_grid as sfg
 
 # Data paths come from the environment so run_gradient.sh's BASE/U8/CHAIN actually reach the
@@ -57,9 +58,17 @@ def ani_moments(M, ids, ftype, chunk=512):
     return mean, float(np.sqrt(max(var, 0.0))), n
 
 
-def make_grid(mean, std):
-    """y floors at mean +/- 4 sigma in half-sigma steps (17 points)."""
-    return [round(mean + 0.5 * k * std, 3) for k in range(-8, 9)]
+def make_grid(mean, std, full_range=False):
+    """y floors at mean - 4 sigma up to mean + GRID_KMAX/2 sigma in half-sigma steps (GRID_KMAX
+    defaults to 8, i.e. mean +/- 4 sigma, 17 points). Extra floors are only ever appended above,
+    so for each seed the walks at the original floors draw the same random numbers as before and
+    reproduce the original cells. With full_range, every half-sigma step whose floor lies in
+    [0, 1], to find where chains stop being constructible."""
+    if not full_range:
+        kmax = int(os.environ.get("GRID_KMAX", "8"))
+        return [round(mean + 0.5 * k * std, 3) for k in range(-8, kmax + 1)]
+    lo = -int(mean / (0.5 * std)); hi = int((1.0 - mean) / (0.5 * std))
+    return [round(mean + 0.5 * k * std, 3) for k in range(lo, hi + 1)]
 
 
 def parse_seeds(spec):
@@ -104,6 +113,8 @@ def main():
     ap.add_argument("--nback", type=int, default=1, help="in-band with last N members (1 = pure chain)")
     ap.add_argument("--k", type=int, default=100)
     ap.add_argument("--select-only", action="store_true")
+    ap.add_argument("--full-range", action="store_true",
+                    help="sweep every half-sigma floor in [0, 1] instead of mean +/- 4 sigma")
     ap.add_argument("--setting", default="moderate",
                     help="tool-parameter setting from settings.tsv (loose/moderate/strict). Cells "
                          "are shared by every setting; only the configs + RUNLIST_<setting>.tsv differ.")
@@ -123,7 +134,11 @@ def main():
     print(f"loading full uint8 ANI matrix {U8} ...", file=sys.stderr)
     M = np.load(U8)
     mean, std, n_tel = ani_moments(M, ids, ftype)
-    GRID = make_grid(mean, std)
+    GRID = make_grid(mean, std, args.full_range)
+    # GRID_KEEP_ABOVE: keep only cells with a floor above this (e.g. to add new floors to an existing
+    # gradient in a separate CHAIN directory without regenerating or re-running the old cells).
+    global KEEP_ABOVE
+    KEEP_ABOVE = float(os.environ.get("GRID_KEEP_ABOVE", "-1"))
     print(f"matrix {M.shape}; TELSEQ pairwise ANI over {n_tel} founders: mean={mean:.4f} "
           f"sd={std:.4f}", file=sys.stderr)
     print(f"band {args.band}; nback {args.nback}; grid={GRID}", file=sys.stderr)
@@ -141,6 +156,8 @@ def main():
         for y in GRID:
             lo8, hi8 = int(round(y * 255)), int(round((y + args.band) * 255))
             idx = chain_walk(M, lo8, hi8, args.k, rng, args.nback)
+            if y <= KEEP_ABOVE:     # walked anyway, so the random stream matches the original run
+                continue
             if len(idx) < args.k:
                 print(f"{y:>6.3f} {seed:>4} {len(idx):>4}   dead-end < k, skip", file=sys.stderr)
                 continue

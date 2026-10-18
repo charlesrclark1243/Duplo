@@ -10,9 +10,9 @@ founders.fa of each library.
 Usage (on HPG):
   python consensus_length_check.py \
       --per-cluster results/consensus_accuracy_v2/per_cluster.tsv \
-      --founders s2026=/blue/boucher/cclark9/data/Synth_heldout_s2026/founders.fa \
-      --founders s2027=/blue/boucher/cclark9/data/Synth_heldout_s2027/founders.fa \
-      --founders s2028=/blue/boucher/cclark9/data/Synth_heldout_s2028/founders.fa \
+      --founders s2026=$DATA_DIR/Synth_heldout_s2026/founders.fa \
+      --founders s2027=$DATA_DIR/Synth_heldout_s2027/founders.fa \
+      --founders s2028=$DATA_DIR/Synth_heldout_s2028/founders.fa \
       --out results/consensus_accuracy_v2/length_check.tsv
 
 Output: one row per library x accuracy x scope x purity class (clusters of >= 3 reads, and
