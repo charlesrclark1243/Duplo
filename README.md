@@ -41,7 +41,15 @@ conda activate duplo
 make -C cpp
 ```
 
-The environment provides Snakemake, the external tools Duplo calls (dashing2, SPOA, GNU parallel) and the libraries the binaries link against (igraph, libleidenalg, zlib). Building needs a C++17 compiler with OpenMP; Duplo has been built and tested with GCC 14.2.0. The binaries are written to `cpp/bin/`.
+The environment provides Snakemake, the external tools Duplo calls (dashing2, SPOA, GNU parallel), the libraries the binaries link against (igraph, libleidenalg, zlib) and the compiler (GCC 14.2.0 or later), so no system compiler is needed. The binaries are written to `cpp/bin/`. They are built for any x86-64 CPU with SSE4.2, so binaries built on one node of a cluster also run on its other nodes; `make -C cpp ARCH=native` builds for the build machine's CPU instead.
+
+`workflow/envs/duplo.yaml` accepts any version from the tested one up to the next major release. To reproduce the published results exactly, create the environment from the lock file instead (Linux x86-64), which pins every package to the version used for the paper:
+
+```bash
+conda create -n duplo --file workflow/envs/duplo.linux-64.pin.txt
+```
+
+The workflow's own rule environment is always built from this lock file on Linux x86-64.
 
 ### Prepare your reads
 
