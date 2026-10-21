@@ -52,7 +52,6 @@ ENDPOINT_MAX_ITERATIONS = config.get("endpoint_max_iterations", 15)
 # 0.5, which on the current binary means a genuine 0.5 -- 30 edits on a 60bp anchor record,
 # dense enough that Leiden stops subdividing and the endpoint filter silently does nothing.
 ENDPOINT_ANI_THRESHOLD = config.get("endpoint_ani_threshold", 0.7)
-RUN_VISUALIZATION = config.get("run_visualization", False)
 
 # --- Hard-coded: fixed constants, not knobs ----------------------------------
 MIN_LENGTH_CLUSTER_SIZE = 2      # a bin needs two reads to hold a duplicate pair
@@ -226,7 +225,7 @@ rule similarity_cluster_all:
         kmer_sizes=KMER_SIZE,
         target_kmers=TARGET_KMERS,
         k_reps=K_REPS,
-        cleanup_flag="" if RUN_VISUALIZATION else "--cleanup-intermediates",
+        cleanup_flag="--cleanup-intermediates",
     conda:
         "../envs/duplo.yaml"
     threads: CLUSTER_THREADS
@@ -429,8 +428,7 @@ rule extract_consensus_inputs:
 
 
 rule run_consensus_msa:
-    """Step 8b: Run spoa on each cluster in parallel.
-    Mode 0 (no vis): consensus only. Mode 2 (vis): consensus + MSA."""
+    """Step 8b: Run spoa on each cluster in parallel (mode 0: consensus only)."""
     input:
         fastas=f"{OUTDIR}/{{sample}}_consensus_fastas",
         done=f"{OUTDIR}/{{sample}}_consensus_extract.done",
@@ -439,7 +437,7 @@ rule run_consensus_msa:
         done=touch(f"{OUTDIR}/{{sample}}_consensus_msa.done"),
     params:
         max_jobs=lambda wildcards, threads: threads,
-        spoa_mode=2 if RUN_VISUALIZATION else 0,
+        spoa_mode=0,
     threads: CLUSTER_THREADS
     conda:
         "../envs/duplo.yaml"

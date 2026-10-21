@@ -2,7 +2,7 @@
 # parallel_consensus.sh
 # Runs spoa on each per-cluster FASTA file in parallel.
 # --spoa-mode 0: consensus only (fast, no MSA output)
-# --spoa-mode 2: consensus + MSA (for visualization)
+# --spoa-mode 2: consensus + MSA (no longer used by the workflow)
 set -euo pipefail
 
 # --- Parse arguments ---
@@ -39,7 +39,7 @@ echo "parallel_consensus.sh: aligning ${#fasta_files[@]} clusters with $MAX_JOBS
 # --- Run spoa in parallel ---
 # Each spoa runs single-threaded; parallelism comes from multiple clusters at once.
 # -r 0: consensus only (fast, no MSA)
-# -r 2: consensus + MSA (needed for visualization)
+# -r 2: consensus + MSA
 printf '%s\n' "${fasta_files[@]}" | parallel -j "$MAX_JOBS" --halt now,fail=1 \
     'BASENAME=$(basename {} .fasta); \
      spoa -r '"$SPOA_MODE"' {} > '"${ALNS_DIR}"'/${BASENAME}.aln'

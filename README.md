@@ -88,7 +88,7 @@ The defaults of the clustering parameters suit nanopore reads of roughly 90–99
 | `endpoint_ani_threshold` | 0.70 | minimum identity of two reads' end anchors for them to stay in one cluster |
 | `threads_per_job` | 4 | threads per clustering job; the number of concurrent jobs follows from the cores the profile grants |
 
-Each key is documented in `config/config.yaml` itself. Set `run_visualization: true` to also produce the diagnostic plots described below.
+Each key is documented in `config/config.yaml` itself.
 
 ### Run
 
@@ -117,8 +117,6 @@ For each sample, in `<output><run_id>/`:
 | `{sample}_trimmed.log` | trimming statistics, including the number of chimeric reads split |
 
 Consensus reads are named `{representative_id}_cons{cluster_size}`, so each one records how many reads it replaced. Their quality string is a single value, the mean base quality of the cluster's reads capped at Q40, repeated along the read. Per-rule logs are in `snakemake_logs/` and runtime benchmarks in `snakemake_benchmarks/`.
-
-With `run_visualization: true`, Duplo also writes `{sample}_jaccard_histogram.png`, the distribution of pairwise similarities, which helps choose thresholds for unusual data, and multiple sequence alignment views of the `max_msas` smallest clusters, to inspect what was merged.
 
 ## How does Duplo work?
 

@@ -59,7 +59,3 @@ endpoint_max_iterations: 15         # safety cap on merge rounds; more, smaller 
 # bottleneck is the bin queue instead, and threads_per_job: 1 goes further -- same budget, many
 # more concurrent bins.
 threads_per_job: 4
-
-# --- Visualization ------------------------------------------------------------
-run_visualization: false            # false: delete intermediate clustering files to save disk
-max_msas: 10                        # number of smallest clusters to render MSAs for
