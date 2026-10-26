@@ -200,7 +200,7 @@ void print_usage(const char* prog) {
 
 int main(int argc, char* argv[]) {
     std::string infile, outfile, barcodes_file, logfile;
-    int crop = 0;
+    int crop = -1;  // Unspecified; zero explicitly disables the fixed end crop.
 
     static struct option long_options[] = {
         {"infile",   required_argument, nullptr, 'i'},
@@ -230,7 +230,7 @@ int main(int argc, char* argv[]) {
     }
 
     if (infile.empty() || outfile.empty() || barcodes_file.empty() ||
-        crop <= 0 || logfile.empty()) {
+        crop < 0 || logfile.empty()) {
         std::cerr << "Error: All options are required\n";
         print_usage(argv[0]);
         return 1;
