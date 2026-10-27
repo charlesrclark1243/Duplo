@@ -5,7 +5,7 @@ Two panels: wall time (hours) and peak memory (GB) against the number of input r
 linear y). Peak memory is Slurm's MaxRSS of the size's srun step (the summed resident memory of
 every process of the run, sampled every second; sacct.tsv), which excludes the operating
 system's file cache. The cgroup peak in time.tsv is NOT used: it counts reclaimable file cache
-and so overstates what a tool needs (215 GB against 4.6 GB resident for TELSVirus at 2^21).
+and so overstates what a tool needs (76.5 GB against 0.5 GB resident for TELSVirus at 2^19).
 /usr/bin/time's max RSS (largest single process) is the fallback when sacct has no row.
 Sizes that failed (exit != 0) are skipped.
 
@@ -50,15 +50,21 @@ def sacct_maxrss(path):
 
 
 def load(path):
-    rss = sacct_maxrss(os.path.join(os.path.dirname(path), "sacct.tsv"))
-    rows = []
-    with open(path) as f:
-        for r in csv.DictReader(f, delimiter="\t"):
-            if r["exit"] != "0":
-                continue
-            gb = rss.get(f"k{r['k']}", int(r["time_maxrss_kb"]) * 1024 / 1e9)
-            rows.append((int(r["reads"]), float(r["wall_s"]) / 3600, gb))
-    return sorted(rows)
+    """Sizes of time.tsv, each replaced by its row in time_rerun.tsv (with sacct_rerun.tsv's
+    MaxRSS) when a size was rerun, e.g. TELSVirus 2^20-2^21 after the 2026-10-17 barcode fix."""
+    d = os.path.dirname(path)
+    rows = {}
+    for tfile, sfile in (("time.tsv", "sacct.tsv"), ("time_rerun.tsv", "sacct_rerun.tsv")):
+        if not os.path.exists(os.path.join(d, tfile)):
+            continue
+        rss = sacct_maxrss(os.path.join(d, sfile))
+        with open(os.path.join(d, tfile)) as f:
+            for r in csv.DictReader(f, delimiter="\t"):
+                if r["exit"] != "0":
+                    continue
+                gb = rss.get(f"k{r['k']}", int(r["time_maxrss_kb"]) * 1024 / 1e9)
+                rows[r["k"]] = (int(r["reads"]), float(r["wall_s"]) / 3600, gb)
+    return sorted(rows.values())
 
 
 def main():

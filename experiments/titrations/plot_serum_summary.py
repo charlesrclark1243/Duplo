@@ -8,7 +8,7 @@ main-text Figure 2:
       pipeline (log scale);
   (C) genome fraction of MN073106.1 before deduplication and after each tool.
 Picard MarkDuplicates stands for the coordinate-based tools (SAMtools markdup tracks it closely);
-pbmarkdup removed nothing and is not drawn. Points with a depth of 25x or less before
+pbmarkdup removed almost nothing (13 reads at one point) and is not drawn. Points with a depth of 25x or less before
 deduplication, excluded from the text's comparisons, are shaded. Exact values: Supplementary
 Tables S16 and S19.
 
@@ -87,7 +87,7 @@ def main():
         axes[2][c].set_xticks(range(1, 10))
         axes[2][c].set_xticklabels(BCS, rotation=45, fontsize=6.5)
         axes[2][c].set_xlim(0.4, 9.6)
-        axes[2][c].set_xlabel("Dilution (bc01 most concentrated)")
+        axes[2][c].set_xlabel("Dilution")
     axes[0][0].set_ylabel("Reads removed (%)")
     axes[1][0].set_ylabel("Mean depth (×)")
     axes[1][0].set_yscale("log")

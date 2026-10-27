@@ -214,14 +214,15 @@ def main():
                 "removal_vs_picard_spearman\tremoval_vs_picard_n\n")
         for r in table:
             o.write("\t".join(map(str, r)) + "\n")
-    # Main-text Table 3 keeps four columns (removal, detections kept, share change, rho vs Picard);
+    # Main-text Table 2 keeps five columns (removal, detections kept, top virus unchanged, share change,
+    # rho vs Picard);
     # the TSV above keeps every column for the supplement.
     with open(f"{a.out}_table.tex", "w") as o:
         for (lab, m, lo, hi, k, nb, ts, ns, tv, mc, kc, nbc, rho, nr) in table:
             if not m:                                 # the before-deduplication row
                 continue
             rho_t = "--" if rho == "nan" else rho
-            o.write(f"        {lab} & {m} ({lo}--{hi}) & {k} / {nb} & {mc} & {rho_t} \\\\\n")
+            o.write(f"        {lab} & {m} ({lo}--{hi}) & {k} / {nb} & {ts} / {ns} & {mc} & {rho_t} \\\\\n")
     print("wrote", f"{a.out}_table.tsv", "and", f"{a.out}_table.tex")
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ missing is left as it was and reported, so a partial rerun cannot blank a table.
 
     python3 experiments/common/make_supplement_tables.py            # rewrite the blocks
     python3 experiments/common/make_supplement_tables.py --check    # report differences only
+    python3 experiments/common/make_supplement_tables.py --only table-s31   # one block
 
 Sources (paths relative to the directory holding Duplo/ and Duplo-ablations/):
   benchmark      Duplo/results/heldout/s{2026,2027,2028}/full_1m/{loose,moderate,strict}/SCORES.tsv
@@ -29,6 +30,8 @@ Sources (paths relative to the directory holding Duplo/ and Duplo-ablations/):
   serum          Duplo/results/experiments/titrations/uncapped/uncapped.tsv (every arm, no depth cap;
                  slurm/serum/titrations_uncapped.sh);
                  Duplo/results/picard_singleref/start_saturation/start_saturation.tsv
+  fixed ref      Duplo/results/haplotypes_fixedref/stability_full.tsv (fixedref_stability.py on the
+                 full-output arms of Jobs/rvhaplo_fixedref_full.sh)
 """
 import argparse
 import os
@@ -546,16 +549,20 @@ def table_oracle():
 
 
 def table_both_ends():
-    """Coordinate-based grouping by both ends of the actual alignment (both_ends_coord.py, 2026-10-13),
-    on-target reads, against Duplo (moderate) and the 5' rule of the coordinate-based tools."""
+    """Picard MarkDuplicates at its defaults (the 5' rule) and in flow mode with both ends exact, on
+    on-target reads, against Duplo (moderate). Flow mode's scores are those of both_ends_coord.py's
+    both_exact grouping (2026-10-13), whose marks were identical to Picard's flow-mode flags in all 18
+    library, accuracy and reference combinations (picard_flow_ends.py, Jaccard 1.000, 2026-10-26);
+    Picard writes no duplicate sets for unpaired reads, so its pair-level scores come from that grouping.
+    The 5 bp both_w5 grouping is no longer reported (user, 2026-10-27)."""
     t = pd.read_csv(f"{D}/results/both_ends_coord/both_ends.tsv", sep="\t").drop_duplicates(
         ["library", "accuracy", "reference", "grouping"])
-    cols = [("complete", "5prime"), ("complete", "both_w5"), ("sources_removed", "5prime"),
-            ("sources_removed", "both_w5")]
+    cols = [("complete", "5prime"), ("complete", "both_exact"), ("sources_removed", "5prime"),
+            ("sources_removed", "both_exact")]
     rows = [r"\toprule",
             r"& & & \multicolumn{2}{c}{\textbf{Complete reference}} & \multicolumn{2}{c}{\textbf{Sources removed}} \\",
             r"\cmidrule(lr){4-5} \cmidrule(lr){6-7}",
-            r"\textbf{Library} & \textbf{Accuracy} & \textbf{\ours} & 5$'$ only & Both ends & 5$'$ only & Both ends \\",
+            r"\textbf{Library} & \textbf{Accuracy} & \textbf{\ours} & Default & Flow mode & Default & Flow mode \\",
             r"\midrule"]
     for level, col in (("Read", "read_F1"), ("Pair", "pair_F1")):
         rows.append(rf"\multicolumn{{7}}{{l}}{{\textit{{{level}-level $F_1$}}}} \\")
@@ -650,6 +657,174 @@ def table_quality_filter():
     return "\\begin{tabular}{l cc cc cc}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
 
+def table_haplotypes_full():
+    """Haplotypes and variable sites RVHaplo reported on the fixed reference MN073106.1, from each
+    tool's full output and the reads before deduplication (Jobs/rvhaplo_fixedref_full.sh and
+    fixedref_stability.py, 2026-10-21; main-text Figure 6). A point whose run has not finished is "--";
+    arms without any finished point are left out."""
+    t = pd.read_csv(f"{D}/results/haplotypes_fixedref/stability_full.tsv", sep="\t")
+    # A finished run is "ok", or "failed"/"no_result:<reason>" when RVHaplo reconstructed no haplotype
+    # (fixedref_stability.py relabeled "failed" as "no_result:*" on 2026-10-27).
+    t = t[t.status.eq("ok") | t.status.str.startswith(("failed", "no_result"))]
+    # TELSVirus and pbmarkdup are left out: they barely deduplicated (user, 2026-10-26).
+    arms = [a for a in (("pre_dedup", "Before"), ("duplo", r"\ours"), ("picard", "Picard"),
+                        ("samtools", "SAMtools"))
+            if (t.arm == a[0]).any()]
+    n = 1 + 2 * len(arms)
+    rows = [r"\toprule", "& " + " & ".join(rf"\multicolumn{{2}}{{c}}{{{lab}}}" for _, lab in arms) + r" \\",
+            " ".join(rf"\cmidrule(lr){{{2 + 2*i}-{3 + 2*i}}}" for i in range(len(arms))),
+            r"\textbf{Dilution} & " + " & ".join(["Haps & Sites"] * len(arms)) + r" \\"]
+    for rep, k in REP.items():
+        rows += [r"\midrule", rf"\multicolumn{{{n}}}{{l}}{{\textit{{Replicate {k}}}}} \\"]
+        for i in range(1, 10):
+            bc = f"bc{i:02d}"
+            if rep == "apr03" and bc == "bc07":
+                continue
+            c = []
+            for arm, _ in arms:
+                r = t[(t.arm == arm) & (t.replicate == rep) & (t.dilution == bc)]
+                c += ["--", "--"] if r.empty else [str(int(r.iloc[0].haplotypes)), str(int(r.iloc[0].snv_sites))]
+            rows.append(f"{bc} & " + " & ".join(c) + r" \\")
+    rows.append(r"\bottomrule")
+    return "\\begin{tabular}{l " + " ".join(["rr"] * len(arms)) + "}\n" + "\n".join(rows) + "\n\\end{tabular}"
+
+
+def table_hiv7():
+    """Seven-strain HIV mixture of the devider benchmark (experiments/synthetic/devider_hiv,
+    2026-10-21): RVHaplo on each arm's full output of the PCR libraries, scored by benchmark.py score
+    into rvhaplo_summary.tsv, and the molecules each arm keeps among the sequences RVHaplo was given
+    (molecules_kept.py, *_aligned columns). The depth control's two subsampled arms (Jobs/depth_control.sh,
+    2026-10-26) are scored into rvhaplo_depth_summary.tsv; read lengths from read_lengths_by_arm.py.
+    Each cell is the mean over the three replicates with the range, or the range alone for counts of
+    molecules and sequences. Reads are those aligned to OR483991.1, from each run's status file."""
+    root = f"{D}/results/devider_hiv7"
+    t = pd.concat([pd.read_csv(f"{root}/rvhaplo_summary.tsv", sep="\t"),
+                   pd.read_csv(f"{root}/rvhaplo_depth_summary.tsv", sep="\t")])
+    t = t[t.condition.str.startswith("pcr_")]
+    assert len(t) == 45 and (t.status == "ok").all()
+    t["group"] = t.condition.str.rsplit("_s", n=1).str[0]
+    t["reads"] = [int(open(f"{root}/{c}/rvhaplo/{a}/runs/OR483991.1.status").read().split()[1])
+                  for c, a in zip(t.condition, t.arm)]
+    m = pd.read_csv(f"{root}/molecules_kept.tsv", sep="\t").rename(columns={"library": "condition"})
+    m["merged"] = m.merged_aligned
+    m["surplus"] = m.surplus_aligned
+    m["opposite"] = 100 * (m.surplus_aligned - m.surplus_same_strand_aligned) / m.surplus_aligned
+    rl = pd.read_csv(f"{root}/read_lengths.tsv", sep="\t").rename(columns={"library": "condition"})
+    t = t.merge(m[["condition", "arm", "merged", "surplus", "opposite"]], on=["condition", "arm"], how="left", validate="1:1")
+    t = t.merge(rl[["condition", "arm", "median_aligned_length"]], on=["condition", "arm"], how="left", validate="1:1")
+    assert t[["merged", "surplus", "opposite", "median_aligned_length"]].notna().all().all()
+    arms = [("pre_dedup", "Before"), ("raw_at_duplo", "Before$^{a}$"), ("duplo", r"\ours"),
+            ("duplo_at_picard", r"\ours$^{b}$"), ("picard", "Picard")]
+    groups = [("pcr_acc090", r"90\%"), ("pcr_acc095", r"95\%"), ("pcr_acc099", r"99\%")]
+    measures = [("recovered_haplotypes", "Strains recovered (of 7)", "{:.1f}", "{:g}"),
+                ("unmatched_predictions", "Haplotypes matching no strain", "{:.1f}", "{:g}"),
+                ("abundance_l1", "Abundance error (summed absolute difference)", "{:.2f}", "{:.2f}"),
+                ("reads", "Reads aligned to OR483991.1", None, "{:,.0f}"),
+                ("median_aligned_length", "Median aligned read length (bp)", None, "{:,.0f}"),
+                ("merged", "Molecules without an output sequence (of about 20{,}000)", None, "{:,.0f}"),
+                ("surplus", "Output sequences beyond one per represented molecule", None, "{:,.0f}"),
+                ("opposite", r"Of those, copies read from the opposite strand (\%)", None, "{:.0f}")]
+    n = 1 + len(arms)
+    # longtable, not tabular: this table is taller than a page with the depth-control arms and read
+    # length added (2026-10-26, "Float too large for page"); \endhead repeats the header on each page.
+    rows = [r"\toprule", r"\textbf{Accuracy} & " + " & ".join(rf"\textbf{{{l}}}" for _, l in arms) + r" \\",
+            r"\midrule", r"\endhead"]
+    for i, (col, title, fm, fr) in enumerate(measures):
+        if i:
+            rows.append(r"\midrule")
+        rows.append(rf"\multicolumn{{{n}}}{{l}}{{\textit{{{title}}}}} \\")
+        for g, lab in groups:
+            c = []
+            for arm, _ in arms:
+                v = t[(t.group == g) & (t.arm == arm)][col].astype(float)
+                assert len(v) == 3, (g, arm)
+                rng = fr.format(v.min()) + ("" if fr.format(v.min()) == fr.format(v.max()) else "--" + fr.format(v.max()))
+                cell = rng if fm is None else fm.format(v.mean()) + " (" + rng + ")"
+                c.append(cell.replace(",", "{,}"))
+            rows.append(f"{lab} & " + " & ".join(c) + r" \\")
+    rows.append(r"\bottomrule")
+    return "\\begin{longtable}{l " + " ".join(["c"] * len(arms)) + "}\n" + "\n".join(rows) + "\n\\end{longtable}"
+
+
+def table_minor_rvhaplo():
+    """RVHaplo on the two-haplotype libraries against their known answer (Jobs/minor_rvhaplo.sh,
+    experiments/synthetic/minor_haplotypes/score_rvhaplo.py -> results/minor_haplotypes/rvhaplo_truth.tsv,
+    2026-10-24): each arm's full output of the strand-mixed reads, per minor share over the seven
+    divergences and three accuracies (21 libraries). The depth control's two subsampled arms
+    (Jobs/depth_control.sh, 2026-10-26) sit beside the full outputs; read lengths from
+    read_lengths_by_arm.py."""
+    arm_ids = ["pre_dedup", "raw_at_duplo", "duplo", "duplo_at_picard", "picard"]
+    key = ["divergence", "minor_frac", "acc", "arm"]
+
+    def load(name):
+        x = pd.read_csv(f"{D}/results/minor_haplotypes/{name}", sep="\t")
+        x = x[x.arm.isin(arm_ids)]                  # other arms (the crop ablation) are reported apart
+        assert len(x) == 420 and (x.status == "ok").all(), name
+        return x
+
+    t = load("rvhaplo_truth.tsv")
+    # Sensitivity of correct assignment to short haplotypes (reviewer, 2026-10-26): score_rvhaplo.py
+    # --min-sites 0.5 and 0.8, a haplotype covering fewer of the substitution sites not assigned.
+    for m in ("50", "80"):
+        t = t.merge(load(f"rvhaplo_truth_minsites{m}.tsv")[key + ["correct"]].rename(columns={"correct": f"correct{m}"}),
+                    on=key, how="left", validate="1:1")
+    t["library"] = [f"div{d:g}_minor{100 * m:g}_{a}" for d, m, a in zip(t.divergence, t.minor_frac, t.acc)]
+    rl = pd.read_csv(f"{D}/results/minor_haplotypes/read_lengths.tsv", sep="\t")
+    t = t.merge(rl[["library", "arm", "median_aligned_length"]], on=["library", "arm"], how="left", validate="1:1")
+    assert t.median_aligned_length.notna().all()
+    t["minor"] = (t.var1 > 0).astype(int)
+    t["false_site"] = (t.snv_precision < 1).astype(int)
+    t["extra"] = t.haplotypes - t.var0.clip(upper=1) - t.var1.clip(upper=1)
+    t["abund_err"] = (100 * (t.minor_abundance - t.minor_share_truth).abs()).where(t.var1 > 0)
+    # Among correctly assigned libraries only: how much of the genome the assigned minor haplotype
+    # spans, and its edit distance to its own true sequence (reviewer, 2026-10-25: the 90%-of-covered-
+    # sites rule requires no minimum coverage, so report it rather than imply exact recovery).
+    t["minor_cov"] = t.var1_span.where(t.correct == 1)
+    t["minor_id"] = (100 - t.var1_err_per_kb / 10).where(t.correct == 1)
+    arms = [("pre_dedup", "Before"), ("raw_at_duplo", "Before$^{a}$"), ("duplo", r"\ours"),
+            ("duplo_at_picard", r"\ours$^{b}$"), ("picard", "Picard")]
+
+    def span_cell(v):
+        x = v.minor_cov.dropna()
+        return f"{x.median():.2f} ({x.min():.2f})" if len(x) else "--"
+
+    def id_cell(v):
+        x = v.minor_id.dropna()
+        return f"{x.median():.1f} ({x.min():.1f})" if len(x) else "--"
+
+    measures = [
+        ("Libraries with both haplotypes correctly assigned, and no other (of 21)", lambda v: f"{int(v.correct.sum())}"),
+        ("The same, each assigned haplotype covering at least 50\\% / 80\\% of the substitution sites (of 21)",
+         lambda v: f"{int(v.correct50.sum())} / {int(v.correct80.sum())}"),
+        ("Libraries in which the minor haplotype was reconstructed (of 21)", lambda v: f"{int(v.minor.sum())}"),
+        ("Variable-site recall, median (minimum)", lambda v: f"{v.snv_recall.median():.2f} ({v.snv_recall.min():.2f})"),
+        ("Libraries with a reported site that is not a substitution site (of 21)", lambda v: f"{int(v.false_site.sum())}"),
+        ("Haplotypes beyond one of each true haplotype (total)", lambda v: f"{int(v.extra.sum())}"),
+        ("Minor abundance error where reconstructed, median (percentage points)",
+         lambda v: f"{v.abund_err.median():.1f}" if v.abund_err.notna().any() else "--"),
+        ("Minor-haplotype match, genome coverage where correctly assigned, median (minimum)", span_cell),
+        ("Minor-haplotype match, identity to its own haplotype where correctly assigned, median (minimum, \%)", id_cell),
+        ("Median aligned read length, median over libraries (bp)", lambda v: f"{v.median_aligned_length.median():.0f}"),
+    ]
+    # longtable, not tabular: this table is taller than a page with the depth-control arms and read
+    # length added (2026-10-26, "Float too large for page"); \endhead repeats the header on each page.
+    rows = [r"\toprule", r"\textbf{Minor share} & " + " & ".join(rf"\textbf{{{l}}}" for _, l in arms) + r" \\",
+            r"\midrule", r"\endhead"]
+    for i, (title, fmt) in enumerate(measures):
+        if i:
+            rows.append(r"\midrule")
+        rows.append(rf"\multicolumn{{{1 + len(arms)}}}{{l}}{{\textit{{{title}}}}} \\")
+        for mf in (0.25, 0.04, 0.02, 0.01):
+            cells = []
+            for arm, _ in arms:
+                v = t[(t.minor_frac == mf) & (t.arm == arm)]
+                assert len(v) == 21, (mf, arm, len(v))
+                cells.append(fmt(v))
+            rows.append(rf"{100 * mf:g}\% & " + " & ".join(cells) + r" \\")
+    rows.append(r"\bottomrule")
+    return "\\begin{longtable}{l " + " ".join(["c"] * len(arms)) + "}\n" + "\n".join(rows) + "\n\\end{longtable}"
+
+
 def table_detection_support():
     """Oral-fluid detections kept under stricter detection criteria (detection_support.py, job
     oral_detection_support, 2026-10-14). Duplo is shown as [NEW] until its oral run is scored."""
@@ -684,10 +859,11 @@ def table_minor():
     import glob
     from collections import defaultdict
     V = defaultdict(dict)
-    # Duplo from the forward-strand runs; the coordinate-based grouping from the strand-mixed rerun
-    # (minor_mixed_strands.sh, 2026-10-15), whose input reads are the same reads, half reverse-complemented.
-    for src, part in (("runs", "duplo"), ("mixed_strands/runs", "coord")):
-        for p in glob.glob(f"{D}/results/minor_haplotypes/{src}/*/summary.tsv"):
+    # Both partitions on the strand-mixed reads (the forward-strand reads with a seeded half
+    # reverse-complemented): the coordinate-based grouping from minor_mixed_strands.sh (2026-10-15),
+    # Duplo from its rerun on the same reads, minor_mixed_duplo.sh (2026-10-17).
+    for src, part in (("summary_duplo.tsv", "duplo"), ("summary.tsv", "coord")):
+        for p in glob.glob(f"{D}/results/minor_haplotypes/mixed_strands/runs/*/{src}"):
             for r in csv.DictReader(open(p), delimiter="\t"):
                 if r["partition"] == part:
                     V[(float(r["minor_frac"]), r["acc"])].setdefault((r["partition"], r["metric"], r["group"]), []).append(float(r["value"]))
@@ -757,10 +933,22 @@ def table_mixed_strands():
         ["library", "accuracy", "reference", "grouping"])
     mix_s = pd.read_csv(f"{D}/results/mixed_strands/s2026/SCORES.tsv", sep="\t")
     mix_b = pd.read_csv(f"{D}/results/mixed_strands/s2026/both_ends.tsv", sep="\t")
+    # TELSVirus (TLS-BLAT) and pbmarkdup on the same strand-mixed reads (mixed_strands_tels_pbmd.sh v2,
+    # 2026-10-17), and Duplo's --both-orientations ablation (orient_ablation_s2026.sh, Duplo-ablations).
+    mix_t = pd.read_csv(f"{D}/results/mixed_strands/s2026/SCORES_tels_pbmd_v2.tsv", sep="\t")
+    abl = f"{D}/../Duplo-ablations/results/sensitivity/orient_{{}}_s2026/SCORES.tsv"
+    abl_f = pd.read_csv(abl.format("forward"), sep="\t") if os.path.exists(abl.format("forward")) else None
+    abl_m = pd.read_csv(abl.format("mixed"), sep="\t")
     accs = ("acc090", "acc095", "acc099")
 
-    def duplo(t, acc, col):
-        return t[(t.accuracy == acc) & (t.scope == "viral") & (t.method == "Duplo")].iloc[0][col]
+    def duplo(t, acc, col, method="Duplo"):
+        return t[(t.accuracy == acc) & (t.scope == "viral") & (t.method == method)].iloc[0][col]
+
+    def both_orient(t, acc, col):
+        if t is None:
+            return None
+        r = t[(t.accuracy == acc) & (t.scope == "viral") & (t.variant == "both_orient")]
+        return None if r.empty else r.iloc[0][col]
 
     def grp(t, ref, g, acc, col):
         return t[(t.library == "s2026") & (t.accuracy == acc) & (t.reference == ref) & (t.grouping == g)].iloc[0][col]
@@ -768,10 +956,16 @@ def table_mixed_strands():
     methods = [(r"\ours", lambda acc, col: duplo(fwd_s, acc, col), lambda acc, col: duplo(mix_s, acc, col)),
                (r"Coordinate-based (5$'$ position and strand)", lambda acc, col: grp(fwd_b, "complete", "5prime", acc, col),
                 lambda acc, col: grp(mix_b, "complete_mixed", "5prime", acc, col)),
-               ("Both ends, same strand", lambda acc, col: grp(fwd_b, "complete", "both_w5", acc, col),
-                lambda acc, col: grp(mix_b, "complete_mixed", "both_w5", acc, col)),
-               ("Both ends, either strand", lambda acc, col: grp(fwd_b, "complete", "both_w5", acc, col),
-                lambda acc, col: grp(mix_b, "complete_mixed", "both_w5_anystrand", acc, col))]
+               # Picard's flow mode with both ends exact = both_exact (identical marks; see table_both_ends).
+               ("Picard MarkDuplicates, flow mode (both ends)", lambda acc, col: grp(fwd_b, "complete", "both_exact", acc, col),
+                lambda acc, col: grp(mix_b, "complete_mixed", "both_exact", acc, col)),
+               ("TELSVirus", lambda acc, col: duplo(fwd_s, acc, col, "TLS-BLAT"),
+                lambda acc, col: duplo(mix_t, acc, col, "TLS-BLAT")),
+               (r"\texttt{pbmarkdup}", lambda acc, col: duplo(fwd_s, acc, col, "pbmarkdup"),
+                lambda acc, col: duplo(mix_t, acc, col, "pbmarkdup")),
+               (r"\ours, both orientations$^{a}$", lambda acc, col: both_orient(abl_f, acc, col),
+                lambda acc, col: both_orient(abl_m, acc, col))]
+    fmt = lambda v: "[NEW]" if v is None else f"{v:.3f}"
     rows = [r"\toprule",
             r"& \multicolumn{3}{c}{\textbf{Forward strand}} & \multicolumn{3}{c}{\textbf{Half reverse-complemented}} \\",
             r"\cmidrule(lr){2-4} \cmidrule(lr){5-7}",
@@ -779,7 +973,7 @@ def table_mixed_strands():
     for level, col in (("Read", "read_F1"), ("Pair", "pair_F1")):
         rows.append(rf"\multicolumn{{7}}{{l}}{{\textit{{{level}-level $F_1$}}}} \\")
         for lab, f_fwd, f_mix in methods:
-            c = [f"{f_fwd(a, col):.3f}" for a in accs] + [f"{f_mix(a, col):.3f}" for a in accs]
+            c = [fmt(f_fwd(a, col)) for a in accs] + [fmt(f_mix(a, col)) for a in accs]
             rows.append(lab + " & " + " & ".join(c) + r" \\")
         if level == "Read":
             rows.append(r"\midrule")
@@ -871,6 +1065,9 @@ BLOCKS = {
     "table-s28": table_detection_support,
     "table-s29": table_mixed_strands,
     "table-s30": table_quality_filter,
+    "table-s31": table_haplotypes_full,
+    "table-s32": table_hiv7,
+    "table-s33": table_minor_rvhaplo,
 }
 
 
@@ -878,10 +1075,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tex", default=TEX)
     ap.add_argument("--check", action="store_true", help="report which blocks would change; write nothing")
+    ap.add_argument("--only", help="comma-separated block names (e.g. table-s31); default every block")
     a = ap.parse_args()
+    only = set(a.only.split(",")) if a.only else None
     tex = open(a.tex).read()
     changed, missing = [], []
     for name, fn in BLOCKS.items():
+        if only and name not in only:
+            continue
         pat = re.compile(rf"(% AUTO-BEGIN {re.escape(name)}\n)(.*?)(% AUTO-END {re.escape(name)}\n)", re.S)
         if not pat.search(tex):
             missing.append(f"{name} (no markers)")
