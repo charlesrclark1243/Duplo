@@ -5,11 +5,13 @@ main-text Figure 7, per arm, over the dilution points with a depth above 25x bef
   variable sites   points at which an arm reports more variable sites than Duplo, fewer, or the same,
                    from results/haplotypes_fixedref/stability_full.tsv (fixedref_stability.py), over the
                    points both runs finished
-  span             at the points with a baseline arm (before deduplication, or pbmarkdup where that has
-                   not finished; pbmarkdup removed at most 13 reads), the arm's haplotypes, haplotype
+  span             at the points with a baseline (the reads before deduplication; no pbmarkdup stand-in
+                   since 2026-10-27, user: TELSVirus and pbmarkdup barely deduplicated and are left out of
+                   the fixed-reference analysis), the arm's haplotypes, haplotype
                    sequence in genome lengths, median haplotypes covering a covered position, and genome
                    share covered, against the baseline's at the same points
-  baseline         haplotypes at least 0.99 identical to a baseline haplotype over their overlap, minimum
+  baseline         haplotypes at least 0.99 identical to a haplotype from the reads before deduplication
+                   over their overlap (rows haplotype_support.py compared with pbmarkdup are dropped), minimum
                    identity, and haplotypes whose two halves follow different baseline haplotypes
   linkage          share of a haplotype's allele combinations at consecutive informative sites carried
                    by fewer than two raw reads, pooled and abundance-weighted, and haplotypes with more
@@ -26,7 +28,7 @@ import pandas as pd
 
 LOW = {"apr03_bc08", "apr03_bc09", "apr07_bc07"}   # depth 25x or less before deduplication
 L = 15072
-ARMS = ("duplo", "picard", "samtools", "telsvirus", "pbmarkdup", "pre_dedup")
+ARMS = ("duplo", "picard", "samtools", "pre_dedup")
 
 
 def main():
@@ -39,7 +41,7 @@ def main():
 
     s = pd.read_csv(a.stability, sep="\t")
     s["point"] = s.replicate + "_" + s.dilution
-    s = s[s.status.isin(["ok", "failed"]) & ~s.point.isin(LOW)]
+    s = s[(s.status.eq("ok") | s.status.str.startswith(("failed", "no_result"))) & ~s.point.isin(LOW)]
     w = s.pivot_table(index="point", columns="arm", values="snv_sites")
     for arm in ARMS:
         if arm == "duplo" or arm not in w:
@@ -50,7 +52,7 @@ def main():
                 (f"sites_points_{arm}", len(x))]
 
     t = pd.read_csv(a.support, sep="\t")
-    t = t[~t.point.isin(LOW)]
+    t = t[~t.point.isin(LOW) & t.arm.isin(ARMS)]
     cov = {}
     for (p, arm), g in t.groupby(["point", "arm"]):
         c = np.zeros(L, int)
@@ -59,7 +61,7 @@ def main():
         cov[(p, arm)] = (len(g), (g.end - g.start).sum() / L, float(np.median(c[c > 0])) if (c > 0).any() else 0.0, (c > 0).mean())
     base = {}
     for p in t.point.unique():
-        for b in ("pre_dedup", "pbmarkdup"):
+        for b in ("pre_dedup",):
             if (p, b) in cov:
                 base[p] = b
                 break
@@ -67,7 +69,7 @@ def main():
     out.append(("baseline_points_pre_dedup", sum(v == "pre_dedup" for v in base.values())))
     for arm in ARMS:
         pts = [p for p in base if (p, arm) in cov and base[p] != arm]
-        if not pts or arm in ("pre_dedup", "pbmarkdup"):
+        if not pts or arm == "pre_dedup":
             continue
         out += [(f"span_points_{arm}", len(pts)),
                 (f"span_haps_{arm}", sum(cov[(p, arm)][0] for p in pts)),
@@ -79,7 +81,7 @@ def main():
                 (f"span_covered_median_{arm}", round(float(np.median([cov[(p, arm)][3] for p in pts])), 2)),
                 (f"span_covered_median_baseline_vs_{arm}", round(float(np.median([cov[(p, base[p])][3] for p in pts])), 2))]
 
-    b = t[t.best_identity.notna() & ~t.arm.isin(["pre_dedup", "pbmarkdup"])]
+    b = t[t.best_identity.notna() & t.baseline.eq("pre_dedup") & ~t.arm.eq("pre_dedup")]
     for arm, g in b.groupby("arm"):
         out += [(f"baseline_haps_{arm}", len(g)),
                 (f"baseline_ge099_share_{arm}", round((g.best_identity >= 0.99).mean(), 3)),
