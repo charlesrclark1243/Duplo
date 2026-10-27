@@ -27,7 +27,11 @@ runs (results/haplotypes_fixedref/<arm>_<rep>_<bc>/runs/MN073106.1/rvhaplo_haplo
                 MN073106.1 with MAPQ > 0, up to --max-reads sampled at random) covering both sites that
                 carry the haplotype's two bases. A combination is unsupported when fewer than
                 --min-reads reads carry it. Consensus chimeras would carry combinations the raw reads
-                lack; the baseline arms' haplotypes give the background rate.
+                lack; the baseline arms' haplotypes give the background rate. zero_support_pairs and
+                single_read_pairs count combinations carried by no raw read and by exactly one
+                (user, 2026-10-27: with every raw read, --max-reads above the point's read count, a
+                combination no read carries cannot come from any molecule in the sample, whereas one
+                carried by one read may be a real molecule sequenced once).
 
 Writes one row per haplotype to --out (appended; header if new).
   haplotype_support.py --point apr03_bc02 --bam raw.bam --out haplotype_support.tsv
@@ -46,7 +50,7 @@ ARMS = ("pre_dedup", "duplo", "picard", "samtools", "pbmarkdup", "telsvirus")
 BASELINES = ("pre_dedup", "pbmarkdup")
 COLS = ["point", "arm", "haplotype", "abundance", "length", "start", "end", "span_frac",
         "baseline", "overlap", "best_identity", "best_hap", "half_switch", "pairs", "unsupported_pairs",
-        "median_support"]
+        "median_support", "zero_support_pairs", "single_read_pairs"]
 BASES = set("ACGT")
 COMP = str.maketrans("ACGTN", "TGCAN")
 
@@ -191,7 +195,9 @@ def main():
                     if tot and calls[x] in BASES and calls[y] in BASES:
                         sup.append((c.get((calls[x], calls[y]), 0), tot))
             row.update(pairs=len(sup), unsupported_pairs=sum(1 for k, _ in sup if k < a.min_reads),
-                       median_support=round(sorted(k / t for k, t in sup)[len(sup) // 2], 4) if sup else "")
+                       median_support=round(sorted(k / t for k, t in sup)[len(sup) // 2], 4) if sup else "",
+                       zero_support_pairs=sum(1 for k, _ in sup if k == 0),
+                       single_read_pairs=sum(1 for k, _ in sup if k == 1))
             rows.append(row)
 
     new = not os.path.exists(a.out)
