@@ -31,7 +31,7 @@ Sources (paths relative to the directory holding Duplo/ and Duplo-ablations/):
                  slurm/serum/titrations_uncapped.sh);
                  Duplo/results/picard_singleref/start_saturation/start_saturation.tsv
   fixed ref      Duplo/results/haplotypes_fixedref/stability_full.tsv (fixedref_stability.py on the
-                 full-output arms of Jobs/rvhaplo_fixedref_full.sh)
+                 full-output arms of slurm/haplotypes/rvhaplo_fixedref_full.sh)
 """
 import argparse
 import os
@@ -659,7 +659,7 @@ def table_quality_filter():
 
 def table_haplotypes_full():
     """Haplotypes and variable sites RVHaplo reported on the fixed reference MN073106.1, from each
-    tool's full output and the reads before deduplication (Jobs/rvhaplo_fixedref_full.sh and
+    tool's full output and the reads before deduplication (slurm/haplotypes/rvhaplo_fixedref_full.sh and
     fixedref_stability.py, 2026-10-21; main-text Figure 6). A point whose run has not finished is "--";
     arms without any finished point are left out."""
     t = pd.read_csv(f"{D}/results/haplotypes_fixedref/stability_full.tsv", sep="\t")
@@ -693,7 +693,7 @@ def table_hiv7():
     """Seven-strain HIV mixture of the devider benchmark (experiments/synthetic/devider_hiv,
     2026-10-21): RVHaplo on each arm's full output of the PCR libraries, scored by benchmark.py score
     into rvhaplo_summary.tsv, and the molecules each arm keeps among the sequences RVHaplo was given
-    (molecules_kept.py, *_aligned columns). The depth control's two subsampled arms (Jobs/depth_control.sh,
+    (molecules_kept.py, *_aligned columns). The depth control's two subsampled arms (slurm/synthetic/depth_control.sh,
     2026-10-26) are scored into rvhaplo_depth_summary.tsv; read lengths from read_lengths_by_arm.py.
     Each cell is the mean over the three replicates with the range, or the range alone for counts of
     molecules and sequences. Reads are those aligned to OR483991.1, from each run's status file."""
@@ -747,11 +747,11 @@ def table_hiv7():
 
 
 def table_minor_rvhaplo():
-    """RVHaplo on the two-haplotype libraries against their known answer (Jobs/minor_rvhaplo.sh,
+    """RVHaplo on the two-haplotype libraries against their known answer (slurm/synthetic/minor_rvhaplo.sh,
     experiments/synthetic/minor_haplotypes/score_rvhaplo.py -> results/minor_haplotypes/rvhaplo_truth.tsv,
     2026-10-24): each arm's full output of the strand-mixed reads, per minor share over the seven
     divergences and three accuracies (21 libraries). The depth control's two subsampled arms
-    (Jobs/depth_control.sh, 2026-10-26) sit beside the full outputs; read lengths from
+    (slurm/synthetic/depth_control.sh, 2026-10-26) sit beside the full outputs; read lengths from
     read_lengths_by_arm.py."""
     arm_ids = ["pre_dedup", "raw_at_duplo", "duplo", "duplo_at_picard", "picard"]
     key = ["divergence", "minor_frac", "acc", "arm"]

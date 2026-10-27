@@ -15,13 +15,17 @@ import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]           # the Duplo checkout
-WS = Path(os.environ.get('WORKSPACE', REPO.parent))   # folder holding Duplo, data/, Jobs/, RAmpSim/
-DATA = WS / 'data/devider_hiv7'
+WS = Path(os.environ.get('WORKSPACE', REPO.parent))   # folder holding Duplo, data/ and RAmpSim/
+DATA_DIR = Path(os.environ.get('DATA_DIR', WS / 'data'))
+DATA = DATA_DIR / 'devider_hiv7'
+RAMPSIM = Path(os.environ.get('RAMPSIM', WS / 'RAmpSim/target/release/read_sim'))
 ROOT = REPO / 'results/devider_hiv7'
 SYN = REPO / 'experiments/synthetic'
 GENOMES = ['OR483999.1','OR483988.1','OR483990.1','OR483987.1','OR484006.1','OR484012.1','OR483993.1']
 RATIOS = [20,10,9,7,5,3,1]
 REFERENCE = 'OR483991.1'
+SEEDS = (2026, 2027, 2028)
+ARMS = ('pre_dedup', 'duplo', 'picard')
 
 def fasta(path):
     seqs = {}; name = None
@@ -47,30 +51,30 @@ def command(args, log=None):
 def conditions(seed):
     return [(f'pcr_acc{a:03d}_s{seed}',700,a) for a in (90,95,99)]
 
+def rvhaplo_tasks():
+    """The 27 RVHaplo runs, (condition, arm): every PCR library and arm, in the order the jobs ran them."""
+    return [(c, arm) for seed in SEEDS for c,_,_ in conditions(seed) for arm in ARMS]
+
 def initialize():
     DATA.mkdir(exist_ok=True); ROOT.mkdir(parents=True,exist_ok=True)
     seqs = fasta(DATA/'genomes.download.fasta')
     assert set(seqs)==set(GENOMES+[REFERENCE])
     assert all(len(s)>8000 and set(s)<=set('ACGT') for s in seqs.values())
-    original = fasta(WS/'data/devider-test/hiv_snaketest/ref.fa')
+    original = fasta(DATA_DIR/'devider-test/hiv_snaketest/ref.fa')
     assert seqs[REFERENCE]==original[REFERENCE], 'NCBI reference differs from authors reference'
     for g,s in seqs.items(): (DATA/f'{g}.fasta').write_text(f'>{g}\n{s}\n')
     (DATA/'truth.fasta').write_text(''.join(f'>{g}\n{seqs[g]}\n' for g in GENOMES))
     (DATA/'reference.fasta').write_text(f'>{REFERENCE}\n{seqs[REFERENCE]}\n')
     manifest = dict(repository='https://github.com/bluenote-1577/devider-test',
-        commit=subprocess.check_output(['git','-C',str(WS/'data/devider-test'),'rev-parse','HEAD'],text=True).strip(),
+        commit=subprocess.check_output(['git','-C',str(DATA_DIR/'devider-test'),'rev-parse','HEAD'],text=True).strip(),
         source_config='hiv_snaketest/config.yaml:setup1', genomes=GENOMES, ratios=RATIOS,
         alignment_reference=REFERENCE, scipy_version='1.16.2',
         seeds=[2026,2027,2028], pcr_founders=20000,pcr_reads=200000,
         files={p.name:sha(p) for p in DATA.glob('*.fasta')})
     (DATA/'provenance.json').write_text(json.dumps(manifest,indent=2)+'\n')
-    prep=[]; rv=[]
-    for seed in (2026,2027,2028):
-        prep.append(f'pcr\t{seed}')
-        for c,_,_ in conditions(seed):
-            rv += [f'{c}\t{arm}' for arm in ('pre_dedup','duplo','picard')]
-    (WS/'Jobs/devider_hiv_prepare_tasks.tsv').write_text('\n'.join(prep)+'\n')
-    (WS/'Jobs/devider_hiv_rvhaplo_tasks.tsv').write_text('\n'.join(rv)+'\n')
+    # The task lists the slurm/synthetic/devider_hiv_*.sh jobs read (they can also regenerate them).
+    (ROOT/'prepare_tasks.tsv').write_text(''.join(f'pcr\t{seed}\n' for seed in SEEDS))
+    (ROOT/'rvhaplo_tasks.tsv').write_text(''.join(f'{c}\t{arm}\n' for c,arm in rvhaplo_tasks()))
     print('Initialized 9 libraries, 27 RVHaplo tasks')
 
 def fragments(seed):
@@ -82,7 +86,7 @@ def fragments(seed):
     (d/'probe_mult.tsv').write_text('')
     (d/'seqids.txt').write_text(''.join(f'{g}\t{g}\n' for g in GENOMES))
     (d/'abundances.txt').write_text(''.join(f'{g}\t{r/len(seqs[g]):.15g}\n' for g,r in zip(GENOMES,RATIOS)))
-    command([WS/'RAmpSim/target/release/read_sim','--ref-path',DATA/'truth.fasta','--sam-path',d/'no_probes.sam',
+    command([RAMPSIM,'--ref-path',DATA/'truth.fasta','--sam-path',d/'no_probes.sam',
         '--out-path',d/'fragments.fa','--abundances',d/'abundances.txt','--seqids',d/'seqids.txt',
         '--mult-file',d/'probe_mult.tsv','--temperature','60','--nfrag','20000','--split','0',
         '--flen','700','--lognorm-sd','0.4'],d/'rampsim.log')
@@ -121,7 +125,7 @@ def projected(seq,ref):
         else: t+=n
     return calls, a['editDistance'], s
 
-def score(tasks=WS/'Jobs/devider_hiv_rvhaplo_tasks.tsv', prefix='rvhaplo'):
+def score(tasks=None, prefix='rvhaplo'):
     import numpy as np
     from scipy.optimize import linear_sum_assignment
     ref=fasta(DATA/'reference.fasta')[REFERENCE]
@@ -130,7 +134,8 @@ def score(tasks=WS/'Jobs/devider_hiv_rvhaplo_tasks.tsv', prefix='rvhaplo'):
            and len({v[p] for v in vectors.values()})>1]
     assert sites
     summaries=[]; details=[]
-    for task in Path(tasks).read_text().splitlines():
+    lines = Path(tasks).read_text().splitlines() if tasks else [f'{c} {arm}' for c, arm in rvhaplo_tasks()]
+    for task in lines:
         c,arm=task.split(); d=ROOT/c; run=d/'rvhaplo'/arm/'runs'/REFERENCE
         row=dict(condition=c,arm=arm,true_haplotypes=7,informative_snps=len(sites))
         if not Path(str(run)+'.done').exists():
@@ -177,5 +182,5 @@ if __name__=='__main__':
     ap.add_argument('--tasks'); ap.add_argument('--prefix',default='rvhaplo')
     a=ap.parse_args()
     if a.action=='init': initialize()
-    elif a.action=='score': score(a.tasks or WS/'Jobs/devider_hiv_rvhaplo_tasks.tsv', a.prefix)
+    elif a.action=='score': score(a.tasks, a.prefix)
     else: globals()[a.action](a.seed)
