@@ -40,8 +40,6 @@ set-threads:
   - anchor_merge_loop=16
   # spoa is single-threaded per cluster, so threads == concurrent clusters.
   - run_consensus_msa=8
-  # Visualization (run_visualization: true only)
-  - visualize_msa=4
 
 set-resources:
   # Similarity clustering
@@ -72,10 +70,6 @@ set-resources:
   - run_consensus_msa:mem_mb=32000
   - run_consensus_msa:runtime=480
   - build_consensus_fastq:mem_mb=16000
-  # Visualization (run_visualization: true only)
-  - extract_msa_clusters:mem_mb=16000
-  - visualize_jaccard:mem_mb=16000
-  - visualize_msa:mem_mb=16000
 
 jobs: 16
 resources:

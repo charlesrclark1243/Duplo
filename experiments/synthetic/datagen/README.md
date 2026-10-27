@@ -29,12 +29,16 @@ truth. A one-time, heavy step -- if you already have the datasets, point `DATASE
 `run_pipeline.sh` refuses to run on an input whose md5 differs from the manifest (override with
 `SKIP_INPUT_CHECK=1` when generating a *different* dataset on purpose). Every run writes
 `$OUT_BASE/PROVENANCE.txt`: tool versions, the RAmpSim commit, input checksums and all
-simulation parameters.
+simulation parameters. The development library (`Synth_rampsim_v2`) predates that file; the
+archive carries a `PROVENANCE_RECONSTRUCTED.txt` for it instead.
 
 **Reproducibility caveat.** Every Python stage and pbsim take `--seed 42`, but RAmpSim seeds
 its RNG from the OS (`rand::rng()`, no seed option), so fragment sampling differs on every run
-even at the pinned commit. The archived `Synth_rampsim_v2` is therefore *the* dataset; a re-run
-yields a statistically equivalent library, not the same bytes. Regenerating also invalidates
+even at the pinned commit. The archived libraries are therefore *the* datasets
+([10.5281/zenodo.23447513](https://doi.org/10.5281/zenodo.23447513): the development library
+and the three held-out libraries, with the probe columns of the truth tables blanked because
+the probe panel is proprietary); a re-run yields a statistically equivalent library, not the
+same bytes. Regenerating also invalidates
 the parent-ANI matrix and every gradient cell derived from it.
 
 Not in this directory: RAmpSim itself (Rust; `run_pipeline.sh` clones

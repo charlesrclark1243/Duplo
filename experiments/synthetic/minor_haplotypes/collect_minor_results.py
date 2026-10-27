@@ -6,6 +6,7 @@ Sources under results/minor_haplotypes (each a summary.tsv in score_minor.py's l
   mixed_strands/runs/<cond>/summary.tsv     strand-mixed reads: coordinate-based
   mixed_strands/runs/<cond>/summary_duplo.tsv  strand-mixed reads: Duplo (default), when present
   strict_endpoint/runs/<cond>/summary.tsv   forward-strand reads: Duplo with phi_end = 0.75 (25% share)
+  mixed_strands/mixed_consensus.tsv         strand-mixed reads: Duplo output by origin (score_mixed_consensus.py, 25% share)
 
 Two columns are added in front: reads (forward | strand_mixed) and setting (default | phi_end_0.75).
 
@@ -25,7 +26,8 @@ def main():
     sources = [("runs/*/summary.tsv", "forward", "default", None),
                ("mixed_strands/runs/*/summary.tsv", "strand_mixed", "default", "coord"),
                ("mixed_strands/runs/*/summary_duplo.tsv", "strand_mixed", "default", "duplo"),
-               ("strict_endpoint/runs/*/summary.tsv", "forward", "phi_end_0.75", "duplo")]
+               ("strict_endpoint/runs/*/summary.tsv", "forward", "phi_end_0.75", "duplo"),
+               ("mixed_strands/mixed_consensus.tsv", "strand_mixed", "default", "duplo")]
     n = 0
     with open(a.out, "w") as o:
         w = csv.writer(o, delimiter="\t", lineterminator="\n")

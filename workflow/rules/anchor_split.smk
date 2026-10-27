@@ -131,7 +131,7 @@ rule anchor_similarity_cluster_all:
         ani_threshold=ENDPOINT_ANI_THRESHOLD,   # edlib edge floor
         leiden_resolution=ANCHOR_RESOLUTION,
         k_reps=K_REPS,
-        cleanup_flag="" if RUN_VISUALIZATION else "--cleanup-intermediates",
+        cleanup_flag="--cleanup-intermediates",
     conda:
         "../envs/duplo.yaml"
     threads: CLUSTER_THREADS
