@@ -4,8 +4,13 @@
 #   - edlib (vendored in vendor/)
 #   - OpenMP (usually included with GCC)
 
-CXX := g++
-CXXFLAGS := -std=c++17 -O3 -Wall -Wextra -fopenmp -march=native
+# The duplo conda environment provides the compiler and exports CXX on activation; without it,
+# the system g++ is used.
+CXX ?= g++
+# Portable by default, so binaries built on one node also run on older CPUs of a cluster.
+# `make ARCH=native` builds for the build machine's CPU, as the paper's binaries were.
+ARCH ?= x86-64-v2
+CXXFLAGS := -std=c++17 -O3 -Wall -Wextra -fopenmp -march=$(ARCH)
 
 # Conda environment paths (adjust CONDA_PREFIX if needed)
 CONDA_PREFIX ?= $(HOME)/miniconda3/envs/duplo
