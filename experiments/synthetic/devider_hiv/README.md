@@ -68,8 +68,8 @@ Table S32 uses the aligned columns.
 
 ## Jobs
 
-`Jobs/devider_hiv_prepare.sh`: three tasks (one per replicate), each prepares three libraries.
-`Jobs/devider_hiv_rvhaplo.sh`: 27 tasks (library x tool), after preparation.
-`Jobs/devider_hiv_score.sh`: collection after all RVHaplo tasks end, including failures, then `molecules_kept.py`.
+`slurm/synthetic/devider_hiv_prepare.sh`: three tasks (one per replicate), each prepares three libraries.
+`slurm/synthetic/devider_hiv_rvhaplo.sh`: 27 tasks (library x tool), after preparation.
+`slurm/synthetic/ground_truth_score.sh`: scoring after all RVHaplo tasks end, including failures (benchmark.py score, depth-control arms, molecules_kept.py, compare_results.py, threshold_robustness.py).
 Preparation and per-reference completion markers support resubmission. Runs interrupted
 mid-inference restart that reference; there is no internal RVHaplo checkpoint.

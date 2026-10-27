@@ -62,6 +62,8 @@ Paper Sections 2.3 and 5.5, Supplementary Note S9. Replicates 1-3 are `apr03`, `
 | 3 | `consensus_vs_members.sh` | each consensus against its own reads (Table S17) |
 | 4 | `read_metrics.sh`, then `read_metrics_w20.sh` | per-read identity and distinct fragment ends (Tables S16, S18; Note S9). Needs the subsamples from `haplotypes/` |
 | 4 | `evidence_delta_snv.sh` | edit fraction between copies of one molecule; reads at RVHaplo SNV sites |
+| 3 | `jackpot_bin_cap.sh <M>` | the replicate 2 bc09 jackpot at bin caps 40,000, 80,000 and 160,000 (Discussion, Note S9) |
+| 3 | `compare_preprocessing.sh` | Duplo's and TELSVirus's preprocessing on the same serum reads (Methods) |
 
 Scripts with the same order number are independent of each other.
 
@@ -76,6 +78,8 @@ Paper Sections 2.5 and 5.8, Table 3. Run after the serum jobs.
 | 2 | `rvhaplo.sh <tool> <rep>` | RVHaplo on each tool's reads, four days per job (Table 3) |
 | 3 | `rvhaplo_sizematched.sh <arm> all` | RVHaplo on the size-matched arms, two days per job |
 | 4 | `rvhaplo_fixedref.sh <arm>` | RVHaplo on MN073106.1 alone, from each arm's host-removed reads; resubmit to resume |
+| 4 | `rvhaplo_fixedref_full.sh <arm> <rep> [bcNN]` | RVHaplo on MN073106.1 from each tool's full output and from the reads before deduplication (`pre_dedup`, `picard`, `samtools`; Table S31, Figure S11); resubmit to resume |
+| 5 | `haplotype_support.sh` | haplotype stability per arm and point, span/baseline/linkage support, summary (Table S31, Note S12) |
 
 ## Oral fluid samples (`oral/`)
 
@@ -125,6 +129,13 @@ and the TELSVirus probe set, which is not public) must be in place first.
 | 1 | `minor_haplotypes.sh` (array 0-6) | minor-haplotype libraries and their scores (Note S11, Table S27) |
 | 2 | `minor_mixed_strands.sh`, then `minor_mixed_duplo.sh` (arrays 0-27) | the same on reads from both strands |
 | 2 | `minor_strict_endpoint.sh` (array 0-6) | Duplo with endpoint threshold 0.75 |
+| 3 | `minor_rvhaplo.sh` (array 0-251) | RVHaplo on each arm's full output of the two-haplotype libraries (Section 2.2.6) |
+| 3 | `crop0_ablation.sh` (array 0-83) | Duplo with `crop_len=0` on the same libraries, then RVHaplo (Table S33) |
+| 1 | `devider_hiv_prepare.sh` (array 0-2), then `devider_hiv_rvhaplo.sh` (array 0-26) | the seven-strain HIV validation (Tables S32-S33); run `experiments/synthetic/devider_hiv/benchmark.py init` first (see its README) |
+| 4 | `depth_control.sh` (array 0-185) | depth-matched subsamples of both known-answer tests, then RVHaplo (Tables S32-S33) |
+| 5 | `ground_truth_score.sh` | scores of both known-answer tests (Tables S32-S33; figure from `plot_ground_truth_haplotypes.py`) |
+| 3 | `picard_flow_ends.sh` (array 0-2) | Picard MarkDuplicates in flow mode, both read ends (Tables S25, S29) |
+| 4 | `tied_majority.sh` | parents represented only through a tied majority, held-out and seven-strain libraries (Results) |
 
 ## Development library (`dev/`)
 

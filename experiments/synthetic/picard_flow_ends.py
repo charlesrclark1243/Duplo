@@ -5,7 +5,7 @@ ends" holds only for the defaults we ran).
 
 Picard 3.5.0 uses the end of a single-end read only in flow mode (FLOW_MODE=true
 FLOW_USE_END_IN_UNPAIRED_READS=true), with FLOW_UNPAIRED_START_UNCERTAINTY and
-FLOW_UNPAIRED_END_UNCERTAINTY as position tolerances; Jobs/picard_flow_ends.sh runs it with both at
+FLOW_UNPAIRED_END_UNCERTAINTY as position tolerances; slurm/synthetic/picard_flow_ends.sh runs it with both at
 5 bp, the tolerance of both_ends_coord.py's both_w5 grouping, and with both at 0 (exact ends).
 Picard writes its duplicate-set tags (DS/DI) only for read pairs, so its groups cannot be read back
 and only read-level scores are available from its flags. To carry over the pair-level scores of

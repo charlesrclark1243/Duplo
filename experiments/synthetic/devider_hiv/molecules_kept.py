@@ -24,14 +24,14 @@ The *_aligned columns repeat these over the units RVHaplo was
 given: those with a primary alignment to OR483991.1 in its BAM (rvhaplo/<arm>/bam). A Duplo cluster
 is matched to its consensus record by name (<representative>_cons<size>).
 
-Two further arms are the depth control's seeded random subsamples (Jobs/depth_control.sh):
+Two further arms are the depth control's seeded random subsamples (slurm/synthetic/depth_control.sh):
 raw_at_duplo, reads before deduplication at the size of Duplo's output, and duplo_at_picard, Duplo's
 output sequences at the size of the reads Picard MarkDuplicates kept.
 
 Inputs per library directory <root>/<library>/: truth.tsv, reads.fq.gz.tmp.flipped_ids.txt,
 duplo/<library>/sample_clusters.json and sample_dedup.fastq.gz, picard_kept.fq.gz,
 rvhaplo/<arm>/subsample.fq.gz for the two subsampled arms, and rvhaplo/<arm>/bam/OR483991.1.bam
-(benchmark.py and Jobs/devider_hiv_{prepare,rvhaplo}.sh, depth_control.sh). Supplementary Table S32 reads the *_aligned columns
+(benchmark.py and slurm/synthetic/devider_hiv_{prepare,rvhaplo}.sh, depth_control.sh). Supplementary Table S32 reads the *_aligned columns
 (make_supplement_tables.py table_hiv7).
 
   molecules_kept.py [--root results/devider_hiv7] [--out <root>/molecules_kept.tsv]
