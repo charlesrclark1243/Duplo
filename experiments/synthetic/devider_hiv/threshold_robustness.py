@@ -26,7 +26,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from benchmark import DATA, GENOMES, REFERENCE, ROOT, WS, fasta, projected   # noqa: E402
+from benchmark import DATA, GENOMES, REFERENCE, ROOT, fasta, projected, rvhaplo_tasks   # noqa: E402
 
 
 def main():
@@ -45,7 +45,7 @@ def main():
           f"median {np.median(list(sep.values())):.3f}, max {max(sep.values()):.3f}")
 
     rows = []
-    tasks = [ln.split() for ln in (WS / "Jobs/devider_hiv_rvhaplo_tasks.tsv").read_text().splitlines()]
+    tasks = rvhaplo_tasks()
     for c, arm in tasks:
         run = ROOT / c / "rvhaplo" / arm / "runs" / REFERENCE
         f = run / "rvhaplo_haplotypes.fasta"

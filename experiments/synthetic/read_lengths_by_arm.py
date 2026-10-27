@@ -13,8 +13,8 @@ clips excluded) and identity (1 - NM over match, insertion and deletion columns)
                             -> results/devider_hiv7/read_lengths.tsv
 
 Arms: pre_dedup, raw_at_duplo, duplo, duplo_crop0, duplo_at_picard, picard (raw_at_duplo and
-duplo_at_picard are the subsampled arms of Jobs/depth_control.sh; duplo_crop0 is Duplo with crop_len=0,
-Jobs/crop0_ablation.sh, two-haplotype libraries only). An arm without a BAM is skipped.
+duplo_at_picard are the subsampled arms of slurm/synthetic/depth_control.sh; duplo_crop0 is Duplo with crop_len=0,
+slurm/synthetic/crop0_ablation.sh, two-haplotype libraries only). An arm without a BAM is skipped.
 
   read_lengths_by_arm.py [--root <Duplo>/results]
 """
