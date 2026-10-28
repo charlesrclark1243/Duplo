@@ -828,7 +828,10 @@ def table_minor_rvhaplo():
 def table_detection_support():
     """Oral-fluid detections kept under stricter detection criteria (detection_support.py, job
     oral_detection_support, 2026-10-14). Duplo is shown as [NEW] until its oral run is scored."""
-    t = pd.read_csv(f"{D}/results/experiments/oral/detection_support/detection_support.tsv", sep="\t")
+    # Viruses as NCBI species (ncbi_species_map.py, 2026-10-27; N. Noyes): the same scripts with
+    # --strain-db results/experiments/oral/species_map/strain_db.species.tsv. The name-level run of
+    # 2026-10-14 is kept in results/experiments/oral/detection_support/.
+    t = pd.read_csv(f"{D}/results/experiments/oral/species/detection_support/detection_support.tsv", sep="\t")
     crit = [("reads>=1", r"At least 1 read (main-text Table~2)"), ("reads>=5", "At least 5 reads"),
             ("reads>=10", "At least 10 reads"), ("reads>=50", "At least 50 reads"),
             ("cov>20%", r"An accession over 20\% covered"), ("cov>80%", r"An accession over 80\% covered")]
