@@ -762,11 +762,13 @@ def table_minor_rvhaplo():
         assert len(x) == 420 and (x.status == "ok").all(), name
         return x
 
-    t = load("rvhaplo_truth.tsv")
-    # Sensitivity of correct assignment to short haplotypes (reviewer, 2026-10-26): score_rvhaplo.py
-    # --min-sites 0.5 and 0.8, a haplotype covering fewer of the substitution sites not assigned.
-    for m in ("50", "80"):
-        t = t.merge(load(f"rvhaplo_truth_minsites{m}.tsv")[key + ["correct"]].rename(columns={"correct": f"correct{m}"}),
+    # Primary rule (user, 2026-10-28): a haplotype is assigned only if it covers at least 80% of the
+    # substitution sites (score_rvhaplo.py --min-sites 0.8), as the seven-strain benchmark requires 80% of
+    # the genome and of its informative positions; adding 80% of the genome changes no count here. No
+    # minimum (rvhaplo_truth.tsv) and 50% are the sensitivity check (reviewer, 2026-10-26).
+    t = load("rvhaplo_truth_minsites80.tsv")
+    for m, name in (("0", "rvhaplo_truth.tsv"), ("50", "rvhaplo_truth_minsites50.tsv")):
+        t = t.merge(load(name)[key + ["correct"]].rename(columns={"correct": f"correct{m}"}),
                     on=key, how="left", validate="1:1")
     t["library"] = [f"div{d:g}_minor{100 * m:g}_{a}" for d, m, a in zip(t.divergence, t.minor_frac, t.acc)]
     rl = pd.read_csv(f"{D}/results/minor_haplotypes/read_lengths.tsv", sep="\t")
@@ -777,8 +779,7 @@ def table_minor_rvhaplo():
     t["extra"] = t.haplotypes - t.var0.clip(upper=1) - t.var1.clip(upper=1)
     t["abund_err"] = (100 * (t.minor_abundance - t.minor_share_truth).abs()).where(t.var1 > 0)
     # Among correctly assigned libraries only: how much of the genome the assigned minor haplotype
-    # spans, and its edit distance to its own true sequence (reviewer, 2026-10-25: the 90%-of-covered-
-    # sites rule requires no minimum coverage, so report it rather than imply exact recovery).
+    # spans, and its edit distance to its own true sequence (reviewer, 2026-10-25).
     t["minor_cov"] = t.var1_span.where(t.correct == 1)
     t["minor_id"] = (100 - t.var1_err_per_kb / 10).where(t.correct == 1)
     arms = [("pre_dedup", "Before"), ("raw_at_duplo", "Before$^{a}$"), ("duplo", r"\ours"),
@@ -794,9 +795,9 @@ def table_minor_rvhaplo():
 
     measures = [
         ("Libraries with both haplotypes correctly assigned, and no other (of 21)", lambda v: f"{int(v.correct.sum())}"),
-        ("The same, each assigned haplotype covering at least 50\\% / 80\\% of the substitution sites (of 21)",
-         lambda v: f"{int(v.correct50.sum())} / {int(v.correct80.sum())}"),
-        ("Libraries in which the minor haplotype was reconstructed (of 21)", lambda v: f"{int(v.minor.sum())}"),
+        ("The same, with no minimum coverage / at least 50\\% of the substitution sites covered (of 21)",
+         lambda v: f"{int(v.correct0.sum())} / {int(v.correct50.sum())}"),
+        ("Libraries with a haplotype assigned to the minor haplotype (of 21)", lambda v: f"{int(v.minor.sum())}"),
         ("Variable-site recall, median (minimum)", lambda v: f"{v.snv_recall.median():.2f} ({v.snv_recall.min():.2f})"),
         ("Libraries with a reported site that is not a substitution site (of 21)", lambda v: f"{int(v.false_site.sum())}"),
         ("Haplotypes beyond one of each true haplotype (total)", lambda v: f"{int(v.extra.sum())}"),

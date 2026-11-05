@@ -4,15 +4,16 @@
 RVHaplo on each arm's full output of two simulated mixtures whose haplotypes are known, drawn in the
 style of the serum haplotype figure (plot_haplotypes_vs_predup.py): Duplo and Picard MarkDuplicates
 as bars in the colors of main-text Figure 2, the reads before deduplication as a dashed line.
-  (A) two-haplotype libraries (minor_rvhaplo.sh, score_rvhaplo.py): libraries, of the 21 at each
-      minor share (seven divergences x three accuracies), in which RVHaplo returned one haplotype
-      assigned to each true haplotype, and no other (correctly assigned; the 90%-of-covered-sites rule
-      requires no minimum reference coverage, Supplementary Table S33);
+  (A) two-haplotype libraries (minor_rvhaplo.sh, score_rvhaplo.py --min-sites 0.8): libraries, of the
+      21 at each minor share (seven divergences x three accuracies), in which RVHaplo returned one
+      haplotype assigned to each true haplotype, and no other (correctly assigned: 90% agreement at the
+      substitution sites a haplotype covers, and at least 80% of the sites covered, matching the
+      seven-strain criterion; user, 2026-10-28; Supplementary Table S33);
   (B) seven-strain mixture (devider_hiv, benchmark.py score): strains recovered, of 7, mean of the
       three libraries at each nominal accuracy, with each library as a dot.
 Exact values: Supplementary Tables S32 and S33.
 
-  plot_ground_truth_haplotypes.py --minor results/minor_haplotypes/rvhaplo_truth.tsv \
+  plot_ground_truth_haplotypes.py --minor results/minor_haplotypes/rvhaplo_truth_minsites80.tsv \
       --hiv7 results/devider_hiv7/rvhaplo_summary.tsv --out paper/hpg/figures/ground_truth_haplotypes
 """
 import argparse
