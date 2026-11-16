@@ -23,6 +23,7 @@ pair and extra arm follows the Duplo and TELSVirus runs, so their task numbers d
 """
 import argparse
 import csv
+import os
 import random
 from pathlib import Path
 
@@ -37,7 +38,7 @@ def main():
     ap.add_argument("--min-reads", type=int, default=3000)
     ap.add_argument("--min-cov", type=float, default=80.0)
     ap.add_argument("--seed", type=int, default=2026)
-    ap.add_argument("--telsvirus-dir", default="/blue/boucher/cclark9/TELSVirus/results/oral_samples")
+    ap.add_argument("--telsvirus-dir", default=str(Path(os.environ.get("TELSVIRUS_REPO", REPO.parent / "TELSVirus")) / "results/oral_samples"))
     ap.add_argument("--all", action="store_true", help="then every other pair of the three viruses")
     ap.add_argument("--extra-arms", default="", help="comma-separated arms after duplo and telsvirus")
     ap.add_argument("--out", default=str(REPO / "results/haplotypes_oral/tasks.tsv"))

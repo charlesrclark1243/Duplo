@@ -33,13 +33,17 @@ log "on $(hostname); Duplo $(git rev-parse --short HEAD) ($(git branch --show-cu
 rc=0
 for G in "$@"; do
     case "$G" in chain) NAME=gradient ;; chain_ext) NAME=gradient_ext ;; *) die "unknown gradient $G" ;; esac
-    W=${TMPDIR:-/scratch/local/${SLURM_JOB_ID:-$$}}/crop0_rerun_$G
+    W=${SLURM_TMPDIR:-${TMPDIR:-/tmp}}/crop0_rerun_$G
     OUT=$(res 2026)/crop0/$NAME
-    A=/orange/boucher/cclark9/blue_archive/data/Synth_heldout_s2026_$G.tar.gz
     [ -d "$OUT" ] || die "no $OUT"
     mkdir -p "$W"
-    tar -C "$W" -I pigz -xf "$A" || tar -C "$W" -xzf "$A" || die "extract failed"
-    CH=$W/Synth_heldout_s2026_$G
+    CH=$DATA_DIR/Synth_heldout_s2026_$G
+    if [ ! -d "$CH/configs" ]; then
+        A=${ARCHIVE_DIR:+$ARCHIVE_DIR/data/Synth_heldout_s2026_$G.tar.gz}
+        [ -n "$A" ] && [ -s "$A" ] || die "no cells at $CH (or set ARCHIVE_DIR)"
+        tar -C "$W" -I pigz -xf "$A" || tar -C "$W" -xzf "$A" || die "extract failed"
+        CH=$W/Synth_heldout_s2026_$G
+    fi
     for s in moderate loose strict; do
         R=$OUT/runs_$s.txt
         mapfile -t F < <(grep '^FAILED ' "$R")

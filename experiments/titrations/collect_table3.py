@@ -23,11 +23,12 @@ Writes one row per task to --out. --job takes the array and, after it, any resub
 tasks with the same task list (sbatch --array=<ids>, e.g. 48554035 for task 87 after a node failure,
 user 2026-10-31); a later job's record of a task replaces the earlier one.
 
-  collect_table3.py --job 48107638[,48554035,...] [--tasks /blue/boucher/cclark9/Jobs/table3_tasks.txt]
+  collect_table3.py --job 48107638[,48554035,...] [--tasks <workspace>/Jobs/table3_tasks.txt]
                     [--out results/haplotypes_table3/table3_runs.tsv]
 """
 import argparse
 import csv
+import os
 import subprocess
 from pathlib import Path
 
@@ -51,7 +52,7 @@ def hours(e):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--job", required=True, help="array job id, then any resubmissions, comma-separated")
-    ap.add_argument("--tasks", type=Path, default=Path("/blue/boucher/cclark9/Jobs/table3_tasks.txt"))
+    ap.add_argument("--tasks", type=Path, default=Path(os.environ.get("WORKSPACE", REPO.parent)) / "Jobs/table3_tasks.txt")
     ap.add_argument("--out", type=Path, default=REPO / "results/haplotypes_table3/table3_runs.tsv")
     a = ap.parse_args()
     tasks = [line.split() for line in a.tasks.read_text().splitlines() if line.strip()]

@@ -22,7 +22,9 @@ DUPLO_ENV="${DUPLO_ENV:-duplo}"                      # conda env: workflow/envs/
 BENCH_ENV="${BENCH_ENV:-duplo-bench}"                # conda env: experiments/synthetic/environment.yaml
 NCBI_EMAIL="${NCBI_EMAIL:-}"                         # TELSVirus queries NCBI and requires one
 MODULES="${MODULES-conda gcc/14}"                    # loaded when an environment-modules system exists
-export DUPLO_REPO WORKSPACE DATA_DIR TELSVIRUS_REPO DUPLO_ENV BENCH_ENV NCBI_EMAIL
+ARCHIVE_DIR="${ARCHIVE_DIR:-}"                       # optional: <dir>/data/<name>.tar.gz archives of $DATA_DIR folders
+                                                     # (HiPerGator: /orange/boucher/cclark9/blue_archive)
+export DUPLO_REPO WORKSPACE DATA_DIR TELSVIRUS_REPO DUPLO_ENV BENCH_ENV NCBI_EMAIL ARCHIVE_DIR
 
 log() { echo "[$(date '+%F %T')] $*"; }
 die() { echo "[$(date '+%F %T')] ERROR: $*" >&2; exit 1; }

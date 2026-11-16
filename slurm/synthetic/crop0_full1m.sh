@@ -15,8 +15,8 @@
 #SBATCH --error=logs/%x_%j.err
 # Crop ablation on the main benchmark: Duplo alone on one held-out library (1M reads x 3
 # accuracies) at the loose, moderate and strict settings of settings.tsv, exactly as Step 2 of
-# run_full_1m.sh except crop_len=0 (needs the trimmer of commit 327e28b). Libraries archived to
-# /orange are extracted to node-local disk. Duplo's intermediates stay on node-local disk; kept:
+# run_full_1m.sh except crop_len=0 (needs the trimmer of commit 327e28b). Libraries not in $DATA_DIR are
+# extracted from $ARCHIVE_DIR to node-local disk. Duplo's intermediates stay on node-local disk; kept:
 #   results/heldout/s<seed>/crop0/full_1m_duplo/fullbench_<setting>/<acc>_{clusters.json,trimmed.log,duplo.log}
 #   results/heldout/s<seed>/crop0/full_1m/<setting>/SCORES.{tsv,txt}   (Duplo rows, score_full_1m.py)
 #   sbatch slurm/synthetic/crop0_full1m.sh 2026      # also 2027, 2028
@@ -26,7 +26,7 @@ source "$DUPLO_REPO/slurm/synthetic/common.sh"
 source "$SYN/settings.sh"
 SEED="${1:?usage: sbatch slurm/synthetic/crop0_full1m.sh <seed>}"
 T=${SLURM_CPUS_PER_TASK:-32}
-W=${TMPDIR:-/scratch/local/${SLURM_JOB_ID:-$$}}/crop0_full1m_s$SEED
+W=${SLURM_TMPDIR:-${TMPDIR:-/tmp}}/crop0_full1m_s$SEED
 OUT=$(res "$SEED")/crop0
 ACCS=(acc090 acc095 acc099)
 NOT_DUPLO=picard,samtools,fastdup,telsvirus,pbmarkdup,seqkit,cdhitdup,dupaway,fastx,clumpify,triededup
@@ -35,8 +35,8 @@ cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"
 log "seed $SEED on $(hostname); Duplo $(git rev-parse --short HEAD) ($(git branch --show-current)); work $W"
 LIB=$(lib "$SEED")
 if [ ! -s "$LIB/acc090/dedup.fq.gz" ]; then
-    A=/orange/boucher/cclark9/blue_archive/data/Synth_heldout_s$SEED.tar.gz
-    [ -s "$A" ] || die "no library at $LIB and no archive $A"
+    A=${ARCHIVE_DIR:+$ARCHIVE_DIR/data/Synth_heldout_s$SEED.tar.gz}
+    [ -n "$A" ] && [ -s "$A" ] || die "no library at $LIB (or set ARCHIVE_DIR to extract <ARCHIVE_DIR>/data/Synth_heldout_s$SEED.tar.gz)"
     log "extracting $A"
     tar -C "$W" -I pigz -xf "$A" || tar -C "$W" -xzf "$A" || die "extract failed"
     LIB=$W/Synth_heldout_s$SEED
