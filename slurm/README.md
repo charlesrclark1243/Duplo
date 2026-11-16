@@ -92,6 +92,20 @@ Paper Sections 2.4 and 5.6, Table 2, Supplementary Table S28.
 | 2 | `rel_abundances.sh` | every arm's alignments, per-target statistics and abundance profiles (Table 2) |
 | 3 | `detection_support.sh` | detections under stricter criteria (Table S28) |
 
+## Reads only Duplo deduplicates (`common/`, Table 3)
+
+On the oral samples: the Duplo clusters none of whose reads aligns to the viral panel, so the
+coordinate-based tools cannot group them, searched by consensus against the panel and against NCBI
+core_nt. `BLASTDB` (default `/data/reference/blast/202604`, HiPerGator's April 2026 core_nt with its
+taxdump) and `BLAST_MODULE` (default `ncbi_blast/2.17.0`; empty when `blastn` is on `PATH`) can be set.
+
+| Order | Script | Produces |
+|---|---|---|
+| 1 | `duplo_only_prepare.sh` | Duplo-only reads per sample; consensus query chunks of the panel-unaligned clusters |
+| 2 | `duplo_only_panel_blast.sh` | dc-megablast against the panel; `panel_blast/panel_hits.tsv`, `summary.txt` |
+| 2 | `duplo_only_nt_blast.sh` (array over the chunks, 0-55 here) | megablast against core_nt: `nt_blast/chunk<NNN>.tsv` |
+| 3 | `duplo_only_nt_allhits.sh` | viral whole-genome hits outside the panel and their genome fractions (Table 3) |
+
 ## Runtime and memory (`runtime/`)
 
 Paper Sections 2.6 and 5.7, Supplementary Figure S9: `prep.sh`, then `bench.sh <tool>` for each of
@@ -143,3 +157,17 @@ The scripts run on the development library (`$DATA_DIR/Synth_rampsim_v2`, seed 4
 length tolerance and endpoint threshold were chosen. No reported result comes from it; they are
 kept as run, with paths made portable, for transparency. `synth_datagen.sh` refuses to overwrite an
 existing library: RAmpSim cannot be seeded, so a regenerated library would differ from the original.
+
+## Not in the current manuscript
+
+Kept for the record; their results are not reported in the manuscript as of 2026-11-16. The haplotype
+analyses (RVHaplo) were removed from it on 2026-11-13, so this also covers `haplotypes/rvhaplo*.sh`,
+`haplotypes/haplotype_support.sh`, `synthetic/minor_rvhaplo.sh`, `crop0_ablation.sh`,
+`depth_control.sh`, `devider_hiv_*.sh` and `ground_truth_score.sh` above.
+
+| Script | What it ran |
+|---|---|
+| `haplotypes/oral_haplotypes.sh`, `oral_sizematched.sh`, `oral_lar_cluster.sh`, `oral_resample.sh` | RVHaplo on oral samples after Duplo and TELSVirus: size-matched control, minimum cluster size, reproducibility and resampling |
+| `haplotypes/oral_degraded.sh`, `synthetic/degraded_haplotypes.sh` | coordinate-based tools on degraded panels or references, then RVHaplo |
+| `synthetic/crop0_full1m.sh`, `crop0_gradient.sh`, `crop0_gradient_rerun.sh` | Duplo with `crop_len=0` on the main benchmark and the gradient |
+| `common/cluster_identity.sh`, `cluster_identity_tools.sh` | within-cluster identity of Duplo's clusters and of Picard's and SAMtools' duplicate groups (oral) |

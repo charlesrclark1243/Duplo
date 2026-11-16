@@ -12,16 +12,16 @@
 # 2026-11-05)? The same consensus chunks as duplo_only_panel_blast.sh (one consensus per all-unaligned
 # Duplo cluster, results/duplo_only/oral/panel_blast/queries/chunk<NNN>.fasta), searched against all of
 # NCBI core_nt (local copy, April 2026) with megablast, with taxonomy, one array task per chunk.
-# Then experiments/common/duplo_only_nt_blast.py compares each cluster's best core_nt hit with its best
-# panel hit: a panel virus is "in the panel" when its best core_nt hit is a panel genome, and a strain
-# outside the panel when a non-panel genome of that virus matches it better.
+# Then slurm/common/duplo_only_nt_allhits.sh ranks the hits (Table 3).
 # Output: results/duplo_only/oral/nt_blast/chunk<NNN>.tsv
 #   sbatch -A boucher --qos=boucher-b -p hpg-default slurm/common/duplo_only_nt_blast.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"
-module load ncbi_blast/2.17.0 || die "no ncbi_blast module"
-export BLASTDB=/data/reference/blast/202604
+BLAST_MODULE="${BLAST_MODULE-ncbi_blast/2.17.0}"   # HiPerGator's BLAST+ 2.17.0; set empty when blastn is on PATH
+[ -z "$BLAST_MODULE" ] || module load "$BLAST_MODULE" || die "could not load module $BLAST_MODULE"
+command -v blastn >/dev/null || die "blastn not found"
+export BLASTDB="${BLASTDB:-/data/reference/blast/202604}"   # core_nt and its taxdump, April 2026 (HiPerGator's copy)
 Q=results/duplo_only/oral/panel_blast/queries
 O=results/duplo_only/oral/nt_blast
 mkdir -p "$O"

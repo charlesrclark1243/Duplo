@@ -11,12 +11,13 @@ and writes runs/<accession>.status = "not_done  NA  time_limit_<limit>" in that 
 """
 import argparse
 import csv
+import os
 import re
 import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-LOG_DIRS = [REPO / "logs", Path("/blue/boucher/cclark9/Jobs")]
+LOG_DIRS = [REPO / "logs", Path(os.environ.get("WORKSPACE", REPO.parent)) / "Jobs"]   # repo job logs; the first runs logged to <workspace>/Jobs
 
 
 def main():
