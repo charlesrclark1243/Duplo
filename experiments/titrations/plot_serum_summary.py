@@ -5,7 +5,7 @@ Grouped bars, one group per dilution point and one column per replicate series, 
 main-text Figure 2:
   (A) share of the reads aligned to MN073106.1 that each tool removed (Supplementary Table S16);
   (B) mean depth of MN073106.1 before deduplication and after each tool, capped as in the TELSVirus
-      pipeline (log scale);
+      pipeline (linear scale, so the gap between tools reads at its true size; user, 2026-10-28);
   (C) genome fraction of MN073106.1 before deduplication and after each tool.
 Picard MarkDuplicates stands for the coordinate-based tools (SAMtools markdup tracks it closely);
 pbmarkdup removed almost nothing (13 reads at one point) and is not drawn. Points with a depth of 25x or less before
@@ -90,7 +90,7 @@ def main():
         axes[2][c].set_xlabel("Dilution")
     axes[0][0].set_ylabel("Reads removed (%)")
     axes[1][0].set_ylabel("Mean depth (×)")
-    axes[1][0].set_yscale("log")
+    axes[1][0].set_ylim(bottom=0)
     axes[2][0].set_ylabel("Genome fraction (%)")
     axes[2][0].set_ylim(0, 105)
     for row, letter in enumerate("ABC"):
