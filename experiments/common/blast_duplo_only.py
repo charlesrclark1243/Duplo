@@ -40,7 +40,8 @@ from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cluster_identity import coord_groups  # noqa: E402
 
-PANEL = "/blue/boucher/cclark9/TELSVirus/resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta"
+PANEL = os.path.join(os.environ.get("TELSVIRUS_REPO", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "TELSVirus")),
+                     "resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta")
 
 
 def unaligned_clusters(args):

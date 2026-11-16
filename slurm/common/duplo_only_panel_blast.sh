@@ -18,7 +18,9 @@
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"
-module load ncbi_blast/2.17.0 || die "no ncbi_blast module"
+BLAST_MODULE="${BLAST_MODULE-ncbi_blast/2.17.0}"   # HiPerGator's BLAST+ 2.17.0; set empty when blastn is on PATH
+[ -z "$BLAST_MODULE" ] || module load "$BLAST_MODULE" || die "could not load module $BLAST_MODULE"
+command -v blastn >/dev/null || die "blastn not found"
 O=results/duplo_only/oral/panel_blast
 PANEL=$TELSVIRUS_REPO/resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta
 T=${SLURM_CPUS_PER_TASK:-16}

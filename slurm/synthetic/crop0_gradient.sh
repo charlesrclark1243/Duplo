@@ -17,7 +17,7 @@
 # (chain = gradient.sh, Figure 3; chain_ext = gradient_ext.sh, the extension to mean + 7 sd), every
 # accuracy, at the loose, moderate and strict settings, with each cell's own Duplo config
 # (configs/<setting>/sweep_<label>_<acc>.yaml, run as run_batches.py runs it) and crop_len=0 the only
-# change. The cells (archived to /orange) are extracted to node-local disk; the published Duplo
+# change. The cells are read from $DATA_DIR, or extracted from $ARCHIVE_DIR to node-local disk; the published Duplo
 # outputs in results/rampsim_synth/ are not touched. Scored with score_gradient.py against the
 # same cells. Kept:
 #   results/heldout/s2026/crop0/<gradient>/sweep_<setting>_<label>/<acc>_{clusters.json,dup_reads.fastq.gz,trimmed.log}
@@ -29,15 +29,18 @@ source "$DUPLO_REPO/slurm/synthetic/common.sh"
 G="${1:?usage: sbatch slurm/synthetic/crop0_gradient.sh chain|chain_ext}"
 case "$G" in chain) NAME=gradient ;; chain_ext) NAME=gradient_ext ;; *) die "unknown gradient $G" ;; esac
 T=${SLURM_CPUS_PER_TASK:-32}; PER=8; PAR=$(( T / PER )); [ "$PAR" -ge 1 ] || PAR=1
-W=${TMPDIR:-/scratch/local/${SLURM_JOB_ID:-$$}}/crop0_$G
+W=${SLURM_TMPDIR:-${TMPDIR:-/tmp}}/crop0_$G
 OUT=$(res 2026)/crop0/$NAME
-A=/orange/boucher/cclark9/blue_archive/data/Synth_heldout_s2026_$G.tar.gz
 mkdir -p "$W" "$OUT"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"
 log "$G on $(hostname); Duplo $(git rev-parse --short HEAD) ($(git branch --show-current)); $PAR runs x $PER cores; work $W"
-[ -s "$A" ] || die "no archive $A"
-tar -C "$W" -I pigz -xf "$A" || tar -C "$W" -xzf "$A" || die "extract failed"
-CH=$W/Synth_heldout_s2026_$G
+CH=$DATA_DIR/Synth_heldout_s2026_$G
+if [ ! -d "$CH/configs" ]; then
+    A=${ARCHIVE_DIR:+$ARCHIVE_DIR/data/Synth_heldout_s2026_$G.tar.gz}
+    [ -n "$A" ] && [ -s "$A" ] || die "no cells at $CH (or set ARCHIVE_DIR to extract <ARCHIVE_DIR>/data/Synth_heldout_s2026_$G.tar.gz)"
+    tar -C "$W" -I pigz -xf "$A" || tar -C "$W" -xzf "$A" || die "extract failed"
+    CH=$W/Synth_heldout_s2026_$G
+fi
 activate "$BENCH_ENV"
 
 run_one() {   # <config yaml> : one cell x accuracy x setting
