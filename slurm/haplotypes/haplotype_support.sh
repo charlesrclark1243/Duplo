@@ -44,8 +44,7 @@ one() {
 }
 export -f one; export OUT
 for rep in apr03 apr07 apr15; do for i in 1 2 3 4 5 6 7 8 9; do echo ${rep}_bc0$i; done; done | xargs -P 4 -I{} bash -c 'one {}'
-f=$(ls "$OUT"/*.tsv | head -1); head -1 "$f" > $F/haplotype_support.tsv
-for f in "$OUT"/*.tsv; do tail -n +2 "$f"; done >> $F/haplotype_support.tsv
+python experiments/haplotypes/merge_haplotype_support.py --input-dir "$OUT" --out "$F/haplotype_support.tsv" || die "support merge failed"
 log "rows: $(tail -n +2 $F/haplotype_support.tsv | wc -l)"
 
 log "3. summary"

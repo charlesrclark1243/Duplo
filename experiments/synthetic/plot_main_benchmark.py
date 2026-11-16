@@ -5,7 +5,12 @@ tool (pbmarkdup). Rows = read level and pair level; columns = held-out libraries
 sequencing accuracy.
 
 Usage: plot_main_benchmark.py [--data results/heldout/main_benchmark_ontarget_f1.tsv] [--out prefix]
+                              [--both-ends results/both_ends_coord/both_ends.tsv]
 The data table is built by build_main_benchmark_table.py.
+--both-ends adds Picard MarkDuplicates grouping by both alignment ends (flow mode, exact ends; the
+both_exact grouping of both_ends_coord.py, whose marks equal Picard's flow-mode flags, Supplementary Table
+S25) with the complete reference and with the source sequences removed. Not the paper figure (user,
+2026-10-28: to show a coworker the exact-ends variant on the main benchmark).
 Writes <prefix>.pdf and <prefix>.png.
 """
 import argparse, csv, os
@@ -27,6 +32,10 @@ METHODS = [
     ("TELSVirus",     "TELSVirus",                                 AQUA,      None,  "white"),
     ("pbmarkdup",     "pbmarkdup",                                 YELLOW,    None,  "white"),
 ]
+BOTH_ENDS = [
+    ("Both_full",    "Picard, both ends, complete reference",          "#7b4fc9", None,   "white"),
+    ("Both_removed", "Picard, both ends, source sequences removed",    "#e6dcf5", "\\\\\\\\", "#7b4fc9"),
+]
 ROWS = [("read", "Read level: was the right number of reads removed?"),
         ("pair", "Pair level: were the right reads grouped together?")]
 
@@ -40,21 +49,40 @@ def load(path):
     return d
 
 
+def load_both_ends(path, d):
+    """both_ends.tsv rows (library s2026/7/8, accuracy, reference, grouping) -> the figure's keys."""
+    lib = {"s2026": 1, "s2027": 2, "s2028": 3}
+    with open(path) as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            if r["grouping"] != "both_exact":
+                continue
+            key = "Both_full" if r["reference"] == "complete" else "Both_removed"
+            for level in ("read", "pair"):
+                d.setdefault((lib[r["library"]], key, level), [None] * 3)[ACCS.index(r["accuracy"])] = \
+                    float(r[f"{level}_F1"])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=os.path.join(HERE, "..", "..", "results", "heldout",
                                                    "main_benchmark_ontarget_f1.tsv"))
     ap.add_argument("--out", default="main_benchmark")
+    ap.add_argument("--both-ends", help="both_ends.tsv: add Picard grouping by both ends")
     args = ap.parse_args()
     d = load(args.data)
+    methods = list(METHODS)
+    if args.both_ends:
+        load_both_ends(args.both_ends, d)
+        methods[3:3] = BOTH_ENDS
     plt.rcParams.update({"font.size": 8, "axes.edgecolor": INK2, "axes.labelcolor": INK,
                          "xtick.color": INK2, "ytick.color": INK2, "hatch.linewidth": 0.8})
     fig, axes = plt.subplots(2, 3, figsize=(7.0, 4.4), sharey="row")
-    n, w = len(METHODS), 0.16
+    n = len(methods)
+    w = 0.8 / n
     for ri, (level, rowtitle) in enumerate(ROWS):
         for ci, lib in enumerate((1, 2, 3)):
             ax = axes[ri][ci]
-            for mi, (key, lab, fc, hatch, ec) in enumerate(METHODS):
+            for mi, (key, lab, fc, hatch, ec) in enumerate(methods):
                 vals = d[(lib, key, level)]
                 xs = [g + (mi - (n - 1) / 2) * w for g in range(len(ACCS))]
                 ax.bar(xs, vals, width=w, color=fc, hatch=hatch, edgecolor=ec, linewidth=0.8,
@@ -85,10 +113,10 @@ def main():
         letter.set_in_layout(False)
         ann.set_in_layout(False)   # a long row title must not widen the column spacing
     handles = [Patch(facecolor=fc, hatch=h, edgecolor=(ec if h else fc), label=lab)
-               for _, lab, fc, h, ec in METHODS]
+               for _, lab, fc, h, ec in methods]
     fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=8,
                bbox_to_anchor=(0.5, 0.0))
-    fig.tight_layout(rect=(0, 0.13, 1, 0.95), h_pad=3.8)
+    fig.tight_layout(rect=(0, 0.13 if n <= 5 else 0.17, 1, 0.95), h_pad=3.8)
     for ext in ("pdf", "png"):
         fig.savefig(f"{args.out}.{ext}", dpi=300)
         print("wrote", f"{args.out}.{ext}")
