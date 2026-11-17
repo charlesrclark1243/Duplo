@@ -172,8 +172,8 @@ def make_figure(paths, out_prefix, setting, label=""):
                 if ci == 0:
                     ax.set_ylabel(f"{ACCLAB[acc]} accuracy", fontsize=8)
                 if ri == 2:
-                    ax.set_xlabel("mean pairwise parent identity", fontsize=7)
-        sf.suptitle(f"{level.capitalize()}-level", fontsize=11, fontweight="bold", y=0.975)
+                    ax.set_xlabel("mean pairwise source-read identity", fontsize=7)
+        sf.suptitle(f"{level.capitalize()}wise", fontsize=11, fontweight="bold", y=0.975)
     if not drawn:
         plt.close(fig)
         raise SystemExit("nothing to plot")
@@ -223,7 +223,7 @@ def make_paper_figures(paths, out_prefix, setting):
                 if ci == 0:
                     ax.set_ylabel(f"{ACCLAB[acc]} accuracy")
                 if ri == 2:
-                    ax.set_xlabel("Mean pairwise parent identity")
+                    ax.set_xlabel("Mean pairwise source-read identity")
         if not drawn:
             plt.close(fig)
             raise SystemExit(f"nothing to plot at {level} level")

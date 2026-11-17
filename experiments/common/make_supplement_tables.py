@@ -135,9 +135,9 @@ def prf_rows(s, scope, level, methods, labels=None, bold_best=True):
 def table_full(lib, n, scope):
     s = scores(lib, "moderate")
     methods = list(NAMES)
-    body = [PRF_HEAD, r"\midrule", r"\multicolumn{10}{l}{\textit{Read level}} \\", r"\midrule",
+    body = [PRF_HEAD, r"\midrule", r"\multicolumn{10}{l}{\textit{Readwise}} \\", r"\midrule",
             prf_rows(s, scope, "read", methods), r"\midrule",
-            r"\multicolumn{10}{l}{\textit{Pair level}} \\", r"\midrule",
+            r"\multicolumn{10}{l}{\textit{Pairwise}} \\", r"\midrule",
             prf_rows(s, scope, "pair", methods), r"\bottomrule"]
     return tabx(body, 9)
 
@@ -150,7 +150,7 @@ def tabx(body, ncols, first=r">{\raggedright\arraybackslash}X"):
 # --------------------------------------------------------------------------- table S1
 def table_s1():
     rows = [r"\toprule",
-            r"& & \multicolumn{3}{c}{\textbf{Read-level $F_1$}} & \multicolumn{3}{c}{\textbf{Pair-level $F_1$}} \\",
+            r"& & \multicolumn{3}{c}{\textbf{Readwise $F_1$}} & \multicolumn{3}{c}{\textbf{Pairwise $F_1$}} \\",
             r"\cmidrule(lr){3-5} \cmidrule(lr){6-8}",
             rf"\textbf{{Method}} & \textbf{{Reads}} & {ACC_HDR} & {ACC_HDR} \\"]
     for lib, n in LIBS:
@@ -160,7 +160,7 @@ def table_s1():
         coll = 1 - ceil[(ceil.scope == "viral") & (ceil.ceiling == "exact")].pair_P.iloc[0]
         nsrc = SOURCES[lib]
         rows += [r"\midrule",
-                 rf"\multicolumn{{8}}{{l}}{{\textit{{Library {n} ({nsrc:,} source sequences; on-target collision rate {100*coll:.1f}\%)}}}} \\".replace(",", "{,}"),
+                 rf"\multicolumn{{8}}{{l}}{{\textit{{Dataset {n} ({nsrc:,} source genomes; on-target collision rate {100*coll:.1f}\%)}}}} \\".replace(",", "{,}"),
                  r"\midrule"]
         # best F1 over the "all reads" rows, per column
         best_rows = {"Duplo": "Duplo", "coord": "picard", "TLS-BLAT": "TLS-BLAT", "pbmarkdup": "pbmarkdup"}
@@ -209,7 +209,7 @@ def table_settings(lib):
     body = [PRF_HEAD]
     for setting in ("loose", "strict"):
         s = scores(lib, setting)
-        for lvl, name in (("read", "read level"), ("pair", "pair level")):
+        for lvl, name in (("read", "readwise"), ("pair", "pairwise")):
             body += [r"\midrule", rf"\multicolumn{{10}}{{l}}{{\textit{{{setting.capitalize()} setting, {name}}}}} \\", r"\midrule",
                      prf_rows(s, "overall", lvl, TUNABLE, bold_best=False)]
     body.append(r"\bottomrule")
@@ -225,7 +225,7 @@ def table_degraded(lib):
     s = scores(lib, "moderate")
     deg = pd.read_csv(f"{M('degraded_reference')}/Synth_heldout_{lib}/DEGRADED.tsv", sep="\t")
     body = [PRF_HEAD]
-    for lvl, name in (("read", "Read level"), ("pair", "Pair level")):
+    for lvl, name in (("read", "Readwise"), ("pair", "Pairwise")):
         body += [r"\midrule", rf"\multicolumn{{10}}{{l}}{{\textit{{{name}, on-target (viral) reads}}}} \\", r"\midrule"]
         body.append(prf_rows(s, "viral", lvl, ["Duplo"], {"Duplo": r"\textbf{\ours} (no reference)"}, bold_best=False))
         body.append(r"\multicolumn{10}{l}{Picard MarkDuplicates, viral panel:} \\")
@@ -248,7 +248,7 @@ def table_panels():
     for lib, n in LIBS:
         p = pd.read_csv(f"{M('degraded_reference')}/Synth_heldout_{lib}/PANELS.tsv", sep="\t", dtype=str)
         deg = pd.read_csv(f"{M('degraded_reference')}/Synth_heldout_{lib}/DEGRADED.tsv", sep="\t")
-        rows += [r"\midrule", rf"\multicolumn{{9}}{{l}}{{\textit{{Library {n} ({SOURCES[lib]:,} source sequences)}}}} \\".replace(",", "{,}")]
+        rows += [r"\midrule", rf"\multicolumn{{9}}{{l}}{{\textit{{Dataset {n} ({SOURCES[lib]:,} source genomes)}}}} \\".replace(",", "{,}")]
         for t, lab in TIERS:
             r = p[p.tier == t].iloc[0]
             med = float(r.nearest_median)
@@ -268,12 +268,12 @@ VARIANTS = [("baseline", "Single linkage", "Leiden-CPM"), ("seq_leiden", "Leiden
 
 def table_ablations():
     rows = [r"\toprule",
-            r"& & \multicolumn{3}{c}{\textbf{Pair-level $F_1$}} & \multicolumn{3}{c}{\textbf{Read-level $F_1$}} & \multicolumn{3}{c}{\textbf{Largest cluster}} \\",
+            r"& & \multicolumn{3}{c}{\textbf{Pairwise $F_1$}} & \multicolumn{3}{c}{\textbf{Readwise $F_1$}} & \multicolumn{3}{c}{\textbf{Largest cluster}} \\",
             r"\cmidrule(lr){3-5} \cmidrule(lr){6-8} \cmidrule(lr){9-11}",
             rf"\textbf{{Read graph}} & \textbf{{Anchor graph}} & {ACC_HDR} & {ACC_HDR} & {ACC_HDR} \\"]
     for lib, n in LIBS:
         t = pd.read_csv(f"{A}/{ABL[lib]}/ABLATIONS.tsv", sep="\t")
-        rows += [r"\midrule", rf"\multicolumn{{11}}{{l}}{{\textit{{Library {n}}}}} \\"]
+        rows += [r"\midrule", rf"\multicolumn{{11}}{{l}}{{\textit{{Dataset {n}}}}} \\"]
         for v, rg, ag in VARIANTS:
             r = t[(t.scope == "overall") & (t.variant == v)].set_index("accuracy")
             cells = [num(r.loc[a, "pair_F1"]) for a in ACCS] + [num(r.loc[a, "read_F1"]) for a in ACCS] \
@@ -315,7 +315,7 @@ FP = [("frac_identical", "Identical sequence"), ("frac_same_ends", "Same genome,
 
 
 def table_false_pairs():
-    rows = [r"\toprule", r"& \multicolumn{3}{c}{\textbf{Library 1}} & \multicolumn{3}{c}{\textbf{Library 2}} & \multicolumn{3}{c}{\textbf{Library 3}} \\",
+    rows = [r"\toprule", r"& \multicolumn{3}{c}{\textbf{Dataset 1}} & \multicolumn{3}{c}{\textbf{Dataset 2}} & \multicolumn{3}{c}{\textbf{Dataset 3}} \\",
             r"\cmidrule(lr){2-4} \cmidrule(lr){5-7} \cmidrule(lr){8-10}",
             rf" & {ACC_HDR} & {ACC_HDR} & {ACC_HDR} \\", r"\midrule"]
     T = {lib: pd.read_csv(f"{M('diagnosis')}/{lib}_moderate.tsv", sep="\t") for lib, _ in LIBS}
@@ -395,7 +395,7 @@ def wmedian(x, w):
 
 def table_consensus_rescoring():
     v2, v3 = consensus_frames()
-    rows = [r"\toprule", r"& & \multicolumn{3}{c}{\textbf{Infix to majority parent}} & \multicolumn{3}{c}{\textbf{Cropped majority parent}} \\",
+    rows = [r"\toprule", r"& & \multicolumn{3}{c}{\textbf{Infix to majority source read}} & \multicolumn{3}{c}{\textbf{Cropped majority source read}} \\",
             r"\cmidrule(lr){3-5} \cmidrule(lr){6-8}",
             rf"\textbf{{Clusters}} & \textbf{{Size}} & {ACC_HDR} & {ACC_HDR} \\", r"\midrule"]
     for cls, lab in (("pure", "Pure"), ("impure", "Unique majority"), ("tied", "Tied majority")):
@@ -468,7 +468,7 @@ def table_end_diversity():
     f = lambda x: f"{int(round(x)):,}".replace(",", "{,}")
     hdr = r"\textbf{Before} & \textbf{\ours} & \textbf{Random} & \textbf{Picard}"
     rows = [r"\toprule",
-            r"& \multicolumn{4}{c}{\textbf{Distinct molecules, 5~bp}} & \multicolumn{4}{c}{\textbf{Distinct molecules, 10~bp}} & \multicolumn{3}{c}{\textbf{Median identity to MN073106.1}} \\",
+            r"& \multicolumn{4}{c}{\textbf{Distinct source reads, 5~bp}} & \multicolumn{4}{c}{\textbf{Distinct source reads, 10~bp}} & \multicolumn{3}{c}{\textbf{Median identity to MN073106.1}} \\",
             r"\cmidrule(lr){2-5} \cmidrule(lr){6-9} \cmidrule(lr){10-12}",
             rf"\textbf{{Dilution}} & {hdr} & {hdr} & \textbf{{Input}} & \textbf{{Consensus}} & \textbf{{Unclustered}} \\"]
     for s in ("apr03", "apr07", "apr15"):
@@ -505,22 +505,22 @@ def table_rare_parent():
     rows = [r"\toprule",
             r"& \multicolumn{2}{c}{\textbf{90\%}} & \multicolumn{2}{c}{\textbf{95\%}} & \multicolumn{2}{c}{\textbf{99\%}} \\",
             r"\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}",
-            r"\textbf{Parents} & \ours & Coord. & \ours & Coord. & \ours & Coord. \\",
-            r"\midrule", r"\multicolumn{7}{l}{\textit{All on-target parents, by library}} \\"]
+            r"\textbf{Source reads} & \ours & Coord. & \ours & Coord. & \ours & Coord. \\",
+            r"\midrule", r"\multicolumn{7}{l}{\textit{All on-target source reads, by dataset}} \\"]
     ov = t[t.table == "overall"]
     for lib, n in (("s2026", 1), ("s2027", 2), ("s2028", 3)):
-        rows.append(row(f"Library {n}", ov[ov.lib == lib]))
-    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{By the parent's own family size (reads), pooled over libraries}} \\"]
+        rows.append(row(f"Dataset {n}", ov[ov.lib == lib]))
+    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{By the source read's own family size (reads), pooled over datasets}} \\"]
     fs = t[t.table == "own_family_size"]
     for g in ("1", "2", "3-5", "6-20", ">20"):
         rows.append(row(g.replace("-", "--").replace(">", "$>$"), fs[fs.group == g]))
     nn = t[t.table == "nn_ani_x_ratio"].copy()
     nn["ani"] = nn.group.str.split("|").str[0]; nn["ratio"] = nn.group.str.split("|").str[1]
-    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{By identity to the nearest more abundant parent, pooled over libraries}} \\"]
+    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{By identity to the nearest more abundant source read, pooled over datasets}} \\"]
     for g, lab in (("<0.80", "$<$0.80"), ("0.80-0.90", "0.80--0.90"), ("0.90-0.95", "0.90--0.95"),
                    ("0.95-0.99", "0.95--0.99"), (">=0.99", "$\\geq$0.99")):
         rows.append(row(lab, nn[nn.ani == g]))
-    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{Nearest more abundant parent at least 95\% identical, by how much more abundant}} \\"]
+    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{Nearest more abundant source read at least 95\% identical, by how much more abundant}} \\"]
     hi = nn[nn.ani.isin(["0.95-0.99", ">=0.99"])]
     for g, lab in (("<=2x", "Up to 2$\\times$"), ("2-10x", "2--10$\\times$"), (">10x", "Over 10$\\times$")):
         rows.append(row(lab, hi[hi.ratio == g]))
@@ -536,14 +536,14 @@ def table_oracle():
     rows = [r"\toprule",
             r"& \multicolumn{2}{c}{\textbf{5$'$ position only}} & \multicolumn{2}{c}{\textbf{Both ends}} \\",
             r"\cmidrule(lr){2-3} \cmidrule(lr){4-5}",
-            r"\textbf{Library} & Read $F_1$ & Pair precision / $F_1$ & Read $F_1$ & Pair precision / $F_1$ \\",
+            r"\textbf{Dataset} & Read $F_1$ & Pair precision / $F_1$ & Read $F_1$ & Pair precision / $F_1$ \\",
             r"\midrule"]
     for lib, n in LIBS:
         c = []
         for crit in ("oracle_5prime", "oracle_both_ends"):
             r = t[(t.lib == lib) & (t.criterion == crit)].iloc[0]
             c += [f"{r.read_F1:.3f}", f"{r.pair_P:.3f} / {r.pair_F1:.3f}"]
-        rows.append(f"Library {n} & " + " & ".join(c) + r" \\")
+        rows.append(f"Dataset {n} & " + " & ".join(c) + r" \\")
     rows.append(r"\bottomrule")
     return "\\begin{tabular}{l cc cc}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
@@ -562,10 +562,10 @@ def table_both_ends():
     rows = [r"\toprule",
             r"& & & \multicolumn{2}{c}{\textbf{Complete reference}} & \multicolumn{2}{c}{\textbf{Sources removed}} \\",
             r"\cmidrule(lr){4-5} \cmidrule(lr){6-7}",
-            r"\textbf{Library} & \textbf{Accuracy} & \textbf{\ours} & Default & Flow mode & Default & Flow mode \\",
+            r"\textbf{Dataset} & \textbf{Accuracy} & \textbf{\ours} & Default & Flow mode & Default & Flow mode \\",
             r"\midrule"]
     for level, col in (("Read", "read_F1"), ("Pair", "pair_F1")):
-        rows.append(rf"\multicolumn{{7}}{{l}}{{\textit{{{level}-level $F_1$}}}} \\")
+        rows.append(rf"\multicolumn{{7}}{{l}}{{\textit{{{level}wise $F_1$}}}} \\")
         for lib, n in LIBS:
             for ai, acc in enumerate(("acc090", "acc095", "acc099")):
                 s = pd.read_csv(f"{D}/results/heldout/{lib}/full_1m/moderate/SCORES.tsv", sep="\t")
@@ -574,7 +574,7 @@ def table_both_ends():
                 for ref, grp in cols:
                     r = t[(t.library == lib) & (t.accuracy == acc) & (t.reference == ref) & (t.grouping == grp)]
                     c.append(f"{r.iloc[0][col]:.3f}")
-                rows.append((f"Library {n}" if ai == 0 else "") + f" & {int(acc[3:])}\\% & " + " & ".join(c) + r" \\")
+                rows.append((f"Dataset {n}" if ai == 0 else "") + f" & {int(acc[3:])}\\% & " + " & ".join(c) + r" \\")
         if level == "Read":
             rows.append(r"\midrule")
     rows.append(r"\bottomrule")
@@ -591,7 +591,7 @@ def table_sensitivity():
     runs += [("endpoint", f"e0{v}", rf"$\varphi_{{\text{{end}}}}={v/100:.2f}$") for v in (60, 65, 75, 80)]
     tabs = {k: pd.read_csv(f"{base}/{k}_s2026/SCORES.tsv", sep="\t") for k in ("delta", "delta_low", "endpoint")}
     rows = [r"\toprule",
-            r"& \multicolumn{3}{c}{\textbf{Read-level $F_1$}} & \multicolumn{3}{c}{\textbf{Pair-level $F_1$}} \\",
+            r"& \multicolumn{3}{c}{\textbf{Readwise $F_1$}} & \multicolumn{3}{c}{\textbf{Pairwise $F_1$}} \\",
             r"\cmidrule(lr){2-4} \cmidrule(lr){5-7}",
             r"\textbf{Run} & 90\% & 95\% & 99\% & 90\% & 95\% & 99\% \\",
             r"\midrule"]
@@ -975,7 +975,7 @@ def table_mixed_strands():
             r"\cmidrule(lr){2-4} \cmidrule(lr){5-7}",
             r"\textbf{Method} & 90\% & 95\% & 99\% & 90\% & 95\% & 99\% \\", r"\midrule"]
     for level, col in (("Read", "read_F1"), ("Pair", "pair_F1")):
-        rows.append(rf"\multicolumn{{7}}{{l}}{{\textit{{{level}-level $F_1$}}}} \\")
+        rows.append(rf"\multicolumn{{7}}{{l}}{{\textit{{{level}wise $F_1$}}}} \\")
         for lab, f_fwd, f_mix in methods:
             c = [fmt(f_fwd(a, col)) for a in accs] + [fmt(f_mix(a, col)) for a in accs]
             rows.append(lab + " & " + " & ".join(c) + r" \\")
@@ -991,9 +991,9 @@ def table_seq_level():
     t = pd.read_csv(f"{D}/results/rare_parent/seq_level.tsv", sep="\t")
     t = t[t.threshold.astype(str) == "0.998"]
     rows = [r"\toprule",
-            r"& & \multicolumn{3}{c}{\textbf{All on-target parents}} & \multicolumn{3}{c}{\textbf{Neighbor $\geq$0.99 identical}} \\",
+            r"& & \multicolumn{3}{c}{\textbf{All on-target source reads}} & \multicolumn{3}{c}{\textbf{Neighbor $\geq$0.99 identical}} \\",
             r"\cmidrule(lr){3-5} \cmidrule(lr){6-8}",
-            r"\textbf{Library} & \textbf{Accuracy} & Parents lost & Sequences lost & Kept by twin & Parents lost & Sequences lost & Kept by twin \\",
+            r"\textbf{Dataset} & \textbf{Accuracy} & Source reads lost & Sequences lost & Kept by twin & Source reads lost & Sequences lost & Kept by twin \\",
             r"\midrule"]
     for lib, n in LIBS:
         for ai, acc in enumerate(("acc090", "acc095", "acc099")):
@@ -1002,7 +1002,7 @@ def table_seq_level():
                 d = t[(t.lib == lib) & (t.acc == acc) & (t.subset == sub)].set_index("partition")
                 for col in ("lost_pct", "classes_lost_pct", "lost_with_sequence_kept_pct"):
                     c.append(f"{d.loc['duplo', col]:.1f} / {d.loc['coord', col]:.1f}")
-            rows.append((f"Library {n}" if ai == 0 else "") + f" & {int(acc[3:])}\\% & " + " & ".join(c) + r" \\")
+            rows.append((f"Dataset {n}" if ai == 0 else "") + f" & {int(acc[3:])}\\% & " + " & ".join(c) + r" \\")
         if n != 3:
             rows.append(r"\midrule")
     rows.append(r"\bottomrule")
@@ -1016,7 +1016,7 @@ def table_split_families():
             r"& \multicolumn{2}{c}{\textbf{90\%}} & \multicolumn{2}{c}{\textbf{95\%}} & \multicolumn{2}{c}{\textbf{99\%}} \\",
             r"\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}",
             r"\textbf{Families} & \ours & Coord. & \ours & Coord. & \ours & Coord. \\",
-            r"\midrule", r"\multicolumn{7}{l}{\textit{Share split (\%), all families of two or more reads, by library}} \\"]
+            r"\midrule", r"\multicolumn{7}{l}{\textit{Share split (\%), all families of two or more reads, by dataset}} \\"]
     def cells(sel, col, fmt):
         out = []
         for acc in ("acc090", "acc095", "acc099"):
@@ -1026,11 +1026,11 @@ def table_split_families():
         return out
     al = t[t.family_size == "all"]
     for lib, n in LIBS:
-        rows.append(f"Library {n} & " + " & ".join(cells(al[al.lib == lib], "split_pct", "{:.1f}")) + r" \\")
-    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{Output sequences per family, by library}} \\"]
+        rows.append(f"Dataset {n} & " + " & ".join(cells(al[al.lib == lib], "split_pct", "{:.1f}")) + r" \\")
+    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{Output sequences per family, by dataset}} \\"]
     for lib, n in LIBS:
-        rows.append(f"Library {n} & " + " & ".join(cells(al[al.lib == lib], "mean_units", "{:.2f}")) + r" \\")
-    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{Share split (\%) by family size, library 1}} \\"]
+        rows.append(f"Dataset {n} & " + " & ".join(cells(al[al.lib == lib], "mean_units", "{:.2f}")) + r" \\")
+    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{Share split (\%) by family size, dataset 1}} \\"]
     l1 = t[t.lib == "s2026"]
     for g, lab in (("2", "2"), ("3-5", "3--5"), ("6-20", "6--20"), (">20", "$>$20")):
         rows.append(f"{lab} & " + " & ".join(cells(l1[l1.family_size == g], "split_pct", "{:.1f}")) + r" \\")
@@ -1041,7 +1041,7 @@ def table_split_families():
 SIZE_RANGES = [("2", 2, 2), ("3-5", 3, 5), ("6-20", 6, 20), (">20", 21, 10**9)]
 
 # --------------------------------------------------------------------------- driver
-SOURCES = {"s2026": 1736, "s2027": 80, "s2028": 217}  # viral source sequences (genomes or segments) per library (PANELS / datagen)
+SOURCES = {"s2026": 1736, "s2027": 80, "s2028": 217}  # viral source genomes (genomes or segments) per library (PANELS / datagen)
 
 BLOCKS = {
     "table-s1": table_s1,

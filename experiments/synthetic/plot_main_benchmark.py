@@ -28,16 +28,16 @@ BLUE, ORANGE, AQUA, YELLOW = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
 METHODS = [
     ("Duplo",         "Duplo (no reference)",                      BLUE,      None,  "white"),
     ("Coord_full",    "Coordinate-based, complete reference",      ORANGE,    None,  "white"),
-    ("Coord_removed", "Coordinate-based, source sequences removed",  "#fbe1d6", "////", ORANGE),
+    ("Coord_removed", "Coordinate-based, source genomes removed",  "#fbe1d6", "////", ORANGE),
     ("TELSVirus",     "TELSVirus",                                 AQUA,      None,  "white"),
     ("pbmarkdup",     "pbmarkdup",                                 YELLOW,    None,  "white"),
 ]
 BOTH_ENDS = [
     ("Both_full",    "Picard, both ends, complete reference",          "#7b4fc9", None,   "white"),
-    ("Both_removed", "Picard, both ends, source sequences removed",    "#e6dcf5", "\\\\\\\\", "#7b4fc9"),
+    ("Both_removed", "Picard, both ends, source genomes removed",    "#e6dcf5", "\\\\\\\\", "#7b4fc9"),
 ]
-ROWS = [("read", "Read level: was the right number of reads removed?"),
-        ("pair", "Pair level: were the right reads grouped together?")]
+ROWS = [("read", "Readwise $F_1$-score"),
+        ("pair", "Pairwise $F_1$-score")]   # terms of main-text Section 2.1 (2026-11-17)
 
 
 def load(path):
@@ -89,7 +89,7 @@ def main():
                        zorder=3)
             if level == "read":
                 u = d[(lib, "Coord_removed", "unaligned")]
-                ax.text(0.5, 0.985, f"Sources removed:\n{min(u):.0f}–{max(u):.0f}% unaligned", transform=ax.transAxes, ha="center", va="top",
+                ax.text(0.5, 0.985, f"Source genomes removed:\n{min(u):.0f}–{max(u):.0f}% unaligned", transform=ax.transAxes, ha="center", va="top",
                         fontsize=7, color=INK2,
                         bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=GRID, lw=0.8))
             ax.set_xticks(range(len(ACCS)), ACCLAB)
@@ -98,7 +98,7 @@ def main():
             ax.grid(axis="y", color=GRID, lw=0.8, zorder=0)
             ax.spines[["top", "right"]].set_visible(False)
             if ri == 0:
-                ax.set_title(f"Library {lib}", fontsize=9, color=INK, fontweight="bold")
+                ax.set_title(f"Dataset {lib}", fontsize=9, color=INK, fontweight="bold")
             if ri == 1:
                 ax.set_xlabel("Sequencing accuracy")
             if ci == 0:

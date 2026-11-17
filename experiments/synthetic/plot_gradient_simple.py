@@ -20,7 +20,7 @@ TOOLS = {
     "Duplo":               ("#2a78d6", "o", "-",  "Duplo"),
     "Picard (viral+host)": ("#eb6834", "s", "--", "Coordinate-based (complete reference)"),
     # drawn only when the scores include it (gradient_scores_moderate_with_srcremoved.tsv)
-    "Picard (sources removed)": ("#f4a582", "s", "-.", "Coordinate-based (source sequences removed)"),
+    "Picard (sources removed)": ("#f4a582", "s", "-.", "Coordinate-based (source genomes removed)"),
     "TLS":                ("#1baf7a", "^", "-.", "TELSVirus"),
     "pbmarkdup":           ("#eda100", "D", ":",  "pbmarkdup"),
 }
@@ -45,11 +45,11 @@ def main():
             ax.plot(xs, ys, color=col, marker=mk, ms=3.5, lw=1.6, ls=ls, label=lab,
                     markeredgecolor="white", markeredgewidth=0.6)
         ax.set_title(f"{ACCLAB[acc]} sequencing accuracy", fontsize=8.5, color=INK)
-        ax.set_xlabel("Mean pairwise parent identity")
+        ax.set_xlabel("Mean pairwise source-read identity")
         ax.set_ylim(-0.02, 1.02)
         ax.grid(color=GRID, lw=0.8)
         ax.spines[["top", "right"]].set_visible(False)
-    axes[0].set_ylabel("Pair-level $F_1$-score")
+    axes[0].set_ylabel("Pairwise $F_1$-score")
     h, l = axes[0].get_legend_handles_labels()
     fig.legend(h, l, loc="lower center", ncol=3, frameon=False, fontsize=7.5,
                bbox_to_anchor=(0.5, 0))
