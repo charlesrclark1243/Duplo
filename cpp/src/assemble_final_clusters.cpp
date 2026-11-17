@@ -38,6 +38,17 @@ double anchor_identity(const std::string& a, const std::string& b) {
     return id;
 }
 
+// Whole-read edit distance (global), for --orient-whole-read. Ablation only (2026-11-17).
+int whole_read_distance(const std::string& a, const std::string& b) {
+    EdlibAlignResult r = edlibAlign(a.c_str(), static_cast<int>(a.size()),
+                                    b.c_str(), static_cast<int>(b.size()),
+                                    edlibNewAlignConfig(-1, EDLIB_MODE_NW, EDLIB_TASK_DISTANCE, nullptr, 0));
+    int d = (r.status == EDLIB_STATUS_OK && r.editDistance >= 0)
+                ? r.editDistance : static_cast<int>(std::max(a.size(), b.size()));
+    edlibFreeAlignResult(r);
+    return d;
+}
+
 // Reverse-complement (no trimming): a reverse-strand read is the same molecule read
 // from the other end, so flipping it lets both strands share one anchor frame.
 std::string reverse_complement(const std::string& s) {
@@ -108,7 +119,8 @@ void emit_anchor_records(
     double anchor_threshold,
     const std::string& out_bins_dir,      // one FASTQ per cluster, named <cluster_id>.fastq
     const std::string& out_bins_json,     // {cluster_id: [{read_id, read_length}, ...]}
-    const std::string& emit_exempt_path
+    const std::string& emit_exempt_path,
+    bool orient_whole_read
 ) {
     std::unordered_set<std::string> needed;
     std::unordered_map<std::string, std::string> seqs;
@@ -155,10 +167,11 @@ void emit_anchor_records(
         const auto& members = clusters.at(label);
 
         // Reference frame = first member of this cluster that has a usable sequence.
-        std::string ref_f, ref_l;
+        std::string ref_f, ref_l, ref_seq;
         for (const auto& r : members) {
             auto it = seqs.find(r);
             if (it != seqs.end() && static_cast<int>(it->second.size()) >= anchor_len) {
+                ref_seq = it->second;
                 ref_f = it->second.substr(0, anchor_len);
                 ref_l = it->second.substr(it->second.size() - anchor_len);
                 break;
@@ -181,11 +194,19 @@ void emit_anchor_records(
             std::string rcs = reverse_complement(sq);
             std::string rf = rcs.substr(0, anchor_len);
             std::string rl = rcs.substr(rcs.size() - anchor_len);
-            double fwd = std::min(anchor_identity(ff, ref_f), anchor_identity(fl, ref_l));
-            double rev = std::min(anchor_identity(rf, ref_f), anchor_identity(rl, ref_l));
+            bool flip;
+            if (orient_whole_read) {
+                // Ablation: orient by the whole read against the cluster's reference read, not by
+                // the 30 bp anchors, so copies sequenced from opposite strands share one frame.
+                flip = whole_read_distance(rcs, ref_seq) < whole_read_distance(sq, ref_seq);
+            } else {
+                double fwd = std::min(anchor_identity(ff, ref_f), anchor_identity(fl, ref_l));
+                double rev = std::min(anchor_identity(rf, ref_f), anchor_identity(rl, ref_l));
+                flip = rev > fwd && rev >= anchor_threshold;
+            }
             std::string a, b;
-            if (rev > fwd && rev >= anchor_threshold) { a = rf; b = rl; ++flipped; }
-            else                                      { a = ff; b = fl; }
+            if (flip) { a = rf; b = rl; ++flipped; }
+            else      { a = ff; b = fl; }
             ids.push_back(r);
             keys.push_back(a + b);
         }
@@ -507,6 +528,8 @@ void print_usage(const char* prog) {
               << "  --anchor-threshold F Min anchor identity to flip a read's orientation\n"
               << "                       into its cluster's frame (default: 0.5)\n"
               << "  --emit-exempt FILE   Write ids that cannot be anchored (too short)\n"
+              << "  --orient-whole-read  Ablation: orient each read by whole-read edit distance to its\n"
+              << "                       cluster's reference read instead of by its anchors\n"
               << "\n  Apply: --presplit FILE --apply-communities LIST --out-clusters FILE\n"
               << "  --apply-communities L  Comma-separated anchor community JSONs;\n"
               << "                       reads stay together only if they agree in ALL of them\n"
@@ -521,6 +544,7 @@ int main(int argc, char* argv[]) {
     std::string apply_communities, presplit, exempt_in;
     int anchor_len = 30;
     double anchor_threshold = 0.5;
+    bool orient_whole_read = false;
 
     static struct option long_options[] = {
         {"manifest",         required_argument, nullptr, 'm'},
@@ -534,12 +558,13 @@ int main(int argc, char* argv[]) {
         {"apply-communities",  required_argument, nullptr, 'A'},
         {"presplit",           required_argument, nullptr, 'P'},
         {"exempt",             required_argument, nullptr, 'x'},
+        {"orient-whole-read", no_argument,      nullptr, 'O'},
         {"help",             no_argument,       nullptr, 'h'},
         {nullptr, 0, nullptr, 0}
     };
 
     int opt;
-    while ((opt = getopt_long(argc, argv, "m:o:r:Z:W:E:X:1:A:P:x:h", long_options, nullptr)) != -1) {
+    while ((opt = getopt_long(argc, argv, "m:o:r:Z:W:E:X:1:A:P:x:Oh", long_options, nullptr)) != -1) {
         switch (opt) {
             case 'm': manifest = optarg; break;
             case 'o': out_clusters = optarg; break;
@@ -552,6 +577,7 @@ int main(int argc, char* argv[]) {
             case 'A': apply_communities = optarg; break;
             case 'P': presplit = optarg; break;
             case 'x': exempt_in = optarg; break;
+            case 'O': orient_whole_read = true; break;
             case 'h':
                 print_usage(argv[0]);
                 return 0;
@@ -571,7 +597,7 @@ int main(int argc, char* argv[]) {
         try {
             auto clusters = dedup::load_clusters(presplit);
             dedup::emit_anchor_records(clusters, reads, anchor_len, anchor_threshold,
-                                       emit_bins_dir, emit_bins_json, emit_exempt);
+                                       emit_bins_dir, emit_bins_json, emit_exempt, orient_whole_read);
         } catch (const std::exception& e) {
             std::cerr << "Error: " << e.what() << "\n";
             return 1;

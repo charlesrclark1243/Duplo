@@ -37,6 +37,13 @@
 
 ANCHOR_DIR = f"{OUTDIR}/{{sample}}_anchor_work"
 
+# Ablation only (2026-11-17): orient each clustered read by whole-read edit distance to its
+# cluster's reference read before its anchors are cut, instead of by the anchors themselves.
+ANCHOR_ORIENT_FLAG = (
+    "--orient-whole-read"
+    if str(config.get("anchor_orient_whole_read", "false")).lower() in ("1", "true", "yes") else ""
+)
+
 rule emit_anchors:
     """Endpoint filter, step 1 -- the analogue of length_cluster.
 
@@ -58,6 +65,7 @@ rule emit_anchors:
         valgrind=VALGRIND_CMD,
         anchor_len=ANCHOR_LEN,
         anchor_threshold=ENDPOINT_ANI_THRESHOLD,
+        orient_flag=ANCHOR_ORIENT_FLAG,
     benchmark:
         f"{BENCHDIR}/{{sample}}_emit_anchors.benchmark"
     log:
@@ -71,7 +79,7 @@ rule emit_anchors:
             --anchor-threshold {params.anchor_threshold} \
                     --emit-bins-dir {output.bins_dir} \
             --emit-bins-json {output.bins_json} \
-            --emit-exempt {output.exempt} \
+            --emit-exempt {output.exempt} {params.orient_flag} \
             > {log} 2>&1
         """
 
