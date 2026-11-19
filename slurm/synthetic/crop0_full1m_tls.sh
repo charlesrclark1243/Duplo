@@ -41,6 +41,8 @@ mkdir -p "$W" "$BLAT_OUT" "$OUT/full_1m/moderate"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"
 log "seed $SEED on $(hostname); TELSVirus $(git -C "$TELSVIRUS_REPO" rev-parse --short HEAD) ($(git -C "$TELSVIRUS_REPO" branch --show-current)); work $W"
 [ "$(git -C "$TELSVIRUS_REPO" branch --show-current)" = "main" ] || die "$TELSVIRUS_REPO is not on main"
+git -C "$TELSVIRUS_REPO" apply -R --check "$SYN/telsvirus_crop0.patch" 2>/dev/null \
+    || die "apply $SYN/telsvirus_crop0.patch to $TELSVIRUS_REPO first (without it crop 0 writes empty reads)"
 LIB=$(lib "$SEED")
 if [ ! -s "$LIB/acc090/dedup.fq.gz" ]; then
     A=${ARCHIVE_DIR:+$ARCHIVE_DIR/data/Synth_heldout_s$SEED.tar.gz}
