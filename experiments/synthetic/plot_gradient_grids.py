@@ -47,6 +47,8 @@ CORE = {
     "FastDup (viral+host)":  ("#c49c94", "1", ":", "FastDup (viral+host)"),
     # Picard on library 1's sources-removed panel + host (Jobs/gradient_srcremoved_s2026.sh).
     "Picard (sources removed)": ("#d62728", "s", "-.", "Picard (sources removed)"),
+    "samtools (sources removed)": ("#ff7f0e", "x", "-.", "samtools (sources removed)"),
+    "FastDup (sources removed)":  ("#c49c94", "1", "-.", "FastDup (sources removed)"),
 }
 BASELINES = {
     "pbmarkdup":  ("#8c564b", "P", "-",  "pbmarkdup"),

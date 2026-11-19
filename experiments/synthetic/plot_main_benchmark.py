@@ -25,19 +25,26 @@ INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 BLUE, ORANGE, AQUA, YELLOW = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
 # Drawn at print width (7 in) so text prints at about 7.5-8 pt (2026-10-13).
 # method -> (label, facecolor, hatch, edgecolor), in bar order
-METHODS = [
-    ("Duplo",         "Duplo (no reference)",                      BLUE,      None,  "white"),
-    ("Coord_full",    "Coordinate-based, complete reference",      ORANGE,    None,  "white"),
-    ("Coord_removed", "Coordinate-based, source genomes removed",  "#fbe1d6", "////", ORANGE),
-    ("TELSVirus",     "TELSVirus",                                 AQUA,      None,  "white"),
-    ("pbmarkdup",     "pbmarkdup",                                 YELLOW,    None,  "white"),
+# Each coordinate-based tool is drawn separately (2026-11-17); solid = complete reference, hatched =
+# source genomes removed. Coord_full / Coord_removed are Picard MarkDuplicates.
+ORANGE2, ORANGE3 = "#6250d6", "#008300"   # SAMtools = categorical slot 7 (violet), FastDup = slot 6 (green)
+METHODS = [   # colours as in Figure 3 (plot_gradient_simple.py)
+    ("Duplo",            "Duplo (no reference)",                          BLUE,      None,   "white"),
+    ("Coord_full",       "Picard MarkDuplicates, complete reference",     "#e34948", None,   "white"),
+    ("SAMtools_full",    "SAMtools markdup, complete reference",          "#e87ba4", None,   "white"),
+    ("FastDup_full",     "FastDup, complete reference",                   "#6250d6", None,   "white"),
+    ("Coord_removed",    "Picard MarkDuplicates, source genomes removed", "#f9dbda", "////", "#e34948"),
+    ("SAMtools_removed", "SAMtools markdup, source genomes removed",      "#fae5ed", "////", "#e87ba4"),
+    ("FastDup_removed",  "FastDup, source genomes removed",               "#e0dcf7", "////", "#6250d6"),
+    ("TELSVirus",        "TELSVirus",                                     AQUA,      None,   "white"),
+    ("pbmarkdup",        "pbmarkdup",                                     YELLOW,    None,   "white"),
 ]
 BOTH_ENDS = [
     ("Both_full",    "Picard, both ends, complete reference",          "#7b4fc9", None,   "white"),
     ("Both_removed", "Picard, both ends, source genomes removed",    "#e6dcf5", "\\\\\\\\", "#7b4fc9"),
 ]
-ROWS = [("read", "Readwise $F_1$-score"),
-        ("pair", "Pairwise $F_1$-score")]   # terms of main-text Section 2.1 (2026-11-17)
+ROWS = [("read", "Duplicate removal $F_1$-score"),
+        ("pair", "Pairwise grouping $F_1$-score")]   # terms of main-text Section 2.1 (2026-11-17)
 
 
 def load(path):
@@ -68,7 +75,13 @@ def main():
                                                    "main_benchmark_ontarget_f1.tsv"))
     ap.add_argument("--out", default="main_benchmark")
     ap.add_argument("--both-ends", help="both_ends.tsv: add Picard grouping by both ends")
+    ap.add_argument("--dot", action="store_true", help="dot/dumbbell layout matching main-text Figure 3")
+    ap.add_argument("--bar", action="store_true", help="bar layout matching main-text Figure 3")
     args = ap.parse_args()
+    if args.dot:
+        return main_dot(args)
+    if args.bar:
+        return main_bar(args)
     d = load(args.data)
     methods = list(METHODS)
     if args.both_ends:
@@ -76,7 +89,7 @@ def main():
         methods[3:3] = BOTH_ENDS
     plt.rcParams.update({"font.size": 8, "axes.edgecolor": INK2, "axes.labelcolor": INK,
                          "xtick.color": INK2, "ytick.color": INK2, "hatch.linewidth": 0.8})
-    fig, axes = plt.subplots(2, 3, figsize=(7.0, 4.4), sharey="row")
+    fig, axes = plt.subplots(2, 3, figsize=(7.0, 4.6), sharey="row")
     n = len(methods)
     w = 0.8 / n
     for ri, (level, rowtitle) in enumerate(ROWS):
@@ -112,11 +125,180 @@ def main():
                              fontsize=8.5, color=INK, ha="left", va="bottom")
         letter.set_in_layout(False)
         ann.set_in_layout(False)   # a long row title must not widen the column spacing
-    handles = [Patch(facecolor=fc, hatch=h, edgecolor=(ec if h else fc), label=lab)
-               for _, lab, fc, h, ec in methods]
-    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=8,
+    if any(k.endswith("_full") or k == "Coord_full" for k, *_ in methods) and not args.both_ends:
+        # one entry per tool, plus the solid/hatched convention for the two references
+        tools = [("Duplo (no reference)", BLUE), ("Picard MarkDuplicates", "#e34948"), ("SAMtools markdup", "#e87ba4"),
+                 ("FastDup", "#6250d6"), ("TELSVirus", AQUA), ("pbmarkdup", YELLOW)]
+        handles = [Patch(facecolor=c, edgecolor=c, label=l) for l, c in tools]
+        handles += [Patch(facecolor="#bdbcb8", edgecolor="#bdbcb8", label="Complete reference"),
+                    Patch(facecolor="#efeeec", hatch="////", edgecolor="#8a8984", label="Source genomes removed")]
+        ncol = 4
+    else:
+        handles = [Patch(facecolor=fc, hatch=h, edgecolor=(ec if h else fc), label=lab)
+                   for _, lab, fc, h, ec in methods]
+        ncol = 2
+    fig.legend(handles=handles, loc="lower center", ncol=ncol, frameon=False, fontsize=7.5,
                bbox_to_anchor=(0.5, 0.0))
-    fig.tight_layout(rect=(0, 0.13 if n <= 5 else 0.17, 1, 0.95), h_pad=3.8)
+    fig.tight_layout(rect=(0, 0.12 if n <= 5 else 0.11, 1, 0.95), h_pad=3.8)
+    for ext in ("pdf", "png"):
+        fig.savefig(f"{args.out}.{ext}", dpi=300)
+        print("wrote", f"{args.out}.{ext}")
+
+
+# --dot (2026-11-17, dataviz-skill version, matching main-text Figure 3): a dot plot instead of 9-bar groups.
+# Same four validated hues (blue / red / aqua / yellow, all-pairs) and marker shapes as Figure 3. Each
+# coordinate-based tool is a dumbbell: filled marker = complete reference, open marker = source genomes
+# removed, joined by a thin line, so the drop when the source genomes are removed is the visible change.
+DOT_TOOLS = [  # key complete, key removed (or None), label, colour, marker
+    ("Duplo", None, "Duplo", "#2a78d6", "o"),
+    ("Coord_full", "Coord_removed", "Picard MarkDuplicates", "#e34948", "s"),
+    ("SAMtools_full", "SAMtools_removed", "SAMtools markdup", "#e34948", "^"),
+    ("FastDup_full", "FastDup_removed", "FastDup", "#e34948", "p"),
+    ("TELSVirus", None, "TELSVirus", "#1baf7a", "v"),
+    ("pbmarkdup", None, "pbmarkdup", "#eda100", "D"),
+]
+
+
+MS_SCALE = {"^": 1.3, "v": 1.3, "p": 1.2, "D": 0.85}
+
+
+def main_dot(args):
+    d = load(args.data)
+    plt.rcParams.update({"font.size": 8, "axes.edgecolor": INK2, "axes.labelcolor": INK,
+                         "xtick.color": INK2, "ytick.color": INK2})
+    ms, ring = 5.5, 1.0
+    n = len(DOT_TOOLS); span = 0.72; step = span / (n - 1)
+    fig, axes = plt.subplots(2, 3, figsize=(7.0, 3.4), sharey=True)
+    for ri, (level, rowtitle) in enumerate(ROWS):
+        for ci, lib in enumerate((1, 2, 3)):
+            ax = axes[ri][ci]
+            for g in range(len(ACCS)):
+                if g:
+                    ax.axvline(g - 0.5, color=GRID, lw=0.6, zorder=0)
+            for ti, (kf, kr, lab, col, mk) in enumerate(DOT_TOOLS):
+                xs = [g - span / 2 + ti * step for g in range(len(ACCS))]
+                full = d.get((lib, kf, level)); rem = d.get((lib, kr, level)) if kr else None
+                for g, x in enumerate(xs):
+                    if rem and full and full[g] is not None and rem[g] is not None:
+                        ax.plot([x, x], [full[g], rem[g]], color=col, lw=1.0, alpha=0.7, zorder=2)
+                if full:
+                    ax.plot(xs, full, ls="none", marker=mk, ms=ms * MS_SCALE.get(mk, 1), color=col, markeredgecolor="white",
+                            markeredgewidth=ring, zorder=4)
+                if rem:
+                    ax.plot(xs, rem, ls="none", marker=mk, ms=(ms - 0.5) * MS_SCALE.get(mk, 1), markerfacecolor="white",
+                            markeredgecolor=col, markeredgewidth=1.2, zorder=4)
+            ax.set_xticks(range(len(ACCS)), ACCLAB)
+            ax.set_xlim(-0.5, len(ACCS) - 0.5)
+            ax.set_ylim(-0.03, 1.03)
+            ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
+            ax.grid(axis="y", color=GRID, lw=0.6, zorder=0)
+            ax.tick_params(axis="x", length=0)
+            ax.spines[["top", "right"]].set_visible(False)
+            if ri == 0:
+                u = d[(lib, "Coord_removed", "unaligned")]
+                ax.set_title(f"Dataset {lib}", fontsize=9, color=INK, fontweight="bold", pad=20)
+                ax.text(0.5, 1.02, f"{min(u):.0f}–{max(u):.0f}% of viral reads unaligned\nwithout the source genomes",
+                        transform=ax.transAxes, ha="center", va="bottom", fontsize=6.5, color=INK2, linespacing=1.1)
+            if ri == 1:
+                ax.set_xlabel("Sequencing accuracy")
+            if ci == 0:
+                ax.set_ylabel({"read": "Duplicate removal\n$F_1$-score", "pair": "Pairwise grouping\n$F_1$-score"}[level])
+    from matplotlib.lines import Line2D
+    hl = [Line2D([], [], ls="none", marker=mk, ms=ms * MS_SCALE.get(mk, 1), color=col, markeredgecolor="white", markeredgewidth=ring,
+                 label=lab) for _, _, lab, col, mk in DOT_TOOLS]
+    hl += [Line2D([], [], ls="none", marker="s", ms=ms, color="#8a8984", markeredgecolor="white",
+                  markeredgewidth=ring, label="Complete reference"),
+           Line2D([], [], ls="none", marker="s", ms=ms - 0.5, markerfacecolor="white", markeredgecolor="#8a8984",
+                  markeredgewidth=1.2, label="Source genomes\nremoved")]
+    nt = len(DOT_TOOLS)
+    fig.tight_layout(rect=(0, 0, 0.78, 1), h_pad=0.8)
+    x0 = 0.785
+    fig.legend(handles=hl[:nt], loc="upper left", ncol=1, frameon=False, fontsize=7, bbox_to_anchor=(x0, 0.90),
+               handletextpad=0.4, labelspacing=0.7, title="Tool", title_fontsize=7, alignment="left")
+    fig.legend(handles=hl[nt:], loc="lower left", ncol=1, frameon=False, fontsize=7, bbox_to_anchor=(x0, 0.14),
+               handletextpad=0.4, labelspacing=0.7, title="Reference", title_fontsize=7, alignment="left")
+    for ext in ("pdf", "png"):
+        fig.savefig(f"{args.out}.{ext}", dpi=300)
+        print("wrote", f"{args.out}.{ext}")
+
+
+# --bar (2026-11-17, dataviz-skill version of the bar chart, matching main-text Figure 3): same four hues;
+# each coordinate-based tool is a pair of adjacent bars, solid = complete reference, light tint of the same
+# red = source genomes removed; a marker on each red bar (Figure 3's shapes) tells the three tools apart.
+# Marks: narrow bars, a surface gap between neighbours (no borders), rounded data end, square baseline.
+BAR_SERIES = [  # key, colour, marker on top (None = no marker), legend label (None = not listed)
+    ("Duplo", "#2a78d6", None, "Duplo"),
+    ("Coord_full", "#e34948", "s", "Picard MarkDuplicates"), ("Coord_removed", "#f5b3b2", "s", None),
+    ("SAMtools_full", "#e34948", "^", "SAMtools markdup"), ("SAMtools_removed", "#f5b3b2", "^", None),
+    ("FastDup_full", "#e34948", "p", "FastDup"), ("FastDup_removed", "#f5b3b2", "p", None),
+    ("TELSVirus", "#1baf7a", None, "TELSVirus"),
+    ("pbmarkdup", "#eda100", None, "pbmarkdup"),
+]
+
+
+def rounded_bar(ax, x, w, h, color, r_frac):
+    """Bar from 0 to h, rounded at the data end, square at the baseline (no outline)."""
+    from matplotlib.patches import FancyBboxPatch, Rectangle
+    if h <= 0:
+        return
+    r = min(r_frac, h / 2)
+    ax.add_patch(FancyBboxPatch((x - w / 2, 0), w, h, boxstyle=f"round,pad=0,rounding_size={r}",
+                                mutation_aspect=1, fc=color, ec="none", lw=0, zorder=3))
+    ax.add_patch(Rectangle((x - w / 2, 0), w, min(h, r), fc=color, ec="none", lw=0, zorder=3))
+
+
+def main_bar(args):
+    d = load(args.data)
+    plt.rcParams.update({"font.size": 8, "axes.edgecolor": INK2, "axes.labelcolor": INK,
+                         "xtick.color": INK2, "ytick.color": INK2})
+    n = len(BAR_SERIES); group = 0.84; step = group / n; w = step * 0.78   # leftover = surface gap
+    fig, axes = plt.subplots(2, 3, figsize=(7.0, 4.9), sharey=True)
+    for ri, (level, rowtitle) in enumerate(ROWS):
+        for ci, lib in enumerate((1, 2, 3)):
+            ax = axes[ri][ci]
+            for si, (key, col, mk, _) in enumerate(BAR_SERIES):
+                vals = d.get((lib, key, level))
+                if not vals:
+                    continue
+                for g, v in enumerate(vals):
+                    if v is None:
+                        continue
+                    x = g - group / 2 + (si + 0.5) * step
+                    rounded_bar(ax, x, w, v, col, 0.012)
+                    if mk:
+                        ax.plot([x], [v + 0.035], ls="none", marker=mk, ms=3.2 * MS_SCALE.get(mk, 1),
+                                color="#e34948" if "removed" not in key else "#f08e8d", markeredgewidth=0, zorder=4)
+            ax.set_xticks(range(len(ACCS)), ACCLAB)
+            ax.set_xlim(-0.5, len(ACCS) - 0.5)
+            ax.set_ylim(0, 1.08)
+            ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
+            ax.grid(axis="y", color=GRID, lw=0.6, zorder=0)
+            ax.tick_params(axis="x", length=0)
+            ax.spines[["top", "right"]].set_visible(False)
+            if ri == 0:
+                u = d[(lib, "Coord_removed", "unaligned")]
+                ax.set_title(f"Dataset {lib}", fontsize=9, color=INK, fontweight="bold", pad=20)
+                ax.text(0.5, 1.02, f"{min(u):.0f}–{max(u):.0f}% of viral reads unaligned\nwithout the source genomes",
+                        transform=ax.transAxes, ha="center", va="bottom", fontsize=6.5, color=INK2, linespacing=1.1)
+            if ri == 1:
+                ax.set_xlabel("Sequencing accuracy")
+            if ci == 0:
+                ax.set_ylabel(f"{rowtitle}\n(viral reads)")
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    hl = []
+    for key, col, mk, lab in BAR_SERIES:
+        if lab is None:
+            continue
+        if mk:
+            hl.append(Line2D([], [], ls="none", marker=mk, ms=5 * MS_SCALE.get(mk, 1), color=col,
+                             markeredgewidth=0, label=lab))
+        else:
+            hl.append(Patch(fc=col, ec="none", label=lab))
+    hl += [Patch(fc="#e34948", ec="none", label="Complete reference"),
+           Patch(fc="#f5b3b2", ec="none", label="Source genomes removed")]
+    fig.legend(handles=hl, loc="lower center", ncol=4, frameon=False, fontsize=7.5, bbox_to_anchor=(0.5, 0))
+    fig.tight_layout(rect=(0, 0.1, 1, 1), h_pad=1.4)
     for ext in ("pdf", "png"):
         fig.savefig(f"{args.out}.{ext}", dpi=300)
         print("wrote", f"{args.out}.{ext}")

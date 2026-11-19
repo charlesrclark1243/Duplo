@@ -73,6 +73,11 @@ def main():
         lines += f1_lines(lib, "Duplo", viral_rows(crop0, "Duplo"))
         lines += f1_lines(lib, "Coord_full", full)
         lines += f1_lines(lib, "Coord_removed", removed)
+        # each coordinate-based tool reported separately (2026-11-17): Coord_* above is Picard MarkDuplicates
+        lines += f1_lines(lib, "SAMtools_full", viral_rows(os.path.join(res, "markdup_hostref", "SCORES_hostref.tsv"), "samtools"))
+        lines += f1_lines(lib, "FastDup_full", viral_rows(os.path.join(res, "markdup_hostref", "SCORES_hostref.tsv"), "FastDup"))
+        lines += f1_lines(lib, "SAMtools_removed", viral_rows(os.path.join(degraded_dir(seed), "scores_exact.tsv"), "samtools", tier="exact"))
+        lines += f1_lines(lib, "FastDup_removed", viral_rows(os.path.join(degraded_dir(seed), "scores_exact.tsv"), "FastDup", tier="exact"))
         for name, method in FULL_1M[1:]:
             lines += f1_lines(lib, name, viral_rows(crop0 if name == "TELSVirus" else scores, method))
         lines.append([str(lib), "Coord_removed", "unaligned"]
