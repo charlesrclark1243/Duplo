@@ -11,6 +11,12 @@ Writes, in --out:
       renamed "<tool> (sources removed)"
 
   merge_gradient_ext.py --out results/heldout/s2026/gradient_combined
+
+With --crop0, the gradient rows come instead from crop0/{gradient,gradient_ext}/
+gradient_scores_<setting>_crop0_tls.tsv (crop0_gradient.sh + crop0_gradient_tls.sh: Duplo and TELSVirus
+with crop_len=0, every other tool unchanged), written to gradient_combined_crop0 by default:
+
+  merge_gradient_ext.py --crop0
 """
 import argparse
 import os
@@ -32,12 +38,21 @@ def floors(lines):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default=f"{RES}/gradient_combined")
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--crop0", action="store_true",
+                    help="Duplo and TELSVirus rows with crop_len=0 (crop0/<gradient>/*_crop0_tls.tsv)")
     a = ap.parse_args()
+    a.out = a.out or f"{RES}/gradient_combined" + ("_crop0" if a.crop0 else "")
     os.makedirs(a.out, exist_ok=True)
+
+    def src_file(g, s):
+        if a.crop0:
+            return f"{RES}/crop0/{g}/gradient_scores_{s}_crop0_tls.tsv"
+        return f"{RES}/{g}/gradient_scores_{s}.tsv"
+
     for s in ("loose", "moderate", "strict"):
-        h0, r0 = rows(f"{RES}/gradient/gradient_scores_{s}.tsv")
-        h1, r1 = rows(f"{RES}/gradient_ext/gradient_scores_{s}.tsv")
+        h0, r0 = rows(src_file("gradient", s))
+        h1, r1 = rows(src_file("gradient_ext", s))
         assert h0 == h1, f"header mismatch in {s}"
         clash = floors(r0) & floors(r1)
         assert not clash, f"floors in both files: {clash}"

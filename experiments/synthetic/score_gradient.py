@@ -152,6 +152,28 @@ def pair_level(clusters, fam, size):
     return pre, rec, f1
 
 
+def b3_level(clusters, fam, size):
+    """B-cubed (Bagga & Baldwin 1998) precision, recall, F1 over reads (added 2026-11-17).
+
+    Every read with a truth label is an item; a read in no output group is its own singleton group.
+    Per read: precision = share of its group with its source read (family); recall = share of its
+    family in its group. Averaged over reads, so a group of n reads weighs n, not n^2 as in pair_level.
+    """
+    N = len(fam); Ps = Rs = 0.0; seen = set()
+    for m in clusters or []:
+        mv = [x for x in m if x in fam and x not in seen]
+        if not mv:
+            continue
+        seen.update(mv); L = len(mv)
+        for f, n in Counter(fam[x] for x in mv).items():
+            Ps += n * n / L; Rs += n * n / size[f]
+    for x, f in fam.items():
+        if x not in seen:
+            Ps += 1.0; Rs += 1.0 / size[f]
+    P = Ps / N if N else float("nan"); R = Rs / N if N else 0.0
+    return P, R, (2 * P * R / (P + R) if N and P + R else 0.0)
+
+
 def first_existing(paths):
     for p in paths:
         if os.path.exists(p) and os.path.getsize(p) > 0:
@@ -214,6 +236,9 @@ def main():
             def emit(tool, level, pre, rec, f1):
                 rows_out.append((lbl, x, y, seed, ach, smean, acc, tool, level, pre, rec, f1,
                                  st or ""))
+            def emit_groups(tool, cl):   # pairwise and B-cubed from the same grouping
+                emit(tool, "pair", *pair_level(cl, fam, size))
+                emit(tool, "b3", *b3_level(cl, fam, size))
             # read-level marked sets
             marks = {}
             d2c_dup = os.path.join(d2c_root, f"sweep_{tag}{lbl}", f"{acc}_dup_reads.fastq.gz")
@@ -231,10 +256,10 @@ def main():
             # pair-level
             d2c_cl = os.path.join(d2c_root, f"sweep_{tag}{lbl}", f"{acc}_clusters.json")
             if os.path.exists(d2c_cl):
-                emit("Duplo", "pair", *pair_level(clusters_json(d2c_cl), fam, size))
+                emit_groups("Duplo", clusters_json(d2c_cl))
             tls_cl = first_existing([os.path.join(r, f"sweep_blat_{tag}{lbl}", f"{acc}_clusters.json") for r in blat_roots])
             if tls_cl:
-                emit("TLS", "pair", *pair_level(cc_partition(clusters_json(tls_cl)), fam, size))
+                emit_groups("TLS", cc_partition(clusters_json(tls_cl)))
             # FastDup reimplements Picard, so it shares Picard's coordinate
             # position-groups for pair-level (same sorted BAM).
             for sfx, ref in (MARKDUP_REFS if fixed_tools else ()):
@@ -242,7 +267,7 @@ def main():
                                   ("FastDup", "picard")):
                     bam = os.path.join(args.out_root, lbl, f"pos_{acc}{ref}.{suf}.bam")
                     if os.path.exists(bam):
-                        emit(tool + sfx, "pair", *pair_level(clusters_bam(bam), fam, size))
+                        emit_groups(tool + sfx, clusters_bam(bam))
 
             # Third-party baselines, written per cell by run_gradient.sh in the same two-file
             # convention the full-1M benchmark uses: a dups.txt (removed read IDs) always, and a
@@ -266,7 +291,7 @@ def main():
                 emit(label, "read", *read_level(marked_txt(dups), fam, size))
                 cl = f"{base}_clusters.json"
                 if os.path.exists(cl) and tool not in READ_LEVEL_ONLY:
-                    emit(label, "pair", *pair_level(clusters_json(cl), fam, size))
+                    emit_groups(label, clusters_json(cl))
 
     with open(args.out, "w") as o:
         o.write("label\tx\ty\tseed\tachieved\tsim_mean\taccuracy\ttool\tlevel\tprecision\trecall\tf1"

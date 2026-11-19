@@ -30,7 +30,7 @@ Paths and environments come from `slurm/env.sh`. Export any of these before `sba
 
 ## External requirements
 
-- **TELSVirus** at commit `e7a93dd`, with `experiments/synthetic/blat_clusters_json.patch` applied
+- **TELSVirus** at commit `e7a93dd`, with `experiments/synthetic/blat_clusters_json.patch` and `experiments/synthetic/telsvirus_crop0.patch` (crop 0 otherwise writes empty reads) applied
   (`git apply` in the TELSVirus checkout). The patch only writes out the duplicate lists TELSVirus
   already builds, for pair-level scoring. TELSVirus stores its FASTA and FASTQ files in git LFS:
   install `git-lfs` and run `git lfs pull` in the checkout. Without it, its barcode file is a pointer
