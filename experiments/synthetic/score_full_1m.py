@@ -77,6 +77,28 @@ def pair_level(clusters, fam, size, keep):
     return P, R, (2 * TP / (2 * TP + FP + FN) if 2 * TP + FP + FN else 0.0)
 
 
+def b3_level(clusters, fam, size, keep):
+    """B-cubed (Bagga & Baldwin 1998) precision, recall, F1 over reads (added 2026-11-17).
+
+    Every read with a truth label is an item; a read in no output group is its own singleton group.
+    Per read: precision = share of its group with its source read (family); recall = share of its
+    family in its group. Averaged over reads, so a group of n reads weighs n, not n^2 as in pair_level.
+    """
+    N = sum(size.values()); Ps = Rs = 0.0; seen = set()
+    for m in clusters or []:
+        mv = [x for x in m if x in fam and keep(x) and x not in seen]
+        if not mv:
+            continue
+        seen.update(mv); L = len(mv)
+        for f, n in Counter(fam[x] for x in mv).items():
+            Ps += n * n / L; Rs += n * n / size[f]
+    for x, f in fam.items():
+        if keep(x) and x not in seen:
+            Ps += 1.0; Rs += 1.0 / size[f]
+    P = Ps / N if N else float("nan"); R = Rs / N if N else 0.0
+    return P, R, (2 * P * R / (P + R) if N and P + R else 0.0)
+
+
 def clusters_json(p):
     if not os.path.exists(p):
         return None

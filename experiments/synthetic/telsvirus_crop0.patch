@@ -1,0 +1,19 @@
+diff --git a/workflow/scripts/trim.py b/workflow/scripts/trim.py
+index fb2d0fd..f519547 100755
+--- a/workflow/scripts/trim.py
++++ b/workflow/scripts/trim.py
+@@ -51,12 +51,12 @@ def write_crop_log(read, head_crop, tail_crop):
+         o.write(f'cropped head seq\n')
+         o.write(f'{str(read.seq)[:head_crop]}\n')
+         o.write(f'cropped tail seq\n')
+-        o.write(f'{str(read.seq)[tail_crop:]}\n\n')
++        o.write(f'{str(read.seq)[tail_crop:] if tail_crop else ""}\n\n')
+ 
+ 
+ def write_read(read, head_crop, tail_crop):
+     with bgzf.BgzfWriter(outfile, 'ab') as o:
+-        SeqIO.write(read[head_crop:tail_crop], o, 'fastq')
++        SeqIO.write(read[head_crop:tail_crop or None], o, 'fastq')  # tail_crop 0 = keep to the end, not read[h:0]
+ 
+ 
+ def write_read_info():
