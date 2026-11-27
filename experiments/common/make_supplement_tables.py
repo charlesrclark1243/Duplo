@@ -83,8 +83,28 @@ def read_scores(path):
     return pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
 
 
+def crop0(s, duplo_path, tls_path=None):
+    """All simulated results use crop_len=0 (simulated reads carry no barcodes or primers): replace the
+    Duplo rows, and the TELSVirus rows when a crop-0 TELSVirus run exists, with those of the crop-0 runs
+    (crop0_full1m.sh, crop0_full1m_tls.sh, crop0_mixed_strands.sh). Other methods do not crop."""
+    swap = [("Duplo", duplo_path)] + ([("TLS-BLAT", tls_path)] if tls_path is not None else [])
+    for method, path in swap:
+        c = read_scores(path) if not isinstance(path, pd.DataFrame) else path
+        c = c[c.method == method]
+        if c.empty:
+            raise SystemExit(f"no {method} rows in {path}")
+        s = pd.concat([s[s.method != method], c[s.columns.intersection(c.columns)]], ignore_index=True)
+    return s
+
+
+def crop0_paths(lib, setting):
+    base = f"{D}/results/heldout/{lib}/crop0/full_1m"
+    tls = f"{base}/moderate/SCORES_tls.tsv" if setting == "moderate" else None
+    return f"{base}/{setting}/SCORES.tsv", tls
+
+
 def scores(lib, setting):
-    s = read_scores(f"{D}/results/heldout/{lib}/full_1m/{setting}/SCORES.tsv")
+    s = crop0(read_scores(f"{D}/results/heldout/{lib}/full_1m/{setting}/SCORES.tsv"), *crop0_paths(lib, setting))
     if setting == "moderate":
         h = read_scores(f"{D}/results/heldout/{lib}/markdup_hostref/SCORES_hostref.tsv")
         s = pd.concat([s[~s.method.isin(COORD)], h])
@@ -360,7 +380,7 @@ SIZES = ["2", "3-5", "6-20", ">20"]
 
 
 def consensus_frames():
-    v2 = pd.read_csv(f"{M('consensus_accuracy_v2')}/per_cluster.tsv", sep="\t")
+    v2 = pd.read_csv(f"{M('consensus_accuracy_v2_crop0')}/per_cluster.tsv", sep="\t")  # crop-0 clusters
     v3 = pd.read_csv(f"{M('consensus_accuracy_v3')}/per_cluster.tsv", sep="\t")
     for v in (v2, v3):
         v["cls"] = np.where(v.tied_majority == 1, "tied", np.where(v.purity == 1, "pure", "impure"))
@@ -568,7 +588,7 @@ def table_both_ends():
         rows.append(rf"\multicolumn{{7}}{{l}}{{\textit{{{level}wise $F_1$}}}} \\")
         for lib, n in LIBS:
             for ai, acc in enumerate(("acc090", "acc095", "acc099")):
-                s = pd.read_csv(f"{D}/results/heldout/{lib}/full_1m/moderate/SCORES.tsv", sep="\t")
+                s = pd.read_csv(crop0_paths(lib, "moderate")[0], sep="\t")  # Duplo, crop 0
                 dup = s[(s.accuracy == acc) & (s.scope == "viral") & (s.method == "Duplo")].iloc[0][col]
                 c = [f"{dup:.3f}"]
                 for ref, grp in cols:
@@ -932,14 +952,16 @@ def table_minor():
 def table_mixed_strands():
     """Held-out library 1 with a seeded random half of the reads reverse-complemented
     (review_mixed_strands.sh, 2026-10-15), on-target reads, against the forward-strand benchmark."""
-    fwd_s = pd.read_csv(f"{D}/results/heldout/s2026/full_1m/moderate/SCORES.tsv", sep="\t")
+    _d, _t = crop0_paths("s2026", "moderate")  # Duplo and TELSVirus crop 0, other methods as before
+    fwd_s = crop0(pd.read_csv(f"{D}/results/heldout/s2026/full_1m/moderate/SCORES.tsv", sep="\t"),
+                  pd.read_csv(_d, sep="\t"), pd.read_csv(_t, sep="\t"))
     fwd_b = pd.read_csv(f"{D}/results/both_ends_coord/both_ends.tsv", sep="\t").drop_duplicates(
         ["library", "accuracy", "reference", "grouping"])
-    mix_s = pd.read_csv(f"{D}/results/mixed_strands/s2026/SCORES.tsv", sep="\t")
+    mix_s = pd.read_csv(f"{D}/results/mixed_strands/s2026/crop0/SCORES.tsv", sep="\t")  # crop0_mixed_strands.sh
     mix_b = pd.read_csv(f"{D}/results/mixed_strands/s2026/both_ends.tsv", sep="\t")
     # TELSVirus (TLS-BLAT) and pbmarkdup on the same strand-mixed reads (mixed_strands_tels_pbmd.sh v2,
     # 2026-10-17), and Duplo's --both-orientations ablation (orient_ablation_s2026.sh, Duplo-ablations).
-    mix_t = pd.read_csv(f"{D}/results/mixed_strands/s2026/SCORES_tels_pbmd_v2.tsv", sep="\t")
+    mix_t = pd.read_csv(f"{D}/results/mixed_strands/s2026/crop0/SCORES.tsv", sep="\t")  # TELSVirus crop 0, pbmarkdup
     abl = f"{D}/../Duplo-ablations/results/sensitivity/orient_{{}}_s2026/SCORES.tsv"
     abl_f = pd.read_csv(abl.format("forward"), sep="\t") if os.path.exists(abl.format("forward")) else None
     abl_m = pd.read_csv(abl.format("mixed"), sep="\t")

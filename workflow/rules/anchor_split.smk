@@ -5,8 +5,9 @@
 # code: split_bins caps every unit, parallel_bin_cluster.sh clusters each bin, select_reps +
 # collect_merge_input + merge_loop reconnect across bins, assemble expands back to read ids.
 # The only difference between the two passes is what scores an edge --
-#   similarity clustering: dashing2 Jaccard over full reads
-#   endpoint filter:       edlib identity over anchor records
+#   similarity clustering: edlib identity over full reads, on dashing2 Jaccard candidates,
+#                          single-linkage connected components
+#   endpoint filter:       edlib identity over all pairs of anchor records, Leiden-CPM
 #
 #   emit_anchors            -> one anchor record per clustered read, PRE-GROUPED INTO ONE BIN
 #                              PER CLUSTER (the length_cluster analogue)
@@ -69,7 +70,7 @@ rule emit_anchors:
             --reads {input.reads} \
             --anchor-len {params.anchor_len} \
             --anchor-threshold {params.anchor_threshold} \
-                    --emit-bins-dir {output.bins_dir} \
+            --emit-bins-dir {output.bins_dir} \
             --emit-bins-json {output.bins_json} \
             --emit-exempt {output.exempt} \
             > {log} 2>&1

@@ -1,0 +1,254 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1112 822" width="1112" height="822" font-family="Helvetica, Arial, sans-serif">
+<title>How Duplo deduplicates long reads</title>
+<desc>Six panels. a, barcode trimming and chimera splitting. b, length binning and capping. c, sketch-prefiltered, alignment-scored single-linkage clustering within a bin. d, iterative merging of clusters across capped sub-bins. e, endpoint filter on 60-bp end records with Leiden-CPM, which can only split clusters. f, SPOA consensus and outputs.</desc>
+<defs><marker id="arrow-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1E293B"/></marker><marker id="arrow-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748B"/></marker></defs>
+<rect x="0" y="0" width="1112" height="822" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<g transform="translate(14,14)">
+<rect x="0" y="0" width="352" height="380" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="16" y="30" font-size="22" font-weight="bold" fill="#1E293B" text-anchor="start">a</text>
+<text x="40" y="29" font-size="16" font-weight="bold" fill="#1E293B" text-anchor="start">Trim barcodes and split chimeras</text>
+<text x="40" y="48" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">Step 1 · Preprocessing</text>
+<text x="16" y="84" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start">Barcode within 50 bp of a read end</text>
+<rect x="20" y="110" width="36" height="14" rx="2" fill="#E69F00" stroke="none" stroke-width="1"/>
+<rect x="56" y="110" width="16" height="14" rx="0" fill="#CBD5E1" stroke="none" stroke-width="1"/>
+<rect x="72" y="110" width="224" height="14" rx="0" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="296" y="110" width="36" height="14" rx="2" fill="#CBD5E1" stroke="none" stroke-width="1"/>
+<line x1="72" y1="100" x2="72" y2="134" stroke="#D55E00" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 3"/>
+<line x1="296" y1="100" x2="296" y2="134" stroke="#D55E00" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 3"/>
+<text x="38" y="104" font-size="14" font-weight="normal" fill="#64748B" text-anchor="middle">barcode</text>
+<text x="184" y="104" font-size="14" font-weight="normal" fill="#64748B" text-anchor="middle">kept</text>
+<text x="64" y="148" font-size="14" font-weight="normal" fill="#64748B" text-anchor="middle">+13 bp</text>
+<text x="314" y="148" font-size="14" font-weight="normal" fill="#64748B" text-anchor="middle">37 bp</text>
+<text x="16" y="176" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• Barcode at an end: cut 13 bp past it</text>
+<text x="16" y="194" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• No barcode at an end: crop 37 bp</text>
+<text x="16" y="230" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start">Barcode inside the read (chimera)</text>
+<rect x="20" y="246" width="140" height="14" rx="0" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="160" y="246" width="36" height="14" rx="0" fill="#E69F00" stroke="none" stroke-width="1"/>
+<rect x="196" y="246" width="136" height="14" rx="0" fill="#0072B2" stroke="none" stroke-width="1"/>
+<line x1="160" y1="238" x2="160" y2="268" stroke="#D55E00" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 3"/>
+<line x1="90" y1="266" x2="90" y2="282" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-grey)"/>
+<line x1="246" y1="266" x2="246" y2="282" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-grey)"/>
+<rect x="20" y="288" width="140" height="14" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="176" y="288" width="36" height="14" rx="0" fill="#E69F00" stroke="none" stroke-width="1"/>
+<rect x="212" y="288" width="120" height="14" rx="0" fill="#0072B2" stroke="none" stroke-width="1"/>
+<text x="90" y="320" font-size="14" font-weight="normal" fill="#64748B" text-anchor="middle">piece A</text>
+<text x="254" y="320" font-size="14" font-weight="normal" fill="#64748B" text-anchor="middle">piece B</text>
+<text x="16" y="344" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">Split at the barcode; each piece is trimmed again</text>
+<text x="16" y="366" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">Exact matches only · pieces under 50 bp are dropped</text>
+</g>
+<g transform="translate(380,14)">
+<rect x="0" y="0" width="352" height="380" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="16" y="30" font-size="22" font-weight="bold" fill="#1E293B" text-anchor="start">b</text>
+<text x="40" y="29" font-size="16" font-weight="bold" fill="#1E293B" text-anchor="start">Bin reads by length</text>
+<text x="40" y="48" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">Step 2 · Similarity clustering</text>
+<rect x="16" y="66" width="320" height="42" rx="5" fill="#E0EEF8" stroke="none" stroke-width="1"/>
+<rect x="26" y="70" width="118" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="26" y="83" width="122" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="26" y="96" width="125" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<text x="328" y="92.0" font-size="14" font-weight="normal" fill="#64748B" text-anchor="end">bin 1</text>
+<rect x="16" y="114" width="320" height="55" rx="5" fill="#FCF0D9" stroke="none" stroke-width="1"/>
+<rect x="26" y="118" width="168" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="26" y="131" width="172" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="26" y="144" width="177" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="26" y="157" width="181" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<text x="328" y="146.5" font-size="14" font-weight="normal" fill="#64748B" text-anchor="end">bin 2</text>
+<rect x="16" y="175" width="320" height="55" rx="5" fill="#DDF2EC" stroke="none" stroke-width="1"/>
+<rect x="26" y="179" width="232" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="26" y="192" width="238" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="26" y="205" width="243" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="26" y="218" width="249" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<text x="328" y="207.5" font-size="14" font-weight="normal" fill="#64748B" text-anchor="end">bin 3</text>
+<text x="16" y="246" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">Sort by length; each read joins the current</text>
+<text x="16" y="264" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">bin if within 5% of the bin's mean length</text>
+<rect x="16" y="282" width="110" height="40" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="71" y="307" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="middle">large bin</text>
+<line x1="132" y1="302" x2="158" y2="302" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-grey)"/>
+<rect x="166" y="286" width="50" height="32" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<circle cx="179" cy="302" r="4" fill="#0072B2" stroke="none" stroke-width="1.5"/>
+<circle cx="191" cy="302" r="4" fill="#009E73" stroke="none" stroke-width="1.5"/>
+<circle cx="203" cy="302" r="4" fill="#009E73" stroke="none" stroke-width="1.5"/>
+<rect x="224" y="286" width="50" height="32" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<circle cx="237" cy="302" r="4" fill="#E69F00" stroke="none" stroke-width="1.5"/>
+<circle cx="249" cy="302" r="4" fill="#0072B2" stroke="none" stroke-width="1.5"/>
+<circle cx="261" cy="302" r="4" fill="#E69F00" stroke="none" stroke-width="1.5"/>
+<rect x="282" y="286" width="50" height="32" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<circle cx="295" cy="302" r="4" fill="#009E73" stroke="none" stroke-width="1.5"/>
+<circle cx="307" cy="302" r="4" fill="#009E73" stroke="none" stroke-width="1.5"/>
+<circle cx="319" cy="302" r="4" fill="#0072B2" stroke="none" stroke-width="1.5"/>
+<text x="16" y="346" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">Bins over 40,000 reads are shuffled into</text>
+<text x="16" y="364" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">sub-bins of at most 40,000 reads</text>
+</g>
+<g transform="translate(746,14)">
+<rect x="0" y="0" width="352" height="380" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="16" y="30" font-size="22" font-weight="bold" fill="#1E293B" text-anchor="start">c</text>
+<text x="40" y="29" font-size="16" font-weight="bold" fill="#1E293B" text-anchor="start">Link similar reads within a bin</text>
+<text x="40" y="48" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">Step 2 · Similarity clustering</text>
+<ellipse cx="86" cy="122" rx="62" ry="56" fill="#E0EEF8"/>
+<ellipse cx="248" cy="104" rx="62" ry="42" fill="#DDF2EC"/>
+<line x1="52" y1="108" x2="96" y2="84" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+<line x1="96" y1="84" x2="118" y2="128" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+<line x1="118" y1="128" x2="78" y2="160" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+<line x1="214" y1="96" x2="262" y2="80" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+<line x1="262" y1="80" x2="268" y2="132" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+<line x1="214" y1="96" x2="268" y2="132" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+<line x1="118" y1="128" x2="172" y2="168" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 4"/>
+<line x1="268" y1="132" x2="318" y2="166" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 4"/>
+<line x1="118" y1="128" x2="214" y2="96" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 4"/>
+<circle cx="52" cy="108" r="8" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="96" cy="84" r="8" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="118" cy="128" r="8" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="78" cy="160" r="8" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="214" cy="96" r="8" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="262" cy="80" r="8" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="268" cy="132" r="8" fill="#009E73" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="172" cy="168" r="8" fill="#94A3B8" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="318" cy="166" r="8" fill="#94A3B8" stroke="#FFFFFF" stroke-width="1.5"/>
+<line x1="20" y1="202" x2="48" y2="202" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+<text x="56" y="207" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">identity ≥ 0.70: edge</text>
+<line x1="20" y1="224" x2="48" y2="224" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 4"/>
+<text x="56" y="229" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">candidate below 0.70: no edge</text>
+<text x="16" y="262" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start">1</text>
+<text x="16" y="280" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start"></text>
+<text x="16" y="298" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start">2</text>
+<text x="16" y="316" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start"></text>
+<text x="16" y="334" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start">3</text>
+<text x="16" y="352" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start"></text>
+<text x="34" y="262" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">k-mer sketches (k = 15): pairs with</text>
+<text x="34" y="280" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">Jaccard ≥ 0.10 become candidates</text>
+<text x="34" y="298" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">Align each candidate (edlib, global):</text>
+<text x="34" y="316" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">identity = 1 − edits ÷ longer length</text>
+<text x="34" y="334" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">Clusters = connected components</text>
+<text x="34" y="352" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">(single linkage)</text>
+</g>
+<g transform="translate(14,428)">
+<rect x="0" y="0" width="352" height="380" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="16" y="30" font-size="22" font-weight="bold" fill="#1E293B" text-anchor="start">d</text>
+<text x="40" y="29" font-size="16" font-weight="bold" fill="#1E293B" text-anchor="start">Merge clusters across sub-bins</text>
+<text x="40" y="48" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">Step 2 · Similarity clustering</text>
+<text x="16" y="72" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">Only bins split in b; other bins pass through</text>
+<rect x="14" y="82" width="306" height="42" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="167.0" y="99.4" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="middle">Keep up to 8 representatives per cluster</text>
+<text x="167.0" y="116.4" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="middle">(highest mean quality, then longest)</text>
+<line x1="167" y1="124" x2="167" y2="136" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-ink)"/>
+<rect x="14" y="138" width="306" height="42" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="167.0" y="155.4" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="middle">Shuffle; put each representative into</text>
+<text x="167.0" y="172.4" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="middle">2 overlapping merge bins</text>
+<line x1="167" y1="180" x2="167" y2="192" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-ink)"/>
+<rect x="14" y="194" width="306" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="167.0" y="213.9" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="middle">Re-cluster each merge bin as in c</text>
+<line x1="167" y1="224" x2="167" y2="236" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-ink)"/>
+<rect x="14" y="238" width="306" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="167.0" y="257.9" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="middle">Join clusters that share a read</text>
+<line x1="167" y1="268" x2="167" y2="280" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-ink)"/>
+<rect x="62" y="282" width="210" height="30" rx="6" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.2"/>
+<text x="167.0" y="301.9" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="middle">Representative count stable?</text>
+<path d="M272,297 H338 V103 H320" stroke="#1E293B" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-ink)"/>
+<text x="294" y="291" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">no</text>
+<line x1="167" y1="312" x2="167" y2="324" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-ink)"/>
+<text x="176" y="322" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">yes</text>
+<rect x="14" y="326" width="306" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="167.0" y="345.9" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="middle">Expand representatives to all their reads</text>
+<text x="16" y="374" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">Stable: change ≤ max(5, 0.5%); at most 10 rounds</text>
+</g>
+<g transform="translate(380,428)">
+<rect x="0" y="0" width="352" height="380" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="16" y="30" font-size="22" font-weight="bold" fill="#1E293B" text-anchor="start">e</text>
+<text x="40" y="29" font-size="16" font-weight="bold" fill="#1E293B" text-anchor="start">Split clusters by read ends</text>
+<text x="40" y="48" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">Step 3 · Endpoint filter</text>
+<rect x="16" y="84" width="30" height="12" rx="0" fill="#009E73" stroke="none" stroke-width="1"/>
+<rect x="46" y="84" width="150" height="12" rx="0" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="196" y="84" width="30" height="12" rx="0" fill="#CC79A7" stroke="none" stroke-width="1"/>
+<text x="31" y="78" font-size="14" font-weight="normal" fill="#64748B" text-anchor="middle">30 bp</text>
+<text x="211" y="78" font-size="14" font-weight="normal" fill="#64748B" text-anchor="middle">30 bp</text>
+<line x1="236" y1="90" x2="258" y2="90" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-grey)"/>
+<rect x="266" y="84" width="35" height="12" rx="0" fill="#009E73" stroke="none" stroke-width="1"/>
+<rect x="301" y="84" width="35" height="12" rx="0" fill="#CC79A7" stroke="none" stroke-width="1"/>
+<text x="301" y="114" font-size="14" font-weight="normal" fill="#64748B" text-anchor="middle">60-bp record</text>
+<text x="16" y="134" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">Strand matched to the cluster's first read</text>
+<rect x="30" y="152" width="12" height="8" rx="0" fill="#009E73" stroke="none" stroke-width="1"/>
+<rect x="42" y="152" width="142" height="8" rx="0" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="184" y="152" width="12" height="8" rx="0" fill="#CC79A7" stroke="none" stroke-width="1"/>
+<rect x="31" y="164" width="12" height="8" rx="0" fill="#009E73" stroke="none" stroke-width="1"/>
+<rect x="43" y="164" width="142" height="8" rx="0" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="185" y="164" width="12" height="8" rx="0" fill="#CC79A7" stroke="none" stroke-width="1"/>
+<rect x="29" y="176" width="12" height="8" rx="0" fill="#009E73" stroke="none" stroke-width="1"/>
+<rect x="41" y="176" width="142" height="8" rx="0" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="183" y="176" width="12" height="8" rx="0" fill="#CC79A7" stroke="none" stroke-width="1"/>
+<rect x="30" y="188" width="12" height="8" rx="0" fill="#009E73" stroke="none" stroke-width="1"/>
+<rect x="42" y="188" width="142" height="8" rx="0" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="184" y="188" width="12" height="8" rx="0" fill="#CC79A7" stroke="none" stroke-width="1"/>
+<rect x="62" y="200" width="12" height="8" rx="0" fill="#009E73" stroke="none" stroke-width="1"/>
+<rect x="74" y="200" width="140" height="8" rx="0" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="214" y="200" width="12" height="8" rx="0" fill="#CC79A7" stroke="none" stroke-width="1"/>
+<rect x="61" y="212" width="12" height="8" rx="0" fill="#009E73" stroke="none" stroke-width="1"/>
+<rect x="73" y="212" width="140" height="8" rx="0" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="213" y="212" width="12" height="8" rx="0" fill="#CC79A7" stroke="none" stroke-width="1"/>
+<text x="16" y="236" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">one cluster from c–d</text>
+<line x1="234" y1="184" x2="252" y2="184" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-grey)"/>
+<line x1="272" y1="158" x2="300" y2="152" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="272" y1="158" x2="288" y2="182" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="300" y1="152" x2="318" y2="176" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="288" y1="182" x2="318" y2="176" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="272" y1="158" x2="318" y2="176" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="300" y1="152" x2="288" y2="182" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="282" y1="214" x2="318" y2="212" stroke="#1E293B" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="272" cy="158" r="7" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="300" cy="152" r="7" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="288" cy="182" r="7" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="318" cy="176" r="7" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="282" cy="214" r="7" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="318" cy="212" r="7" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="16" y="262" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">All record pairs in a cluster: edge if identity</text>
+<text x="16" y="280" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">≥ 0.70; Leiden-CPM (resolution 0.05)</text>
+<text x="16" y="298" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">partitions the records</text>
+<text x="16" y="320" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start">Clusters are intersected with the partition:</text>
+<text x="16" y="338" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start">they can be split, never merged</text>
+<text x="16" y="370" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">Over 10,000 records: capped and merged as in d</text>
+</g>
+<g transform="translate(746,428)">
+<rect x="0" y="0" width="352" height="380" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="16" y="30" font-size="22" font-weight="bold" fill="#1E293B" text-anchor="start">f</text>
+<text x="40" y="29" font-size="16" font-weight="bold" fill="#1E293B" text-anchor="start">Build one consensus per cluster</text>
+<text x="40" y="48" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">Step 4 · Consensus</text>
+<rect x="16" y="78" width="160" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="34" y="78" width="3" height="8" rx="0" fill="#D55E00" stroke="none" stroke-width="1"/>
+<rect x="92" y="78" width="3" height="8" rx="0" fill="#D55E00" stroke="none" stroke-width="1"/>
+<rect x="140" y="78" width="3" height="8" rx="0" fill="#D55E00" stroke="none" stroke-width="1"/>
+<rect x="16" y="90" width="160" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="58" y="90" width="3" height="8" rx="0" fill="#D55E00" stroke="none" stroke-width="1"/>
+<rect x="118" y="90" width="3" height="8" rx="0" fill="#D55E00" stroke="none" stroke-width="1"/>
+<rect x="16" y="102" width="160" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="40" y="102" width="3" height="8" rx="0" fill="#D55E00" stroke="none" stroke-width="1"/>
+<rect x="104" y="102" width="3" height="8" rx="0" fill="#D55E00" stroke="none" stroke-width="1"/>
+<rect x="160" y="102" width="3" height="8" rx="0" fill="#D55E00" stroke="none" stroke-width="1"/>
+<rect x="16" y="114" width="160" height="8" rx="2" fill="#0072B2" stroke="none" stroke-width="1"/>
+<rect x="76" y="114" width="3" height="8" rx="0" fill="#D55E00" stroke="none" stroke-width="1"/>
+<rect x="132" y="114" width="3" height="8" rx="0" fill="#D55E00" stroke="none" stroke-width="1"/>
+<line x1="186" y1="100" x2="222" y2="100" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-grey)"/>
+<text x="204" y="90" font-size="14" font-weight="normal" fill="#64748B" text-anchor="middle">SPOA</text>
+<rect x="230" y="95" width="110" height="10" rx="2" fill="#1F4E79" stroke="none" stroke-width="1"/>
+<text x="285" y="126" font-size="14" font-weight="normal" fill="#64748B" text-anchor="middle">rep_cons4</text>
+<text x="16" y="158" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">Partial-order alignment of all members</text>
+<text x="16" y="176" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">gives one consensus read, named after</text>
+<text x="16" y="194" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">the representative and the cluster size</text>
+<text x="16" y="222" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">Quality: the cluster's mean Phred score,</text>
+<text x="16" y="240" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">capped at Q40, at every base</text>
+<rect x="16" y="262" width="320" height="104" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="28" y="284" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start">Outputs per sample</text>
+<text x="28" y="308" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start">dedup.fastq.gz</text>
+<text x="184" y="308" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">consensus + singletons</text>
+<text x="28" y="330" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start">dup_reads.fastq.gz</text>
+<text x="184" y="330" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">other cluster members</text>
+<text x="28" y="352" font-size="14" font-weight="bold" fill="#1E293B" text-anchor="start">clusters.json</text>
+<text x="184" y="352" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">cluster → read IDs</text>
+</g>
+<circle cx="373" cy="204.0" r="11" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.5"/>
+<path d="M370,199.0 L376,204.0 L370,209.0" stroke="#1E293B" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="739" cy="204.0" r="11" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.5"/>
+<path d="M736,199.0 L742,204.0 L736,209.0" stroke="#1E293B" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="373" cy="618.0" r="11" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.5"/>
+<path d="M370,613.0 L376,618.0 L370,623.0" stroke="#1E293B" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="739" cy="618.0" r="11" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.5"/>
+<path d="M736,613.0 L742,618.0 L736,623.0" stroke="#1E293B" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M922.0,394 V411 H190.0 V427" stroke="#1E293B" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-ink)"/>
+</svg>

@@ -1,10 +1,12 @@
-# trim_reads.smk - Barcode trimming rule using Dedup2 C++ binary
+# trim_reads.smk - Barcode trimming rule (duplo_trim)
 #
 # The C++ trimmer:
-# - Detects barcodes in read sequences
-# - Splits reads with interior barcodes (creates _A and _B suffixes)
-# - Crops head and tail regions based on barcode positions
-# - Filters reads that are too short after trimming
+# - Detects barcodes in read sequences by exact match
+# - Splits reads at an interior barcode (more than 50 bp from both ends), creating _A and _B
+#   pieces that are each trimmed again
+# - At an end with a barcode (within 50 bp), cuts 13 bp past it; at an end without one, crops
+#   crop_len bases
+# - Drops reads shorter than 50 bp after trimming
 
 # C++ binary directory (relative to workflow root)
 CPP_BIN_DIR = config.get("cpp_bin_dir", "cpp/bin")
@@ -16,7 +18,7 @@ VALGRIND_CMD = "valgrind --leak-check=full --show-leak-kinds=all --track-origins
 
 
 rule trim_reads:
-    """Trim barcodes and low-quality bases from reads."""
+    """Trim barcodes and read ends, and split chimeric reads at interior barcodes."""
     input:
         fastq=f"{OUTDIR}/{{sample}}_concat.fastq.gz",
     output:
