@@ -1,21 +1,19 @@
-# deduplicate.smk - Clustering and deduplication rules
-# Uses Dedup2 C++ binaries for efficient read deduplication
+# deduplicate.smk - Clustering and deduplication rules (duplo_* C++ binaries in cpp/bin)
 #
 # Pipeline stages:
 #   1. extract_read_metadata - Extract read lengths from trimmed FASTQ
-#   2. length_cluster - Group reads by length (1% tolerance)
+#   2. length_cluster - Group reads by length (length_tol of the bin's mean length)
 #   3. split_bins - Split oversized bins for parallel processing
 #   4. similarity_cluster_all - Per-bin similarity clustering + rep selection
 #      (parallel via shell script, controlled concurrency)
 #   5. collect_merge_input - Prepare merge inputs for split bins (shuffle+split)
 #   6. merge_loop - Iterative merge clustering until convergence
 #      (parallel via shell script, controlled concurrency)
-#   7. assemble_final_clusters - Expand rep clusters to original reads
+#   7. assemble_final_clusters - Expand rep clusters to original reads (pre-split clusters;
+#      the endpoint filter in anchor_split.smk writes the final clusters.json)
 #   8a. extract_consensus_inputs - Prepare per-cluster FASTAs + quality strings
 #   8b. run_consensus_msa - Run spoa on each cluster in parallel
 #   8c. build_consensus_fastq - Build consensus reads + duplicate read set
-#
-# Host removal is performed AFTER deduplication output generation (see host_removal.smk)
 
 import re
 
@@ -36,7 +34,7 @@ wildcard_constraints:
 CPP_BIN_DIR = config.get("cpp_bin_dir", "cpp/bin")
 
 # --- Configurable ------------------------------------------------------------
-LENGTH_TOLERANCE = config.get("length_tol", 0.045)
+LENGTH_TOLERANCE = config.get("length_tol", 0.05)
 JACCARD_THRESHOLD = config.get("seq_jaccard_threshold", 0.10)
 KMER_SIZE = config.get("seq_kmer_size", 15)
 SEQ_MAX_BIN_SIZE = config.get("seq_max_bin_size", 40000)
@@ -135,7 +133,7 @@ rule extract_read_metadata:
 # =============================================================================
 
 rule length_cluster:
-    """Step 2: Group reads by length (default 1% tolerance)."""
+    """Step 2: Group reads by length (within length_tol of the current bin's mean length)."""
     input:
         json=f"{OUTDIR}/{{sample}}_alignments.json",
         reads=f"{OUTDIR}/{{sample}}_trimmed.fastq.gz",
@@ -205,7 +203,8 @@ rule similarity_cluster_all:
 
     Runs duplo_similarity_cluster + duplo_select_representatives for each bin
     in parallel via shell script with controlled concurrency. Candidate pairs
-    come from dashing2's Jaccard-passing pairs.
+    come from dashing2's Jaccard-passing pairs; edlib identity on each candidate
+    is the edge score, and clusters are single-linkage connected components.
     """
     input:
         split_json=f"{OUTDIR}/{{sample}}_split_bins.json",

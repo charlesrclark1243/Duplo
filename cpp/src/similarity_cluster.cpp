@@ -538,7 +538,7 @@ void SimilarityClusterer::run_single_bin() {
             struct Neighbor {
                 std::string name;
                 size_t idx;
-                double sim;   // dashing2 Jaccard; used as the edge score when edlib is off
+                double sim;   // dashing2 Jaccard; selects candidates only, never an edge score
             };
             std::vector<Neighbor> neighbors;
 
@@ -567,8 +567,7 @@ void SimilarityClusterer::run_single_bin() {
             size_t n_neighbors = neighbors.size();
 
             // Re-score this row's dashing2 candidates with indel-aware ANI. align_pair returns
-            // BOTH directions, so unlike the Jaccard branch above we write one line per result
-            // rather than mirroring by hand.
+            // BOTH directions, so we write one line per result rather than mirroring by hand.
             std::vector<std::vector<EdlibAligner::Result>> batch_results(n_neighbors);
 
             #pragma omp parallel for schedule(dynamic) num_threads(config_.threads)
@@ -658,8 +657,8 @@ void print_usage(const char* prog) {
     std::cerr << "Usage: " << prog << " --single-bin [options]\n"
               << "\n"
               << "Clusters one bin. Two modes, selected by --no-sketch-prefilter:\n"
-              << "  default    dashing2 sketch prefilter, streamed row by row -> Jaccard edges\n"
-              << "             -> single-linkage connected components\n"
+              << "  default    dashing2 sketch prefilter (Jaccard candidates), streamed row by row\n"
+              << "             -> edlib indel-aware ANI edges -> single-linkage connected components\n"
               << "  all-pairs  every pair in the bin, streamed row by row -> edlib indel-aware\n"
               << "             ANI edges -> Leiden-CPM\n"
               << "\n"
