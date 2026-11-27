@@ -47,8 +47,10 @@ run_blat() {   # <BLAT config yaml> : one cell, all three accuracies
     sed "s|^reads:.*|reads: \"$CH/$lbl/reads\"|" "$y" > "$yc"
     y=$yc
     for a in acc090 acc095 acc099; do tg+=("$k/${a}_duplicates.txt" "$k/${a}_clusters.json"); done
-    if (cd "$TELSVIRUS_REPO" && snakemake --configfile "$y" --use-conda --cores "$PER" --nolock \
-            --config crop_len=0 output="$BO/" run_id="$rid" "${tg[@]}") > "$k/telsvirus.log" 2>&1; then
+    # targets go before --config: --config takes every following word, so targets after it are parsed
+    # as (invalid) config entries and every run fails at startup (job 51789061, 2026-11-18)
+    if (cd "$TELSVIRUS_REPO" && snakemake "${tg[@]}" --configfile "$y" --use-conda --cores "$PER" --nolock \
+            --config crop_len=0 output="$BO/" run_id="$rid") > "$k/telsvirus.log" 2>&1; then
         echo "ok $rid"
     else
         echo "FAILED $rid"

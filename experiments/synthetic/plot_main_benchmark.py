@@ -209,14 +209,28 @@ def main_dot(args):
     hl += [Line2D([], [], ls="none", marker="s", ms=ms, color="#8a8984", markeredgecolor="white",
                   markeredgewidth=ring, label="Complete reference"),
            Line2D([], [], ls="none", marker="s", ms=ms - 0.5, markerfacecolor="white", markeredgecolor="#8a8984",
-                  markeredgewidth=1.2, label="Source genomes\nremoved")]
+                  markeredgewidth=1.2, label="Source genomes removed")]
     nt = len(DOT_TOOLS)
-    fig.tight_layout(rect=(0, 0, 0.78, 1), h_pad=0.8)
-    x0 = 0.785
-    fig.legend(handles=hl[:nt], loc="upper left", ncol=1, frameon=False, fontsize=7, bbox_to_anchor=(x0, 0.90),
-               handletextpad=0.4, labelspacing=0.7, title="Tool", title_fontsize=7, alignment="left")
-    fig.legend(handles=hl[nt:], loc="lower left", ncol=1, frameon=False, fontsize=7, bbox_to_anchor=(x0, 0.14),
-               handletextpad=0.4, labelspacing=0.7, title="Reference", title_fontsize=7, alignment="left")
+    # Legend as a row below the panels (2026-11-24): the tool section in columns of two symbols, a gap, then
+    # the reference section; the two sections are centred together under the panels.
+    fig.set_size_inches(7.0, 3.85)
+    fig.tight_layout(rect=(0, 0.15, 1, 1), h_pad=0.8)
+    kw = dict(frameon=False, fontsize=7, handletextpad=0.4, labelspacing=0.6, columnspacing=1.4,
+              title_fontsize=7, alignment="left")
+    top = 0.165
+    leg_t = fig.legend(handles=hl[:nt], loc="upper left", ncol=-(-nt // 2), title="Tool",
+                       bbox_to_anchor=(0, top), **kw)
+    leg_r = fig.legend(handles=hl[nt:], loc="upper left", ncol=1, title="Reference",
+                       bbox_to_anchor=(0, top), **kw)
+    fig.canvas.draw()
+    inv = fig.transFigure.inverted()
+    _ptp = lambda a: float(max(a) - min(a))
+    w_t = _ptp(inv.transform(leg_t.get_window_extent())[:, 0])
+    w_r = _ptp(inv.transform(leg_r.get_window_extent())[:, 0])
+    gap = 1.13 / fig.get_figwidth()  # inches between the two sections
+    x_left = 0.5 - (w_t + gap + w_r) / 2
+    leg_t.set_bbox_to_anchor((x_left, top), transform=fig.transFigure)
+    leg_r.set_bbox_to_anchor((x_left + w_t + gap, top), transform=fig.transFigure)
     for ext in ("pdf", "png"):
         fig.savefig(f"{args.out}.{ext}", dpi=300)
         print("wrote", f"{args.out}.{ext}")
