@@ -23,7 +23,8 @@ set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 TOOL="${1:?usage: sbatch slurm/runtime/bench.sh <duplo|telsvirus|picard|samtools|pbmarkdup>}"
 D=$DUPLO_REPO
-B=$D/results/runtime_bench
+B="${BENCH_DIR:-$D/results/runtime_bench}"; case $B in /*) ;; *) B=$D/$B ;; esac
+KS="${BENCH_KS:-07 08 09 10 11 12 13 14 15 16 17 18 19 20 21}"
 OUT=$B/$TOOL
 mkdir -p "$OUT"
 T=${SLURM_CPUS_PER_TASK:-32}
@@ -73,7 +74,7 @@ cgroup_peak() {  # bytes: memory high-water mark of the enclosing step cgroup (v
 }
 export -f run_one cgroup_peak; export TOOL OUT T D
 log "job ${SLURM_JOB_ID:-local} on $(hostname) tool=$TOOL"
-for k in 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21; do
+for k in $KS; do
     rd=$B/reads/k$k; fq=$rd/bench/bench.fastq.gz
     [ -s "$fq" ] || { echo "no subsample k$k, skipped"; continue; }
     log "=== $TOOL k$k"
