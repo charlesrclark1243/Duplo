@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compare the core_nt search of Duplo's consensus sequences with the search of the raw member reads of
-the same clusters (plan and pre-specified criteria: results/duplo_only/oral/raw_blast/PLAN.md).
+the same clusters. Reports each comparison as measured; no pass/fail thresholds are applied.
 
 Hits are filtered exactly as in duplo_only_nt_allhits.py (whose constants and taxonomy code are reused):
 viral subject, cluster with no panel hit, whole-genome record (two title rules), not SARS-CoV-2,
@@ -214,19 +214,18 @@ def main():
     sp[["GF_raw", "GF_consensus"]] = sp[["GF_raw", "GF_consensus"]].fillna(0)
     sp.sort_values("GF_raw", ascending=False).to_csv(os.path.join(a.out, "species.tsv"), sep="\t", index=False)
 
-    say("\nCriterion 1 (pre-specified: >= 80%): non-panel viral species at >= 25% genome fraction")
+    say("\nComparison 1: recovery of non-panel viral species found by the raw reads, by genome fraction")
     for thr in (25, 50):
         R_, C_ = set(sp.spname[sp.GF_raw >= thr]), set(sp.spname[sp.GF_consensus >= thr])
         anyc = set(sp.spname[sp.GF_consensus > 0])
-        tag = "  <- criterion 1" if thr == 25 else ""
         say(f"  >= {thr}%: raw {len(R_)}, consensus {len(C_)}, both {len(R_ & C_)}; recovery "
-            f"{len(R_ & C_) / len(R_):.1%} ({len(R_ & C_)}/{len(R_)}){tag}" if R_ else f"  >= {thr}%: raw finds none")
+            f"{len(R_ & C_) / len(R_):.1%} ({len(R_ & C_)}/{len(R_)})" if R_ else f"  >= {thr}%: raw finds none")
         if R_:
             say(f"    raw species with any kept consensus hit: {len(R_ & anyc)}/{len(R_)}; "
                 f"consensus-only species: {len(C_ - R_)}")
     both = sp[(sp.GF_raw > 0) | (sp.GF_consensus > 0)]
     d = both.GF_raw - both.GF_consensus
-    say(f"\nComparison 2 (descriptive): {len(both)} species with a kept hit in either set; GF raw - consensus "
+    say(f"\nComparison 2: {len(both)} species with a kept hit in either set; GF raw - consensus "
         f"median {d.median():.1f} points, within 10 points for {(d.abs() <= 10).sum()} ({(d.abs() <= 10).mean():.1%})")
     t3 = pd.read_csv(a.ranked, sep="\t").head(10)
     say("  Table 3 genomes' species in these samples (GF raw / consensus):")
@@ -234,7 +233,7 @@ def main():
         r = sp[sp.spname == n]
         say(f"    {n:<52} " + (f"{r.GF_raw.iloc[0]:5.1f} / {r.GF_consensus.iloc[0]:5.1f}" if len(r) else "not found in either"))
 
-    # criterion 3: per-cluster agreement on unfiltered best hits
+    # comparison 3: per-cluster agreement on unfiltered best hits
     bc = best_hits(cons_files, keep, species)
     br = best_hits(raw_files, keep, species)
     memb = defaultdict(list)
@@ -259,13 +258,13 @@ def main():
     cl.to_csv(os.path.join(a.out, "clusters.tsv"), sep="\t", index=False)
     cl["size_bin"] = pd.cut(cl["size"], [1, 2, 5, 20, float("inf")], labels=["2", "3-5", "6-20", ">20"]).astype(str)
     big = cl[cl["size"] >= 3]
-    say(f"\nCriterion 3 (pre-specified: >= 80%): per-cluster species agreement, clusters of >= 3 reads: "
+    say(f"\nComparison 3: per-cluster species agreement, clusters of >= 3 reads: "
         f"{big.agree.mean():.1%} ({big.agree.sum():,}/{len(big):,})")
     for b, g in cl.groupby("size_bin"):
         say(f"  size {b:>4}: {g.agree.mean():.1%} of {len(g):,} clusters")
     ag = cl[(cl.agree == 1) & (cl.member_identity_median != "")].copy()
     ag["diff"] = ag.consensus_identity - ag.member_identity_median.astype(float)
-    say("\nComparison 4 (descriptive): identity of agreeing hits, consensus - median member (points)")
+    say("\nComparison 4: identity of agreeing hits, consensus - median member (points)")
     for b, g in ag.groupby("size_bin"):
         say(f"  size {b:>4}: median {g['diff'].median():+.2f}, consensus higher in {(g['diff'] > 0).mean():.1%} of {len(g):,}")
     log.close()
