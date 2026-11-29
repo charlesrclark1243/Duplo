@@ -10,7 +10,7 @@ drawn, so large clusters are over-represented relative to the libraries; the pri
 every cluster.
 
   plot_serum_consensus.py [--per-cluster-dir results/consensus_vs_members]
-      [--out paper/hpg/figures/serum_consensus_vs_members] [--per-bin 5000] [--seed 2026]
+      --out <Overleaf clone>/figures/serum_consensus_vs_members [--per-bin 5000] [--seed 2026]
 """
 import argparse
 import glob
@@ -104,7 +104,7 @@ def plot(s, out):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--per-cluster-dir", default="results/consensus_vs_members")
-    ap.add_argument("--out", default="paper/hpg/figures/serum_consensus_vs_members")
+    ap.add_argument("--out", required=True, help="output prefix, e.g. <Overleaf clone>/figures/serum_consensus_vs_members")
     ap.add_argument("--per-bin", type=int, default=5000, help="clusters sampled per size class and replicate")
     ap.add_argument("--seed", type=int, default=2026)
     a = ap.parse_args()

@@ -1,16 +1,11 @@
 #!/bin/bash
 #SBATCH --job-name=tune_duplo
-#SBATCH --account=boucher
-#SBATCH --qos=boucher-b
-#SBATCH --partition=hpg-default
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=160gb
 #SBATCH --tmp=100G
 #SBATCH --time=1-00:00:00
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=cclark9@ufl.edu
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
 # Per-accuracy tuning of Duplo on development data (experiments/synthetic/TUNING_PLAN.md): one array task per

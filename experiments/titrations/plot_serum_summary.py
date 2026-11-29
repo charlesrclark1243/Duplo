@@ -13,7 +13,7 @@ deduplication, excluded from the text's comparisons, are shaded. Exact values: S
 Tables S16 and S19.
 
   plot_serum_summary.py --metrics results/experiments/titrations/metrics_long.tsv \
-      --reads results/read_metrics/read_metrics.tsv --out paper/hpg/figures/serum_summary
+      --reads results/read_metrics/read_metrics.tsv --out <Overleaf clone>/figures/serum_summary
 """
 import argparse
 import csv

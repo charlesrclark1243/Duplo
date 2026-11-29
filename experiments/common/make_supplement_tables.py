@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Build every data table of the supplementary file (Additional file 1) from the result files,
-and write each one between its markers in paper/hpg/supplementary.tex:
+and write each one between its markers in the paper's supplementary.tex (--tex; default
+$PAPER_DIR/supplementary.tex, PAPER_DIR defaulting to the manuscript's Overleaf clone next to this
+repository, ../6907c2b0a70a4aa1298490c7):
 
     % AUTO-BEGIN <name>
     ...replaced on every run...
@@ -52,7 +54,9 @@ def M(sub):
     worktree's, where the paper's runs wrote them."""
     own = os.path.join(D, "results", sub)
     return own if os.path.exists(own) else os.path.join(A, sub)
-TEX = f"{D}/paper/hpg/supplementary.tex"
+# The manuscript is edited in its Overleaf git clone, beside this repository (paper/hpg/ is retired).
+PAPER = os.environ.get("PAPER_DIR", os.path.join(os.path.dirname(D), "6907c2b0a70a4aa1298490c7"))
+TEX = os.path.join(PAPER, "supplementary.tex")
 LIBS = [("s2026", 1), ("s2027", 2), ("s2028", 3)]
 ACCS = ["acc090", "acc095", "acc099"]
 ACC_HDR = r"90\% & 95\% & 99\%"
@@ -824,7 +828,7 @@ def table_minor_rvhaplo():
         ("Minor abundance error where reconstructed, median (percentage points)",
          lambda v: f"{v.abund_err.median():.1f}" if v.abund_err.notna().any() else "--"),
         ("Minor-haplotype match, genome coverage where correctly assigned, median (minimum)", span_cell),
-        ("Minor-haplotype match, identity to its own haplotype where correctly assigned, median (minimum, \%)", id_cell),
+        ("Minor-haplotype match, identity to its own haplotype where correctly assigned, median (minimum, \\%)", id_cell),
         ("Median aligned read length, median over libraries (bp)", lambda v: f"{v.median_aligned_length.median():.0f}"),
     ]
     # longtable, not tabular: this table is taller than a page with the depth-control arms and read
@@ -1103,6 +1107,8 @@ def main():
     ap.add_argument("--check", action="store_true", help="report which blocks would change; write nothing")
     ap.add_argument("--only", help="comma-separated block names (e.g. table-s31); default every block")
     a = ap.parse_args()
+    if not os.path.isfile(a.tex):
+        sys.exit(f"no {a.tex}: give --tex <Overleaf clone>/supplementary.tex or set PAPER_DIR")
     only = set(a.only.split(",")) if a.only else None
     tex = open(a.tex).read()
     changed, missing = [], []

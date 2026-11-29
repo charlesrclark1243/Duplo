@@ -14,7 +14,7 @@ depth of 25x or less before deduplication, excluded from the text's comparisons,
 serum figure. Exact values: Supplementary Table S31.
 
   plot_haplotypes_vs_predup.py --stability results/haplotypes_fixedref/stability_full.tsv \
-      --metrics results/experiments/titrations/metrics_long.tsv --out paper/hpg/figures/haplotypes_vs_predup
+      --metrics results/experiments/titrations/metrics_long.tsv --out <Overleaf clone>/figures/haplotypes_vs_predup
 """
 import argparse
 import csv

@@ -1,7 +1,5 @@
 #!/bin/bash
 #SBATCH --job-name=crop0_mixed_strands
-#SBATCH --partition=hpg-default
-#SBATCH --mail-type=BEGIN,END,FAIL
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=16

@@ -1,21 +1,16 @@
 #!/bin/bash
 #SBATCH --job-name=b3_rescore_gradient
-#SBATCH --account=boucher
-#SBATCH --qos=boucher
-#SBATCH --partition=hpg-default
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64gb
 #SBATCH --tmp=200G
 #SBATCH --time=2-00:00:00
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=cclark9@ufl.edu
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # B-cubed rescoring of the source-read similarity gradient (main-text Figure 3; Supplementary Figures S1-S6).
 # Nothing is rerun: score_gradient.py now writes a "b3" row next to every "pair" row. The cells (truth and the
-# coordinate BAMs) are on /orange only, so each gradient's archive and its sources-removed archive are
+# coordinate BAMs) are kept only in $ARCHIVE_DIR's archives, so each gradient's archive and its sources-removed archive are
 # extracted to node-local disk. For each gradient and setting, two scorings:
 #   gradient_scores_<setting>_b3.tsv        the published runs (Duplo results/rampsim_synth, crop 37;
 #                                            TELSVirus $TELSVIRUS_REPO/results/rampsim_synth, crop 37)
@@ -28,7 +23,7 @@ set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 source "$DUPLO_REPO/slurm/synthetic/common.sh"
 [ $# -ge 1 ] || die "usage: sbatch slurm/synthetic/b3_rescore_gradient.sh chain|chain_ext ..."
-ARCHIVE_DIR=${ARCHIVE_DIR:-/orange/boucher/cclark9/blue_archive}
+[ -n "$ARCHIVE_DIR" ] || die "ARCHIVE_DIR is not set (slurm/env.sh): the inputs are read from its archives"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"
 activate "$BENCH_ENV"
 log "on $(hostname); scorer md5 $(md5sum < "$SYN/score_gradient.py" | cut -c1-12)"
