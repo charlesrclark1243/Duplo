@@ -129,7 +129,9 @@ for v in "${VLIST[@]}"; do
         fi
         log "$v $a"
         # shellcheck disable=SC2046
-        snakemake --profile "workflow/profiles/$PROFILE" --nolock --config \
+        # Use exactly the CPUs SLURM allocated (2026-12-11): --cores overrides the profile's fixed count,
+        # so a 32-CPU job is not oversubscribed by the hpc profile's 64.
+        snakemake --profile "workflow/profiles/$PROFILE" ${SLURM_CPUS_PER_TASK:+--cores "$SLURM_CPUS_PER_TASK"} --nolock --config \
             reads="$OUTDIR/reads" output="$OUTDIR/duplo/" run_id="$v" \
             crop_len="${CROP_LEN:-37}" \
             length_tol="$LENGTH_TOL" seq_jaccard_threshold="$SEQ_JACCARD" \
