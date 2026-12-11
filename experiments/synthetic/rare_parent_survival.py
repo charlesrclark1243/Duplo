@@ -79,6 +79,7 @@ def main():
     ap.add_argument("--lib", required=True)
     ap.add_argument("--accs", default="acc090,acc095,acc099")
     ap.add_argument("--setting", default="moderate")
+    ap.add_argument("--duplo-subdir", default="", help="subdirectory of results/heldout/<lib>/ holding full_1m_duplo, e.g. crop0/ for the crop-0 runs (default: the original runs)")
     ap.add_argument("--partition", choices=("duplo", "coord"), default="duplo")
     ap.add_argument("--out", required=True)
     ap.add_argument("--limit", type=int, default=0, help="test only: first N on-target parents")
@@ -101,7 +102,7 @@ def main():
         founder, ftype = load_truth(f"{DATA}/Synth_heldout_{a.lib}/{acc}/truth.tsv")
         fam = Counter(founder.values())
         if a.partition == "duplo":
-            clusters = json.load(open(f"{RES}/{a.lib}/full_1m_duplo/fullbench_{a.setting}/{acc}_clusters.json"))
+            clusters = json.load(open(f"{RES}/{a.lib}/{a.duplo_subdir}full_1m_duplo/fullbench_{a.setting}/{acc}_clusters.json"))
         else:
             groups = clusters_bam(f"{RES}/{a.lib}/markdup_hostref/{acc}.sorted.bam")
             clusters = {str(i): m for i, m in enumerate(groups)}

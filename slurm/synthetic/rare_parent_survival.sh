@@ -18,10 +18,12 @@ source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 source "$DUPLO_REPO/slurm/synthetic/common.sh"
 activate "$BENCH_ENV"
 cd "$DUPLO_REPO"
-OUT=results/rare_parent
+# Crop-0 rerun (2026-12-11): DUPLO_SUBDIR=crop0/ RP_OUT=results/rare_parent_crop0
+OUT=${RP_OUT:-results/rare_parent}
+mkdir -p "$OUT"
 rm -f "${OUT:?}/summary.tsv" "${OUT:?}"/s20*_parents.tsv
 for P in duplo coord; do for L in s2026 s2027 s2028; do
     python3 experiments/synthetic/rare_parent_survival.py --lib "$L" --accs acc090,acc095,acc099 \
-        --out "$OUT" --partition "$P" || log "FAILED $P $L"
+        --out "$OUT" --partition "$P" --duplo-subdir "${DUPLO_SUBDIR:-}" || log "FAILED $P $L"
 done; done
 log done

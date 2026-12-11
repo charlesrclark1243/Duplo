@@ -81,6 +81,7 @@ def main():
     ap.add_argument("--partitions", default="duplo,coord")
     ap.add_argument("--clusters", default="", help="label=dir holding <acc>_clusters.json, comma-separated; "
                     "scored as extra Duplo partitions on the libraries given by --libs")
+    ap.add_argument("--duplo-subdir", default="", help="subdirectory of results/heldout/<lib>/ holding full_1m_duplo, e.g. crop0/ for the crop-0 runs (default: the original runs)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
@@ -98,7 +99,7 @@ def main():
                 jobs = []
                 if "duplo" in a.partitions:
                     jobs.append(("duplo", lambda: units_duplo(
-                        f"{RES}/{lib}/full_1m_duplo/fullbench_moderate/{acc}_clusters.json")))
+                        f"{RES}/{lib}/{a.duplo_subdir}full_1m_duplo/fullbench_moderate/{acc}_clusters.json")))
                 if "coord" in a.partitions:
                     jobs.append(("coord", lambda: units_coord(
                         f"{RES}/{lib}/markdup_hostref/{acc}.sorted.bam", fam.keys())))
