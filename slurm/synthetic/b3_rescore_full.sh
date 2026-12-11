@@ -1,16 +1,11 @@
 #!/bin/bash
 #SBATCH --job-name=b3_rescore_full
-#SBATCH --account=boucher
-#SBATCH --qos=boucher
-#SBATCH --partition=hpg-default
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64gb
 #SBATCH --tmp=150G
 #SBATCH --time=2-00:00:00
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=cclark9@ufl.edu
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # B-cubed rescoring of one held-out dataset at the default setting (main-text Figure 2; Supplementary Tables
@@ -19,14 +14,14 @@
 # build_degraded_panel.py builds it (the full viral panel in order, minus panels/removed_exact.txt) plus the
 # host genome, and the reads are aligned with markdup.sh, the aligner call of run_degraded_reference.sh.
 # Every rebuilt grouping is checked by its pairwise F1 against the published tables (abs_diff column).
-# Archived inputs are extracted to node-local disk. Output: results/heldout/s<seed>/b3/SCORES_b3.tsv
+# Archived inputs (ARCHIVE_DIR, required) are extracted to node-local disk. Output: results/heldout/s<seed>/b3/SCORES_b3.tsv
 #   sbatch slurm/synthetic/b3_rescore_full.sh 2026     # also 2027, 2028
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 source "$DUPLO_REPO/slurm/synthetic/common.sh"
 SEED="${1:?usage: sbatch slurm/synthetic/b3_rescore_full.sh <seed>}"
 T=${SLURM_CPUS_PER_TASK:-16}
-ARCHIVE_DIR=${ARCHIVE_DIR:-/orange/boucher/cclark9/blue_archive}
+[ -n "$ARCHIVE_DIR" ] || die "ARCHIVE_DIR is not set (slurm/env.sh): the inputs are read from its archives"
 ABL=${ABLATIONS_REPO:-$WORKSPACE/Duplo-ablations}
 W=${SLURM_TMPDIR:-${TMPDIR:-/tmp}}/b3_full_s$SEED
 R=$(res "$SEED"); OUT=$R/b3; HA=$ARCHIVE_DIR/Duplo/results/heldout/s$SEED

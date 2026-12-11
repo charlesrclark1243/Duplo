@@ -1,7 +1,5 @@
 #!/bin/bash
 #SBATCH --job-name=crop0_consensus_accuracy
-#SBATCH --partition=hpg-default
-#SBATCH --mail-type=BEGIN,END,FAIL
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=16
@@ -15,7 +13,7 @@
 # barcodes in simulated reads, Duplo's trimmed reads are the input reads, so the library's dedup.fq.gz is
 # used. Libraries not in $DATA_DIR are extracted from $ARCHIVE_DIR to node-local disk.
 # Output: results/consensus_accuracy_v2_crop0/ (per_cluster.tsv, summary.tsv, summary_pooled.tsv)
-#   ARCHIVE_DIR=/orange/... sbatch -A <account> --qos <qos> --mail-user=<you> slurm/synthetic/crop0_consensus_accuracy.sh
+#   ARCHIVE_DIR=<dir> sbatch -A <account> --qos <qos> --mail-user=<you> slurm/synthetic/crop0_consensus_accuracy.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 source "$DUPLO_REPO/slurm/synthetic/common.sh"

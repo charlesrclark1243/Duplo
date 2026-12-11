@@ -393,17 +393,17 @@ def plot(df, path):
         ax.set_title(f"{acc}  (n={len(sub):,} sampled)", color=ink, fontsize=11)
         ax.set_xlim(lo, 1.002)
         ax.set_ylim(lo, 1.002)
-        ax.set_xlabel("mean member identity to majority parent", color=ink2)
+        ax.set_xlabel("mean read identity to majority fragment", color=ink2)
         ax.grid(color=grid, lw=0.6)
         ax.tick_params(colors=ink2)
         for sp in ax.spines.values():
             sp.set_color(grid)
-    axes[0].set_ylabel("consensus identity to majority parent\n(FASTQ order, as in Duplo)", color=ink2)
-    leg = axes[-1].legend(loc="lower right", markerscale=4, frameon=False, title="cluster size")
+    axes[0].set_ylabel("consensus identity to majority fragment\n(FASTQ order, as in Duplo)", color=ink2)
+    leg = axes[-1].legend(loc="lower right", markerscale=4, frameon=False, title="reads in duplicate group")
     for h in leg.legend_handles:
         h.set_alpha(1)
-    fig.suptitle("SPOA consensus vs. mean member identity (dashed: y = x; libraries pooled)\n"
-                 "UNWEIGHTED: equal sample per size bin, so large clusters are over-represented "
+    fig.suptitle("SPOA consensus vs. mean read identity (dashed: y = x; libraries pooled)\n"
+                 "Equal sample per size class, so large duplicate groups are over-represented "
                  "relative to the library", color=ink, fontsize=11)
     fig.tight_layout()
     fig.savefig(path, dpi=200, facecolor=fig.get_facecolor())

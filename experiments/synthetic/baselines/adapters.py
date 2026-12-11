@@ -15,7 +15,8 @@ a partition it did not produce.
   native partition   : cd-hit-dup (.clstr), seqkit (-D), triededup (uniq2dup),
                        pbmarkdup (DUPLICATE=<representative> in the read name)
   reconstruct+verify : fastx, fastq-dupaway
-  read-level only    : clumpify
+  native partition   : clumpify when run with printduplicates=t (--pairs); without it,
+                       read-level only
 
 Reconstruction is applied ONLY where grouping by identical sequence is the tool's DOCUMENTED
 criterion: FASTX Collapser "collapses identical sequences ... maintaining reads counts"
@@ -227,6 +228,56 @@ def all_read_ids(reads_path):
 
 
 # --------------------------------------------------------------------------------------
+def parse_clumpify_pairs(path, removed):
+    """Clumpify's own groups, from the matches it prints with printduplicates=t (added 2026-12-07).
+
+    For every match Clumpify accepts (Clump.java, removeDuplicates_inner) it prints both reads as FASTA,
+    one after the other, then discards one of them. A discarded read is never compared again, so each
+    discarded read appears in exactly one match, to a read still kept at that moment: the matches are the
+    edges of trees, one per group, each holding exactly one read that Clumpify keeps. All three properties
+    are checked against `removed` (the reads marked " duplicate"); any violation is an error.
+    Clumpify must run with threads=1, or matches printed by different threads can interleave.
+    """
+    parent, pending, n = {}, None, 0
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    with _open(path) as f:
+        for ln in f:
+            if ln[0] != ">":
+                continue
+            rid = ln[1:].split()[0]
+            parent.setdefault(rid, rid)
+            if pending is None:
+                pending = rid
+                continue
+            a, b, pending = find(pending), find(rid), None
+            if a == b:
+                sys.exit(f"ERROR: clumpify match {n} joins two reads already in one group ({rid})")
+            parent[b] = a
+            n += 1
+    if pending is not None:
+        sys.exit("ERROR: odd number of reads in the clumpify match list")
+    if n != len(removed):
+        sys.exit(f"ERROR: {n} clumpify matches but {len(removed)} reads marked duplicate")
+    if not removed <= parent.keys():
+        sys.exit("ERROR: some reads clumpify marked duplicate are in no match")
+    groups = defaultdict(list)
+    for r in parent:
+        groups[find(r)].append(r)
+    clusters = []
+    for mem in groups.values():
+        kept = [r for r in mem if r not in removed]
+        if len(kept) != 1:
+            sys.exit(f"ERROR: a clumpify group of {len(mem)} has {len(kept)} kept reads, expected 1")
+        clusters.append((kept[0], kept + [r for r in mem if r in removed]))
+    return clusters
+
+
 def write_outputs(prefix, clusters, removed, note):
     """clusters: list of (rep, [members]) with members[0] == rep. removed: set of IDs."""
     with open(prefix + "_dups.txt", "w") as f:
@@ -251,11 +302,13 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tool", required=True,
                     choices=["fastx", "cdhitdup", "seqkit", "clumpify", "dupaway",
-                             "triededup", "pbmarkdup"])
+                             "triededup", "pbmarkdup", "dedupe"])
     ap.add_argument("--reads", required=True, help="the input FASTQ the tool was run on")
     ap.add_argument("--survivors", default="", help="tool's deduplicated FASTQ/FASTA output")
     ap.add_argument("--native", default="", help="tool's native grouping file (.clstr / -D / uniq2dup)")
     ap.add_argument("--marked", default="", help="clumpify output with duplicates name-marked")
+    ap.add_argument("--dupes", default="", help="dedupe.sh outd= file (with --marked = its out= file)")
+    ap.add_argument("--pairs", default="", help="clumpify stdout with printduplicates=t threads=1 (its groups)")
     ap.add_argument("--out-prefix", required=True)
     args = ap.parse_args()
 
@@ -281,6 +334,58 @@ def main():
         write_outputs(args.out_prefix, clusters, removed, "native grouping")
         return
 
+    # ---- BBTools dedupe.sh with mergenames=t (added 2026-12-10) -------------------------
+    # When a read absorbs another (exact match or containment), Dedupe.java addDupe appends the absorbed
+    # read's name to the absorber's: primary.id += '>' + r.id. Kept reads are written to out= (--marked),
+    # absorbed ones to outd= (--dupes) with the names they had absorbed by then. Each record is an edge set
+    # first -> rest; their union over both files is the grouping. Every input read must head exactly one
+    # record. Links can be lost when a read absorbs another after being absorbed itself (multithreaded run);
+    # such a read still heads a record in outd=, so duplicate calls are unaffected; lost links are counted.
+    if args.tool == "dedupe":
+        parent, heads, n_rec, lost = {}, set(), 0, 0
+
+        def find(x):
+            parent.setdefault(x, x)
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+        absorbed_any, kept, removed = set(), set(), set()
+        for path, is_kept in ((args.marked, True), (args.dupes, False)):
+            with _open(path) as f:
+                for ln in f:
+                    if ln[0] not in "@>":
+                        continue
+                    ids = [x.split()[0] for x in ln[1:].rstrip("\n").split(">") if x.strip()]
+                    if ln[0] == "@":
+                        f.readline(); f.readline(); f.readline()
+                    h = ids[0]
+                    if h in heads:
+                        sys.exit(f"ERROR: dedupe read {h} heads two records")
+                    heads.add(h); n_rec += 1
+                    (kept if is_kept else removed).add(h)
+                    for x in ids[1:]:
+                        absorbed_any.add(h)
+                        parent[find(x)] = find(h)
+                    find(h)
+        n_in = sum(1 for i, _ in enumerate(_open(args.reads)) if i % 4 == 0)
+        if n_rec != n_in:
+            sys.exit(f"ERROR: dedupe records {n_rec}, input reads {n_in}")
+        groups = defaultdict(list)
+        for x in heads:
+            groups[find(x)].append(x)
+        clusters = [(sorted(m, key=lambda r: r not in kept)[0], m) for m in groups.values() if len(m) >= 2]
+        in_group = {x for _, m in clusters for x in m}
+        lost = len(removed - in_group)
+        # A removed read that lost its link is still a duplicate call; it is listed in <prefix>_unlinked.txt
+        # for the scorer and contributes no pair.
+        write_outputs(args.out_prefix, clusters, removed,
+                      f"native grouping (mergenames); {lost} removed reads with no recorded absorber")
+        if lost:
+            with open(args.out_prefix + "_unlinked.txt", "w") as f:
+                f.write("\n".join(sorted(removed - in_group)) + "\n")
+        return
+
     # ---- clumpify marks duplicates in the read name -----------------------------------
     if args.tool == "clumpify":
         if not os.path.exists(args.marked):
@@ -292,6 +397,9 @@ def main():
                     if ln.rstrip("\n").endswith(" duplicate"):
                         removed.add(ln[1:].split()[0])
                     f.readline(); f.readline(); f.readline()
+        if args.pairs:
+            write_outputs(args.out_prefix, parse_clumpify_pairs(args.pairs, removed), removed, "native grouping")
+            return
         # Read-level only, as the module docstring says: no exact-sequence reconstruction.
         # Running it anyway "verified" whenever removals happened to match identity (always at
         # subs=0, and trivially when nothing was removed), so pair rows came and went by setting.

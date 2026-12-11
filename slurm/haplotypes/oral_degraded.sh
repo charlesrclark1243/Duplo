@@ -19,12 +19,12 @@
 # Output: results/haplotypes_oral/degraded/<panel>/<sample>/ (align_stats.tsv, {picard,samtools}_dedup.fastq.gz,
 #   cluster_identity/), and RVHaplo in results/haplotypes_oral/degraded/<panel>/<tool>_<sample>/.
 #   python experiments/haplotypes/oral_degraded_panels.py --panel <TELSVirus panel>
-#   sbatch -A boucher --qos=boucher --array=1-8%1 slurm/haplotypes/oral_degraded.sh
+#   sbatch --array=1-8%1 slurm/haplotypes/oral_degraded.sh
 # Graded panels (oral_panel_gradient.py; user, 2026-11-03): PANEL_LIST names a file of panel names, one
 # per line, whose <name>.ids are in the panels folder; a panel without a stored FASTA is built from the
 # full panel (TELSVirus) in node-local scratch, and minimap2 indexes it on the fly. Tasks run sample-major:
 #   n=$(wc -l < results/haplotypes_oral/degraded/panels/gradient_panels.txt)
-#   sbatch -A boucher --qos=boucher --array=1-$((4 * n)) \
+#   sbatch --array=1-$((4 * n)) \
 #       --export=ALL,PANEL_LIST=results/haplotypes_oral/degraded/panels/gradient_panels.txt slurm/haplotypes/oral_degraded.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"

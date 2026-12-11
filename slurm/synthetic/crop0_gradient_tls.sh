@@ -1,16 +1,11 @@
 #!/bin/bash
 #SBATCH --job-name=crop0_gradient_tls
-#SBATCH --account=boucher
-#SBATCH --qos=boucher-b
-#SBATCH --partition=hpg-default
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=128gb
 #SBATCH --tmp=200G
 #SBATCH --time=2-00:00:00
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=cclark9@ufl.edu
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Crop ablation on the parent-similarity gradient, TELSVirus arm (main-text Figure 3 with crop_len=0 for
@@ -19,19 +14,20 @@
 # config (configs/<setting>/sweep_blat_<label>.yaml) and crop_len=0 the only change, then rescores each
 # setting with score_gradient.py, reading Duplo's crop-0 outputs from crop0_gradient.sh's kept copies and
 # TELSVirus's from this run. The published TELSVirus outputs in $TELSVIRUS_REPO/results/rampsim_synth/ are
-# not touched. The cells (reads, truth, coordinate BAMs) are on /orange only, so each gradient's archive is
+# not touched. The cells (reads, truth, coordinate BAMs) are kept only in $ARCHIVE_DIR's archives, so each gradient's archive is
 # extracted to node-local disk and the BLAT configs' read paths are pointed there. Scoring writes pairwise and
 # B-cubed rows (score_gradient.py emit_groups). The sources-removed cells are rescored the same way, so the
 # coordinate-based curves without the source genomes also get B-cubed rows. Kept:
 #   results/heldout/s2026/crop0/<gradient>/blat/sweep_blat_<setting>_<label>/acc0??_{duplicates.txt,clusters.json,trimmed.log}
 #   results/heldout/s2026/crop0/<gradient>/gradient_scores_<setting>_crop0_tls.tsv  (Duplo and TELSVirus crop 0)
 #   results/heldout/s2026/crop0/<gradient>/gradient_scores_srcremoved_b3.tsv        (coordinate tools, sources removed)
-# ARCHIVE_DIR must be set (default /orange/boucher/cclark9/blue_archive).
+# ARCHIVE_DIR (slurm/env.sh) must be set.
 #   sbatch slurm/synthetic/crop0_gradient_tls.sh chain chain_ext
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 source "$DUPLO_REPO/slurm/synthetic/common.sh"
 [ $# -ge 1 ] || die "usage: sbatch slurm/synthetic/crop0_gradient_tls.sh chain|chain_ext ..."
+[ -n "$ARCHIVE_DIR" ] || die "ARCHIVE_DIR is not set (slurm/env.sh): the inputs are read from its archives"
 T=${SLURM_CPUS_PER_TASK:-32}; PER=8; PAR=$(( T / PER )); [ "$PAR" -ge 1 ] || PAR=1
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"
 activate "$BENCH_ENV"

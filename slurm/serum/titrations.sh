@@ -15,6 +15,8 @@
 # Run after slurm/serum/duplo.sh and slurm/serum/telsvirus.sh for all three replicates.
 # Output: results/experiments/titrations/ (metrics_long.tsv, targets/, coverage profiles).
 #   sbatch slurm/serum/titrations.sh
+# FastDup (added 2026-12-01; cached arms are not recomputed):
+#   TOOLS=duplo,blat,picard,samtools,pbmarkdup,fastdup sbatch slurm/serum/titrations.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO"
@@ -36,4 +38,4 @@ grep -q '^PILEUP_MAX_DEPTH=8000$' experiments/common/viral_targets.sh \
     --sftclp-cutoff 1.00 \
     --outdir results/experiments/titrations \
     --threads "${SLURM_CPUS_PER_TASK:-16}" \
-    --tools duplo,blat,picard,samtools,pbmarkdup
+    --tools "${TOOLS:-duplo,blat,picard,samtools,pbmarkdup}"

@@ -14,7 +14,7 @@ as bars in the colors of main-text Figure 2, the reads before deduplication as a
 Exact values: Supplementary Tables S32 and S33.
 
   plot_ground_truth_haplotypes.py --minor results/minor_haplotypes/rvhaplo_truth_minsites80.tsv \
-      --hiv7 results/devider_hiv7/rvhaplo_summary.tsv --out paper/hpg/figures/ground_truth_haplotypes
+      --hiv7 results/devider_hiv7/rvhaplo_summary.tsv --out <Overleaf clone>/figures/ground_truth_haplotypes
 """
 import argparse
 import csv

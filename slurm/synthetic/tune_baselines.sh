@@ -1,16 +1,11 @@
 #!/bin/bash
 #SBATCH --job-name=tune_baselines
-#SBATCH --account=boucher
-#SBATCH --qos=boucher
-#SBATCH --partition=hpg-default
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64gb
 #SBATCH --tmp=60G
 #SBATCH --time=2-00:00:00
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=cclark9@ufl.edu
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Per-accuracy tuning of the fast reference-free baselines on development data

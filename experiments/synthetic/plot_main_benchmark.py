@@ -4,7 +4,8 @@ reference and with the source sequences removed, plus TELSVirus and the best rem
 tool (pbmarkdup). Rows = read level and pair level; columns = held-out libraries; bars grouped by
 sequencing accuracy.
 
-Usage: plot_main_benchmark.py [--data results/heldout/main_benchmark_ontarget_f1.tsv] [--out prefix]
+Usage: plot_main_benchmark.py [--data results/heldout/main_benchmark_ontarget_f1_dupclass.tsv] [--out prefix]
+Main-text Figure 2 (2026-12-02, duplicate classification): plot_main_benchmark.py --dot --out <clone>/figures/main_benchmark
                               [--both-ends results/both_ends_coord/both_ends.tsv]
 The data table is built by build_main_benchmark_table.py.
 --both-ends adds Picard MarkDuplicates grouping by both alignment ends (flow mode, exact ends; the
@@ -43,8 +44,8 @@ BOTH_ENDS = [
     ("Both_full",    "Picard, both ends, complete reference",          "#7b4fc9", None,   "white"),
     ("Both_removed", "Picard, both ends, source genomes removed",    "#e6dcf5", "\\\\\\\\", "#7b4fc9"),
 ]
-ROWS = [("read", "Duplicate removal $F_1$-score"),
-        ("pair", "Pairwise grouping $F_1$-score")]   # terms of main-text Section 2.1 (2026-11-17)
+ROWS = [("read", "Duplicate classification $F_1$-score"),
+        ("pair", "Pairwise classification $F_1$-score")]   # terms of main-text Section 2.1 (2026-12-02)
 
 
 def load(path):
@@ -72,7 +73,7 @@ def load_both_ends(path, d):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=os.path.join(HERE, "..", "..", "results", "heldout",
-                                                   "main_benchmark_ontarget_f1.tsv"))
+                                                   "main_benchmark_ontarget_f1_dupclass.tsv"))  # crop-0 Duplo/TELSVirus rows: the values of Figure 2 and Supplementary Tables S2-S4
     ap.add_argument("--out", default="main_benchmark")
     ap.add_argument("--both-ends", help="both_ends.tsv: add Picard grouping by both ends")
     ap.add_argument("--dot", action="store_true", help="dot/dumbbell layout matching main-text Figure 3")
@@ -111,7 +112,7 @@ def main():
             ax.grid(axis="y", color=GRID, lw=0.8, zorder=0)
             ax.spines[["top", "right"]].set_visible(False)
             if ri == 0:
-                ax.set_title(f"Dataset {lib}", fontsize=9, color=INK, fontweight="bold")
+                ax.set_title(f"enrich-viral-{lib}", fontsize=9, color=INK, fontweight="bold")
             if ri == 1:
                 ax.set_xlabel("Sequencing accuracy")
             if ci == 0:
@@ -151,8 +152,8 @@ def main():
 # removed, joined by a thin line, so the drop when the source genomes are removed is the visible change.
 DOT_TOOLS = [  # key complete, key removed (or None), label, colour, marker
     ("Duplo", None, "Duplo", "#2a78d6", "o"),
-    ("Coord_full", "Coord_removed", "Picard MarkDuplicates", "#e34948", "s"),
-    ("SAMtools_full", "SAMtools_removed", "SAMtools markdup", "#e34948", "^"),
+    ("Coord_full", "Coord_removed", "MarkDuplicates", "#e34948", "s"),
+    ("SAMtools_full", "SAMtools_removed", "markdup", "#e34948", "^"),
     ("FastDup_full", "FastDup_removed", "FastDup", "#e34948", "p"),
     ("TELSVirus", None, "TELSVirus", "#1baf7a", "v"),
     ("pbmarkdup", None, "pbmarkdup", "#eda100", "D"),
@@ -187,7 +188,10 @@ def main_dot(args):
                 if rem:
                     ax.plot(xs, rem, ls="none", marker=mk, ms=(ms - 0.5) * MS_SCALE.get(mk, 1), markerfacecolor="white",
                             markeredgecolor=col, markeredgewidth=1.2, zorder=4)
-            ax.set_xticks(range(len(ACCS)), ACCLAB)
+            ax.set_xticks(range(len(ACCS)), [f"enrich-viral-{lib}-{a}" for a in ("0.9", "0.95", "0.99")],
+                          rotation=30, ha="right", fontsize=6.5)
+            if ri < len(ROWS) - 1:
+                ax.tick_params(labelbottom=False)
             ax.set_xlim(-0.5, len(ACCS) - 0.5)
             ax.set_ylim(-0.03, 1.03)
             ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
@@ -196,31 +200,31 @@ def main_dot(args):
             ax.spines[["top", "right"]].set_visible(False)
             if ri == 0:
                 u = d[(lib, "Coord_removed", "unaligned")]
-                ax.set_title(f"Dataset {lib}", fontsize=9, color=INK, fontweight="bold", pad=20)
-                ax.text(0.5, 1.02, f"{min(u):.0f}–{max(u):.0f}% of viral reads unaligned\nwithout the source genomes",
+                ax.set_title(f"enrich-viral-{lib}", fontsize=9, color=INK, fontweight="bold", pad=20)
+                ax.text(0.5, 1.02, f"{min(u):.0f}–{max(u):.0f}% of viral reads unaligned\nwith the reduced viral database",
                         transform=ax.transAxes, ha="center", va="bottom", fontsize=6.5, color=INK2, linespacing=1.1)
             if ri == 1:
-                ax.set_xlabel("Sequencing accuracy")
+                pass  # the tick labels name the datasets (no "accuracy", paper rule R13)
             if ci == 0:
-                ax.set_ylabel({"read": "Duplicate removal\n$F_1$-score", "pair": "Pairwise grouping\n$F_1$-score"}[level])
+                ax.set_ylabel({"read": "Duplicate\nclassification\n$F_1$-score", "pair": "Pairwise\nclassification\n$F_1$-score"}[level])
     from matplotlib.lines import Line2D
     hl = [Line2D([], [], ls="none", marker=mk, ms=ms * MS_SCALE.get(mk, 1), color=col, markeredgecolor="white", markeredgewidth=ring,
                  label=lab) for _, _, lab, col, mk in DOT_TOOLS]
     hl += [Line2D([], [], ls="none", marker="s", ms=ms, color="#8a8984", markeredgecolor="white",
-                  markeredgewidth=ring, label="Complete reference"),
+                  markeredgewidth=ring, label="Complete viral database"),
            Line2D([], [], ls="none", marker="s", ms=ms - 0.5, markerfacecolor="white", markeredgecolor="#8a8984",
-                  markeredgewidth=1.2, label="Source genomes removed")]
+                  markeredgewidth=1.2, label="Reduced viral database")]
     nt = len(DOT_TOOLS)
     # Legend as a row below the panels (2026-11-24): the tool section in columns of two symbols, a gap, then
     # the reference section; the two sections are centred together under the panels.
     fig.set_size_inches(7.0, 3.85)
-    fig.tight_layout(rect=(0, 0.15, 1, 1), h_pad=0.8)
+    fig.tight_layout(rect=(0, 0.15, 1, 1), h_pad=2.2)   # room between the rows' y-labels (bottom-row tick names only)
     kw = dict(frameon=False, fontsize=7, handletextpad=0.4, labelspacing=0.6, columnspacing=1.4,
               title_fontsize=7, alignment="left")
     top = 0.165
-    leg_t = fig.legend(handles=hl[:nt], loc="upper left", ncol=-(-nt // 2), title="Tool",
+    leg_t = fig.legend(handles=hl[:nt], loc="upper left", ncol=-(-nt // 2), title="Method",
                        bbox_to_anchor=(0, top), **kw)
-    leg_r = fig.legend(handles=hl[nt:], loc="upper left", ncol=1, title="Reference",
+    leg_r = fig.legend(handles=hl[nt:], loc="upper left", ncol=1, title="Reference (reference-based methods)",
                        bbox_to_anchor=(0, top), **kw)
     fig.canvas.draw()
     inv = fig.transFigure.inverted()
@@ -291,7 +295,7 @@ def main_bar(args):
             ax.spines[["top", "right"]].set_visible(False)
             if ri == 0:
                 u = d[(lib, "Coord_removed", "unaligned")]
-                ax.set_title(f"Dataset {lib}", fontsize=9, color=INK, fontweight="bold", pad=20)
+                ax.set_title(f"enrich-viral-{lib}", fontsize=9, color=INK, fontweight="bold", pad=20)
                 ax.text(0.5, 1.02, f"{min(u):.0f}–{max(u):.0f}% of viral reads unaligned\nwithout the source genomes",
                         transform=ax.transAxes, ha="center", va="bottom", fontsize=6.5, color=INK2, linespacing=1.1)
             if ri == 1:

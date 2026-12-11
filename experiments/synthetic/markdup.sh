@@ -60,10 +60,11 @@ do_samtools() {
 # a performance reimplementation rather than a different criterion -- its rows are EXPECTED to
 # match Picard's, and a divergence would mean one of the two is not behaving as documented.
 do_fastdup() {
-  if ! command -v fastdup >/dev/null 2>&1; then
+  local FD="${FASTDUP_BIN:-fastdup}"   # our fork by default (slurm/env.sh)
+  if ! command -v "$FD" >/dev/null 2>&1; then
     echo "${PREFIX}: fastdup=skipped (not on PATH)"; return 0
   fi
-  if fastdup --input "${PREFIX}.sorted.bam" --output "${PREFIX}.fastdup.bam" \
+  if "$FD" --input "${PREFIX}.sorted.bam" --output "${PREFIX}.fastdup.bam" \
              --metrics "${PREFIX}.fastdup_metrics.txt" --num-threads "$THREADS" >/dev/null 2>&1; then
     samtools view -f 0x400 "${PREFIX}.fastdup.bam" | cut -f1 | sort -u > "${PREFIX}.fastdup_dups.txt"
     echo "${PREFIX}: fastdup=$(wc -l < "${PREFIX}.fastdup_dups.txt")"
