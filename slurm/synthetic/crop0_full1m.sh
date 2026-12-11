@@ -14,6 +14,7 @@
 # extracted from $ARCHIVE_DIR to node-local disk. Duplo's intermediates stay on node-local disk; kept:
 #   results/heldout/s<seed>/crop0/full_1m_duplo/fullbench_<setting>/<acc>_{clusters.json,trimmed.log,duplo.log}
 #   results/heldout/s<seed>/crop0/full_1m/<setting>/SCORES.{tsv,txt}   (Duplo rows, score_full_1m.py)
+# CROP0_OUT and SETTINGS (default "moderate loose strict") redirect the outputs and limit the settings.
 #   sbatch slurm/synthetic/crop0_full1m.sh 2026      # also 2027, 2028
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
@@ -22,7 +23,7 @@ source "$SYN/settings.sh"
 SEED="${1:?usage: sbatch slurm/synthetic/crop0_full1m.sh <seed>}"
 T=${SLURM_CPUS_PER_TASK:-32}
 W=${SLURM_TMPDIR:-${TMPDIR:-/tmp}}/crop0_full1m_s$SEED
-OUT=$(res "$SEED")/crop0
+OUT=${CROP0_OUT:-$(res "$SEED")/crop0}          # CROP0_OUT: write elsewhere (binary_check.sh)
 ACCS=(acc090 acc095 acc099)
 NOT_DUPLO=picard,samtools,fastdup,telsvirus,pbmarkdup,seqkit,cdhitdup,dupaway,fastx,clumpify,triededup
 mkdir -p "$W" "$OUT"
@@ -42,7 +43,7 @@ for acc in "${ACCS[@]}"; do
 done
 activate "$BENCH_ENV"
 rc=0
-for s in moderate loose strict; do
+for s in ${SETTINGS:-moderate loose strict}; do
     load_setting "$s" || die "unknown setting $s"
     RUN_ID=fullbench_$s; D=$W/duplo/$RUN_ID; K=$OUT/full_1m_duplo/$RUN_ID
     mkdir -p "$K" "$OUT/full_1m/$s"
