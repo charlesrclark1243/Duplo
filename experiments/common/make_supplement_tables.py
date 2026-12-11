@@ -28,7 +28,8 @@ Sources (paths relative to the directory holding Duplo/ and Duplo-ablations/):
                  Duplo-ablations/results/consensus_accuracy_v3/per_cluster.tsv (cropped-target rescoring)
   serum reads    Duplo/results/read_metrics_split/read_metrics.tsv (reads aligned to MN073106.1;
                  slurm/serum/read_metrics.sh)
-  real consensus Duplo/results/consensus_vs_members/{*_per_cluster.tsv,summary.tsv}
+  real consensus Duplo/results/consensus_vs_members_ed/{*_per_cluster.tsv,*_summary.tsv} (Equation 2 identity;
+                 slurm/serum/consensus_vs_members_ed.sh)
   serum          Duplo/results/experiments/titrations/uncapped/uncapped.tsv (every arm, no depth cap;
                  slurm/serum/titrations_uncapped.sh);
                  Duplo/results/picard_singleref/start_saturation/start_saturation.tsv
@@ -59,17 +60,17 @@ PAPER = os.environ.get("PAPER_DIR", os.path.join(os.path.dirname(D), "6907c2b0a7
 TEX = os.path.join(PAPER, "supplementary.tex")
 LIBS = [("s2026", 1), ("s2027", 2), ("s2028", 3)]
 ACCS = ["acc090", "acc095", "acc099"]
-ACC_HDR = r"90\% & 95\% & 99\%"
-ACC_LABEL = {"acc090": r"90\%", "acc095": r"95\%", "acc099": r"99\%"}
+ACC_HDR = r"0.9 & 0.95 & 0.99"   # dataset suffixes (enrich-viral-N-0.9 ...); no "accuracy" (R13, 2026-12-03)
+ACC_LABEL = {"acc090": "0.9", "acc095": "0.95", "acc099": "0.99"}
 NAMES = {  # SCORES method -> label, in table order
     "Duplo": r"\textbf{\ours}", "TLS-BLAT": "TELSVirus",
     "picard": "Picard MarkDuplicates", "samtools": "SAMtools markdup", "FastDup": "FastDup",
-    "pbmarkdup": r"\texttt{pbmarkdup}", "FASTX": "FASTX Collapser", "CD-HIT-DUP": "CD-HIT-DUP",
-    "seqkit": r"\texttt{seqkit rmdup}", "Clumpify": "BBTools Clumpify", "TrieDedup": "TrieDedup",
+    "pbmarkdup": r"pbmarkdup", "FASTX": "FASTX Collapser", "CD-HIT-DUP": "CD-HIT-DUP",
+    "seqkit": r"seqkit rmdup", "Clumpify": "BBTools Clumpify", "Dedupe": "BBTools Dedupe", "TrieDedup": "TrieDedup",
     "dupaway": "Fastq-dupaway",
 }
 COORD = ["picard", "samtools", "FastDup"]
-EXACT = ["FASTX", "CD-HIT-DUP", "seqkit", "Clumpify", "TrieDedup", "dupaway"]
+EXACT = ["FASTX", "CD-HIT-DUP", "seqkit", "Clumpify", "Dedupe", "TrieDedup", "dupaway"]
 TUNABLE = ["Duplo", "TLS-BLAT", "CD-HIT-DUP", "Clumpify", "dupaway"]
 SCOPE = {"overall": "all reads", "viral": "on-target (viral) reads", "background": "off-target (host) reads"}
 
@@ -107,11 +108,54 @@ def crop0_paths(lib, setting):
     return f"{base}/{setting}/SCORES.tsv", tls
 
 
+def dupclass(s, path):
+    """Duplicate classification (2026-12-01) in place of the retain-one duplicate removal metric: the read_P/R/F1
+    columns of every method get its dup_P/R/F1 from a score_dup_class.py file (same groups, so pair_* equal the
+    published values). A method without groups there gets NA (Clumpify: see clumpify())."""
+    d = read_scores(path).set_index(["accuracy", "scope", "method"])
+    s = s.copy()
+    for col in ("P", "R", "F1"):
+        s[f"read_{col}"] = [d.loc[(a, sc, m), f"dup_{col}"] if (a, sc, m) in d.index else "NA"
+                            for a, sc, m in zip(s.accuracy, s.scope, s.method)]
+    return s
+
+
+def clumpify(s, lib, setting):
+    """Clumpify's duplicate and pairwise classification, from the groups it prints with printduplicates=t
+    (slurm/synthetic/clumpify_groups.sh, 2026-12-07); the full_1m scores have none for it."""
+    d = read_scores(f"{D}/results/clumpify_groups/SCORES.tsv")
+    d = d[(d.dataset == f"forward_{lib}") & (d.setting == setting)].set_index(["accuracy", "scope"])
+    s = s.copy()
+    for i in s.index[s.method == "Clumpify"]:
+        r = d.loc[(s.at[i, "accuracy"], s.at[i, "scope"])]
+        for col in ("P", "R", "F1"):
+            s.at[i, f"read_{col}"], s.at[i, f"pair_{col}"] = r[f"dup_{col}"], r[f"pair_{col}"]
+    return s
+
+
+def dedupe(s, lib, setting):
+    """BBTools Dedupe (dedupe.sh) at its defaults (slurm/synthetic/dedupe_bench.sh, 2026-12-10), groups from
+    mergenames=t; only the default setting is reported. Appends its rows (the full_1m scores have none)."""
+    if setting != "moderate":
+        return s
+    d = read_scores(f"{D}/results/dedupe_sh/SCORES.tsv")
+    d = d[(d.dataset == f"forward_{lib}") & (d.setting == "default")].drop_duplicates(["accuracy", "scope"], keep="last")
+    rows = [{"accuracy": r.accuracy, "scope": r.scope, "method": "Dedupe",
+             **{f"read_{c}": getattr(r, f"dup_{c}") for c in ("P", "R", "F1")},
+             **{f"pair_{c}": getattr(r, f"pair_{c}") for c in ("P", "R", "F1")}} for r in d.itertuples()]
+    assert len(rows) == 9, (lib, len(rows))
+    return pd.concat([s[s.method != "Dedupe"], pd.DataFrame(rows)], ignore_index=True)
+
+
 def scores(lib, setting):
     s = crop0(read_scores(f"{D}/results/heldout/{lib}/full_1m/{setting}/SCORES.tsv"), *crop0_paths(lib, setting))
     if setting == "moderate":
         h = read_scores(f"{D}/results/heldout/{lib}/markdup_hostref/SCORES_hostref.tsv")
         s = pd.concat([s[~s.method.isin(COORD)], h])
+        # Tables S1-S4: duplicate classification (slurm/synthetic/score_dup_class.sh, 2026-12-01)
+        s = dupclass(s, f"{D}/results/heldout/{lib}/dupclass/SCORES_dupclass_complete.tsv")
+        s = clumpify(s.reset_index(drop=True), lib, setting)
+        s = dedupe(s, lib, setting)
     return s
 
 
@@ -159,9 +203,9 @@ def prf_rows(s, scope, level, methods, labels=None, bold_best=True):
 def table_full(lib, n, scope):
     s = scores(lib, "moderate")
     methods = list(NAMES)
-    body = [PRF_HEAD, r"\midrule", r"\multicolumn{10}{l}{\textit{Readwise}} \\", r"\midrule",
+    body = [PRF_HEAD, r"\midrule", r"\multicolumn{10}{l}{\textit{Duplicate classification}} \\", r"\midrule",
             prf_rows(s, scope, "read", methods), r"\midrule",
-            r"\multicolumn{10}{l}{\textit{Pairwise}} \\", r"\midrule",
+            r"\multicolumn{10}{l}{\textit{Pairwise classification}} \\", r"\midrule",
             prf_rows(s, scope, "pair", methods), r"\bottomrule"]
     return tabx(body, 9)
 
@@ -174,7 +218,7 @@ def tabx(body, ncols, first=r">{\raggedright\arraybackslash}X"):
 # --------------------------------------------------------------------------- table S1
 def table_s1():
     rows = [r"\toprule",
-            r"& & \multicolumn{3}{c}{\textbf{Readwise $F_1$}} & \multicolumn{3}{c}{\textbf{Pairwise $F_1$}} \\",
+            r"& & \multicolumn{3}{c}{\textbf{Duplicate classification $F_1$}} & \multicolumn{3}{c}{\textbf{Pairwise classification $F_1$}} \\",
             r"\cmidrule(lr){3-5} \cmidrule(lr){6-8}",
             rf"\textbf{{Method}} & \textbf{{Reads}} & {ACC_HDR} & {ACC_HDR} \\"]
     for lib, n in LIBS:
@@ -184,7 +228,7 @@ def table_s1():
         coll = 1 - ceil[(ceil.scope == "viral") & (ceil.ceiling == "exact")].pair_P.iloc[0]
         nsrc = SOURCES[lib]
         rows += [r"\midrule",
-                 rf"\multicolumn{{8}}{{l}}{{\textit{{Dataset {n} ({nsrc:,} source genomes; on-target collision rate {100*coll:.1f}\%)}}}} \\".replace(",", "{,}"),
+                 rf"\multicolumn{{8}}{{l}}{{\textit{{enrich-viral-{n} ({nsrc:,} source genomes; on-target collision rate {100*coll:.1f}\%)}}}} \\".replace(",", "{,}"),
                  r"\midrule"]
         # best F1 over the "all reads" rows, per column
         best_rows = {"Duplo": "Duplo", "coord": "picard", "TLS-BLAT": "TLS-BLAT", "pbmarkdup": "pbmarkdup"}
@@ -217,12 +261,14 @@ def table_s1():
         for label, m in ((r"\textbf{\ours}", "Duplo"), (r"Coordinate-based$^{a}$", "picard")):
             for i, (scope, lab) in enumerate((("overall", "all"), ("viral", "on-target"), ("background", "off-target"))):
                 rows.append(f"{label if i == 0 else ''} & {lab} & {cells(sc(m), scope, scope == 'overall')} \\\\")
-        dsc = lambda a, lvl, scope: float(deg[(deg.tier == "exact") & (deg.accuracy == a) & (deg.scope == "viral") & (deg.method == "Picard")][f"{lvl}_F1"].iloc[0])
+        red = read_scores(f"{D}/results/heldout/{lib}/dupclass/SCORES_dupclass_reduced.tsv")  # 2026-12-01
+        dsc = lambda a, lvl, scope: float(red[(red.accuracy == a) & (red.scope == "viral") & (red.method == "picard")][
+            "dup_F1" if lvl == "read" else "pair_F1"].iloc[0])
         rows.append(rf"Coordinate-based, sources removed$^{{c}}$ & on-target & {cells(dsc, 'viral', False)} \\")
         rows.append(rf"TELSVirus & all & {cells(sc('TLS-BLAT'), 'overall', True)} \\")
-        rows.append(rf"\texttt{{pbmarkdup}} & all & {cells(sc('pbmarkdup'), 'overall', True)} \\")
+        rows.append(rf"pbmarkdup & all & {cells(sc('pbmarkdup'), 'overall', True)} \\")
         eb = lambda a, lvl, scope: exact_best(a, lvl)
-        rows.append(rf"Exact-match tools$^{{b}}$ & all & {cells(eb, 'overall', True)} \\")
+        rows.append(rf"Other reference-free methods$^{{b}}$ & all & {cells(eb, 'overall', True)} \\")
     rows.append(r"\bottomrule")
     return ("\\begin{tabularx}{\\textwidth}{>{\\raggedright\\arraybackslash}X l *{6}{c}}\n"
             + "\n".join(rows) + "\n\\end{tabularx}")
@@ -241,7 +287,7 @@ def table_settings(lib):
 
 
 # --------------------------------------------------------------------------- tables S8-S9
-TIERS = [("full", "Full panel"), ("exact", "Sources removed"), ("id99", r"$\geq$99\% relatives removed"),
+TIERS = [("full", "Complete database"), ("exact", "Sources removed"), ("id99", r"$\geq$99\% relatives removed"),
          ("id97", r"$\geq$97\% relatives removed"), ("id95", r"$\geq$95\% relatives removed")]
 
 
@@ -252,7 +298,7 @@ def table_degraded(lib):
     for lvl, name in (("read", "Readwise"), ("pair", "Pairwise")):
         body += [r"\midrule", rf"\multicolumn{{10}}{{l}}{{\textit{{{name}, on-target (viral) reads}}}} \\", r"\midrule"]
         body.append(prf_rows(s, "viral", lvl, ["Duplo"], {"Duplo": r"\textbf{\ours} (no reference)"}, bold_best=False))
-        body.append(r"\multicolumn{10}{l}{Picard MarkDuplicates, viral panel:} \\")
+        body.append(r"\multicolumn{10}{l}{Picard MarkDuplicates, viral database:} \\")
         for t, lab in TIERS:
             cells = []
             for c in ("P", "R", "F1"):
@@ -272,7 +318,7 @@ def table_panels():
     for lib, n in LIBS:
         p = pd.read_csv(f"{M('degraded_reference')}/Synth_heldout_{lib}/PANELS.tsv", sep="\t", dtype=str)
         deg = pd.read_csv(f"{M('degraded_reference')}/Synth_heldout_{lib}/DEGRADED.tsv", sep="\t")
-        rows += [r"\midrule", rf"\multicolumn{{9}}{{l}}{{\textit{{Dataset {n} ({SOURCES[lib]:,} source genomes)}}}} \\".replace(",", "{,}")]
+        rows += [r"\midrule", rf"\multicolumn{{9}}{{l}}{{\textit{{enrich-viral-{n} ({SOURCES[lib]:,} source genomes)}}}} \\".replace(",", "{,}")]
         for t, lab in TIERS:
             r = p[p.tier == t].iloc[0]
             med = float(r.nearest_median)
@@ -292,12 +338,12 @@ VARIANTS = [("baseline", "Single linkage", "Leiden-CPM"), ("seq_leiden", "Leiden
 
 def table_ablations():
     rows = [r"\toprule",
-            r"& & \multicolumn{3}{c}{\textbf{Pairwise $F_1$}} & \multicolumn{3}{c}{\textbf{Readwise $F_1$}} & \multicolumn{3}{c}{\textbf{Largest cluster}} \\",
+            r"& & \multicolumn{3}{c}{\textbf{Pairwise $F_1$}} & \multicolumn{3}{c}{\textbf{Readwise $F_1$}} & \multicolumn{3}{c}{\textbf{Largest group}} \\",
             r"\cmidrule(lr){3-5} \cmidrule(lr){6-8} \cmidrule(lr){9-11}",
             rf"\textbf{{Read graph}} & \textbf{{Anchor graph}} & {ACC_HDR} & {ACC_HDR} & {ACC_HDR} \\"]
     for lib, n in LIBS:
         t = pd.read_csv(f"{A}/{ABL[lib]}/ABLATIONS.tsv", sep="\t")
-        rows += [r"\midrule", rf"\multicolumn{{11}}{{l}}{{\textit{{Dataset {n}}}}} \\"]
+        rows += [r"\midrule", rf"\multicolumn{{11}}{{l}}{{\textit{{enrich-viral-{n}}}}} \\"]
         for v, rg, ag in VARIANTS:
             r = t[(t.scope == "overall") & (t.variant == v)].set_index("accuracy")
             cells = [num(r.loc[a, "pair_F1"]) for a in ACCS] + [num(r.loc[a, "read_F1"]) for a in ACCS] \
@@ -313,20 +359,25 @@ TOOLS_SERUM = [("pre_dedup", "Before"), ("duplo", r"\ours"), ("blat", "TELSVirus
 REP = {"apr03": 1, "apr07": 2, "apr15": 3}
 
 
+def dname(rep, bc):
+    """Serum dataset name dilutions-R-D (2026-12-05): R = replicate 1-3, D = dilution 1 (bc01) to 9 (bc09)."""
+    return f"dilutions-{REP.get(rep, rep)}-{int(str(bc)[2:])}"
+
+
 def table_serum():
     m = pd.read_csv(f"{D}/results/experiments/titrations/uncapped/uncapped.tsv", sep="\t")
     head = " & ".join(rf"\multicolumn{{2}}{{c}}{{{lab}}}" for _, lab in TOOLS_SERUM)
     rule = " ".join(rf"\cmidrule(lr){{{2+2*i}-{3+2*i}}}" for i in range(len(TOOLS_SERUM)))
     rows = [r"\toprule", rf"& {head} \\", rule,
-            r"\textbf{Dilution} & " + " & ".join(["GF & Depth"] * len(TOOLS_SERUM)) + r" \\"]
+            r"\textbf{Dataset} & " + " & ".join(["GF & Depth"] * len(TOOLS_SERUM)) + r" \\"]
     for s in ("apr03", "apr07", "apr15"):
-        rows += [r"\midrule", rf"\multicolumn{{{1+2*len(TOOLS_SERUM)}}}{{l}}{{\textit{{Replicate {REP[s]}}}}} \\"]
+        rows += [r"\midrule"]
         for bc in sorted(m[m.Sample == s].Titration.unique()):
             cells = []
             for tool, _ in TOOLS_SERUM:
                 r = m[(m.Sample == s) & (m.Titration == bc) & (m.Tool == tool)].iloc[0]
                 cells += [f"{r.GenomeFrac:.2f}", f"{r.MeanDepth:,.1f}".replace(",", "{,}")]
-            rows.append(f"{bc} & " + " & ".join(cells) + r" \\")
+            rows.append(f"{dname(s, bc)} & " + " & ".join(cells) + r" \\")
     rows.append(r"\bottomrule")
     return "\\begin{tabular}{l *{" + str(2 * len(TOOLS_SERUM)) + "}{r}}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
@@ -339,7 +390,7 @@ FP = [("frac_identical", "Identical sequence"), ("frac_same_ends", "Same genome,
 
 
 def table_false_pairs():
-    rows = [r"\toprule", r"& \multicolumn{3}{c}{\textbf{Dataset 1}} & \multicolumn{3}{c}{\textbf{Dataset 2}} & \multicolumn{3}{c}{\textbf{Dataset 3}} \\",
+    rows = [r"\toprule", r"& \multicolumn{3}{c}{\textbf{enrich-viral-1}} & \multicolumn{3}{c}{\textbf{enrich-viral-2}} & \multicolumn{3}{c}{\textbf{enrich-viral-3}} \\",
             r"\cmidrule(lr){2-4} \cmidrule(lr){5-7} \cmidrule(lr){8-10}",
             rf" & {ACC_HDR} & {ACC_HDR} & {ACC_HDR} \\", r"\midrule"]
     T = {lib: pd.read_csv(f"{M('diagnosis')}/{lib}_moderate.tsv", sep="\t") for lib, _ in LIBS}
@@ -362,7 +413,7 @@ def table_false_pairs():
     rows.append(r"\quad of which $<$80\% identical & " + " & ".join(
         f"{100*r80[(r80.accuracy == a) & (r80.stage == 'final') & (r80.scope == 'viral')].frac_unrelated.iloc[0]:.1f}" for a in ACCS)
         + " & -- & -- & -- & -- & -- & -- \\\\")
-    rows += [r"\midrule", line(r"False pairs in largest 1\% of clusters (\%)", lambda l, a: f"{100*val(l, a, 'final', 'fp_share_top1pct_clusters'):.0f}")]
+    rows += [r"\midrule", line(r"False pairs in largest 1\% of groups (\%)", lambda l, a: f"{100*val(l, a, 'final', 'fp_share_top1pct_clusters'):.0f}")]
     rows.append(r"\bottomrule")
     return "\\begin{tabular}{l *{9}{c}}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
@@ -371,12 +422,12 @@ def table_false_pairs():
 def table_picard_singleref():
     t = pd.read_csv(f"{D}/results/picard_singleref/start_saturation/start_saturation.tsv", sep="\t")
     assert (t.ReadsOut == t.KeysOut).all() and (t.MaxReadsPerKeyOut == 1).all()
-    rows = [r"\toprule", r"\textbf{Replicate} & \textbf{Dilution} & \textbf{Aligned reads} & \textbf{Distinct keys} & \textbf{Reads kept} & \textbf{Keys / ceiling} \\", r"\midrule"]
+    rows = [r"\toprule", r"\textbf{Dataset} & \textbf{Aligned reads} & \textbf{Distinct keys} & \textbf{Reads kept} & \textbf{Keys / ceiling} \\", r"\midrule"]
     f = lambda x: f"{int(x):,}".replace(",", "{,}")
     for _, r in t.sort_values(["Titration", "Barcode"]).iterrows():
-        rows.append(f"{REP[r.Titration]} & {r.Barcode} & {f(r.ReadsIn)} & {f(r.KeysIn)} & {f(r.ReadsOut)} & {r.KeysInOverCeiling:.2f} \\\\")
+        rows.append(f"{dname(r.Titration, r.Barcode)} & {f(r.ReadsIn)} & {f(r.KeysIn)} & {f(r.ReadsOut)} & {r.KeysInOverCeiling:.2f} \\\\")
     rows.append(r"\bottomrule")
-    return "\\begin{tabular}{llrrrr}\n" + "\n".join(rows) + "\n\\end{tabular}"
+    return "\\begin{tabular}{lrrrr}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
 
 # --------------------------------------------------------------------------- tables S14-S15
@@ -396,7 +447,7 @@ def table_consensus_sizes():
     rows = [r"\toprule",
             r"& & \multicolumn{3}{c}{\textbf{Median identity}} & \multicolumn{3}{c}{\textbf{Consensus vs.\ best read (\%)}} \\",
             r"\cmidrule(lr){3-5} \cmidrule(lr){6-8}",
-            r"\textbf{Accuracy} & \textbf{Size} & \textbf{Consensus} & \textbf{Random read} & \textbf{Clusters} & \textbf{Higher} & \textbf{Equal} & \textbf{Lower} \\"]
+            r"\textbf{Datasets} & \textbf{Size} & \textbf{Consensus} & \textbf{Random read} & \textbf{Groups} & \textbf{Higher} & \textbf{Equal} & \textbf{Lower} \\"]
     p = v2[v2.cls == "pure"]
     for a in ACCS:
         rows.append(r"\midrule")
@@ -421,7 +472,7 @@ def table_consensus_rescoring():
     v2, v3 = consensus_frames()
     rows = [r"\toprule", r"& & \multicolumn{3}{c}{\textbf{Infix to majority source read}} & \multicolumn{3}{c}{\textbf{Cropped majority source read}} \\",
             r"\cmidrule(lr){3-5} \cmidrule(lr){6-8}",
-            rf"\textbf{{Clusters}} & \textbf{{Size}} & {ACC_HDR} & {ACC_HDR} \\", r"\midrule"]
+            rf"\textbf{{Groups}} & \textbf{{Size}} & {ACC_HDR} & {ACC_HDR} \\", r"\midrule"]
     for cls, lab in (("pure", "Pure"), ("impure", "Unique majority"), ("tied", "Tied majority")):
         for sz, szlab in (("2", "2"), ("3+", r"$\geq$3")):
             cells = []
@@ -439,40 +490,44 @@ def table_consensus_rescoring():
 # --------------------------------------------------------------------------- tables S16-S17
 def table_serum_reads():
     """Reads aligned to MN073106.1 before and after each tool (slurm/serum/read_metrics.sh)."""
-    rm = pd.read_csv(f"{D}/results/read_metrics_split/read_metrics.tsv", sep="\t")
-    m = pd.read_csv(f"{D}/results/experiments/titrations/metrics_long.tsv", sep="\t")
-    arms = [("duplo", r"\ours"), ("picard", "Picard"), ("samtools", "SAMtools"), ("telsvirus", "TELSVirus")]
+    # FastDup (added 2026-12-02) is counted in its own file by slurm/serum/read_metrics.sh (fastdup case)
+    rm = pd.concat([pd.read_csv(f"{D}/results/read_metrics_split/read_metrics.tsv", sep="\t"),
+                    pd.read_csv(f"{D}/results/read_metrics_fastdup/read_metrics.tsv", sep="\t")])
+    arms = [("duplo", r"\ours"), ("picard", "MarkDuplicates"), ("samtools", "markdup"), ("fastdup", "FastDup"),
+            ("telsvirus", "TELSVirus")]
     head = " & ".join(rf"\multicolumn{{2}}{{c}}{{{lab}}}" for _, lab in arms)
     rule = " ".join(rf"\cmidrule(lr){{{3+2*i}-{4+2*i}}}" for i in range(len(arms)))
     rows = [r"\toprule", rf"& \textbf{{Before}} & {head} \\", rule,
-            r"\textbf{Dilution} & Reads & " + " & ".join(["Reads & Removed (\\%)"] * len(arms)) + r" \\"]
+            r"\textbf{Dataset} & Reads & " + " & ".join([r"Reads & \shortstack{Deduplicated\\(\%)}"] * len(arms)) + r" \\"]
     f = lambda x: f"{int(x):,}".replace(",", "{,}")
     for s in ("apr03", "apr07", "apr15"):
-        rows += [r"\midrule", rf"\multicolumn{{{2+2*len(arms)}}}{{l}}{{\textit{{Replicate {REP[s]}}}}} \\"]
+        rows += [r"\midrule"]
         for bc in sorted(rm[(rm.titration == s) & (rm.arm == "pre_dedup")].barcode):
             g = lambda a: int(rm[(rm.arm == a) & (rm.titration == s) & (rm.barcode == bc)].reads_aligned.iloc[0])
             pre = g("pre_dedup")
             cells = [f(pre)]
             for a, _ in arms:
                 n = g(a); cells += [f(n), f"{100 * (1 - n / pre):.1f}" if pre else "--"]
-            rows.append(f"{bc} & " + " & ".join(cells) + r" \\")
+            rows.append(f"{dname(s, bc)} & " + " & ".join(cells) + r" \\")
     rows.append(r"\bottomrule")
     return "\\begin{tabular}{l r *{" + str(2 * len(arms)) + "}{r}}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
 
 def table_consensus_real():
-    """Each consensus against its own cluster's reads on MN073106.1 (consensus_vs_members.py)."""
+    """Each consensus against its own cluster's reads on MN073106.1, identity by the paper's
+    Equation 2 (consensus_vs_members_ed.py)."""
     import glob
-    d = pd.concat([pd.read_csv(x, sep="\t") for x in
-                   glob.glob(f"{D}/results/consensus_vs_members/*_per_cluster.tsv")])
-    if d.empty:
-        raise FileNotFoundError("consensus_vs_members per-cluster files")
+    R = f"{D}/results/consensus_vs_members_ed"
+    files = glob.glob(f"{R}/*_per_cluster.tsv")
+    if not files:
+        raise FileNotFoundError(f"{R}/*_per_cluster.tsv")
+    d = pd.concat([pd.read_csv(x, sep="\t") for x in files])
     d["diff"] = d.cons_identity - d.mean_member_identity
-    s = pd.read_csv(f"{D}/results/consensus_vs_members/summary.tsv", sep="\t")
+    s = pd.concat([pd.read_csv(x, sep="\t") for x in glob.glob(f"{R}/*_summary.tsv")])
     rows = [r"\toprule",
             r"& & \multicolumn{2}{c}{\textbf{Median identity}} & & & & \multicolumn{2}{c}{\textbf{Per point}} \\",
             r"\cmidrule(lr){3-4} \cmidrule(lr){8-9}",
-            r"\textbf{Size} & \textbf{Clusters} & \textbf{Consensus} & \textbf{Own reads} & \textbf{Gain} & "
+            r"\textbf{Size} & \textbf{Groups} & \textbf{Consensus} & \textbf{Own reads} & \textbf{Gain} & "
             r"\textbf{Above mean (\%)} & \textbf{$\geq$ best (\%)} & \textbf{Points} & \textbf{Gain range} \\", r"\midrule"]
     for lab, lo, hi in SIZE_RANGES:
         g = d[(d["size"] >= lo) & (d["size"] <= hi)]
@@ -494,9 +549,9 @@ def table_end_diversity():
     rows = [r"\toprule",
             r"& \multicolumn{4}{c}{\textbf{Distinct source reads, 5~bp}} & \multicolumn{4}{c}{\textbf{Distinct source reads, 10~bp}} & \multicolumn{3}{c}{\textbf{Median identity to MN073106.1}} \\",
             r"\cmidrule(lr){2-5} \cmidrule(lr){6-9} \cmidrule(lr){10-12}",
-            rf"\textbf{{Dilution}} & {hdr} & {hdr} & \textbf{{Input}} & \textbf{{Consensus}} & \textbf{{Unclustered}} \\"]
+            rf"\textbf{{Dataset}} & {hdr} & {hdr} & \textbf{{Input}} & \textbf{{Consensus}} & \textbf{{Ungrouped}} \\"]
     for s in ("apr03", "apr07", "apr15"):
-        rows += [r"\midrule", rf"\multicolumn{{12}}{{l}}{{\textit{{Replicate {REP[s]}}}}} \\"]
+        rows += [r"\midrule"]
         for bc in sorted(t[(t.titration == s) & (t.arm == "duplo")].barcode):
             g = lambda arm, c: t[(t.arm == arm) & (t.titration == s) & (t.barcode == bc)][c].iloc[0]
             cells = []
@@ -505,7 +560,7 @@ def table_end_diversity():
                 sub = np.mean([g(f"subsample_s{i}", c) for i in (1, 2, 3)])
                 cells += [f(g("pre_dedup", c)), f(g("duplo", c)), f(sub), f(g("picard", c))]
             ids = [g(a, "identity_median") for a in ("pre_dedup", "duplo_cons", "duplo_single")]
-            rows.append(f"{bc} & " + " & ".join(cells) + " & " + " & ".join(num(float(x)) for x in ids) + r" \\")
+            rows.append(f"{dname(s, bc)} & " + " & ".join(cells) + " & " + " & ".join(num(float(x)) for x in ids) + r" \\")
     rows.append(r"\bottomrule")
     return "\\begin{tabular}{l rrrr rrrr rrr}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
@@ -527,13 +582,13 @@ def table_rare_parent():
                 cells.append("--" if v != v else f"{v:.1f}")
         return f"{label} & " + " & ".join(cells) + r" \\"
     rows = [r"\toprule",
-            r"& \multicolumn{2}{c}{\textbf{90\%}} & \multicolumn{2}{c}{\textbf{95\%}} & \multicolumn{2}{c}{\textbf{99\%}} \\",
+            r"& \multicolumn{2}{c}{\textbf{0.9}} & \multicolumn{2}{c}{\textbf{0.95}} & \multicolumn{2}{c}{\textbf{0.99}} \\",
             r"\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}",
             r"\textbf{Source reads} & \ours & Coord. & \ours & Coord. & \ours & Coord. \\",
             r"\midrule", r"\multicolumn{7}{l}{\textit{All on-target source reads, by dataset}} \\"]
     ov = t[t.table == "overall"]
     for lib, n in (("s2026", 1), ("s2027", 2), ("s2028", 3)):
-        rows.append(row(f"Dataset {n}", ov[ov.lib == lib]))
+        rows.append(row(f"enrich-viral-{n}", ov[ov.lib == lib]))
     rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{By the source read's own family size (reads), pooled over datasets}} \\"]
     fs = t[t.table == "own_family_size"]
     for g in ("1", "2", "3-5", "6-20", ">20"):
@@ -567,7 +622,7 @@ def table_oracle():
         for crit in ("oracle_5prime", "oracle_both_ends"):
             r = t[(t.lib == lib) & (t.criterion == crit)].iloc[0]
             c += [f"{r.read_F1:.3f}", f"{r.pair_P:.3f} / {r.pair_F1:.3f}"]
-        rows.append(f"Dataset {n} & " + " & ".join(c) + r" \\")
+        rows.append(f"enrich-viral-{n} & " + " & ".join(c) + r" \\")
     rows.append(r"\bottomrule")
     return "\\begin{tabular}{l cc cc}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
@@ -584,12 +639,12 @@ def table_both_ends():
     cols = [("complete", "5prime"), ("complete", "both_exact"), ("sources_removed", "5prime"),
             ("sources_removed", "both_exact")]
     rows = [r"\toprule",
-            r"& & & \multicolumn{2}{c}{\textbf{Complete reference}} & \multicolumn{2}{c}{\textbf{Sources removed}} \\",
-            r"\cmidrule(lr){4-5} \cmidrule(lr){6-7}",
-            r"\textbf{Dataset} & \textbf{Accuracy} & \textbf{\ours} & Default & Flow mode & Default & Flow mode \\",
+            r"& & \multicolumn{2}{c}{\textbf{Complete reference}} & \multicolumn{2}{c}{\textbf{Sources removed}} \\",
+            r"\cmidrule(lr){3-4} \cmidrule(lr){5-6}",
+            r"\textbf{Dataset} & \textbf{\ours} & Default & Flow mode & Default & Flow mode \\",
             r"\midrule"]
     for level, col in (("Read", "read_F1"), ("Pair", "pair_F1")):
-        rows.append(rf"\multicolumn{{7}}{{l}}{{\textit{{{level}wise $F_1$}}}} \\")
+        rows.append(rf"\multicolumn{{6}}{{l}}{{\textit{{{level}wise $F_1$}}}} \\")
         for lib, n in LIBS:
             for ai, acc in enumerate(("acc090", "acc095", "acc099")):
                 s = pd.read_csv(crop0_paths(lib, "moderate")[0], sep="\t")  # Duplo, crop 0
@@ -598,11 +653,11 @@ def table_both_ends():
                 for ref, grp in cols:
                     r = t[(t.library == lib) & (t.accuracy == acc) & (t.reference == ref) & (t.grouping == grp)]
                     c.append(f"{r.iloc[0][col]:.3f}")
-                rows.append((f"Dataset {n}" if ai == 0 else "") + f" & {int(acc[3:])}\\% & " + " & ".join(c) + r" \\")
+                rows.append(f"enrich-viral-{n}-{ACC_LABEL[acc]} & " + " & ".join(c) + r" \\")
         if level == "Read":
             rows.append(r"\midrule")
     rows.append(r"\bottomrule")
-    return "\\begin{tabular}{ll c cc cc}\n" + "\n".join(rows) + "\n\\end{tabular}"
+    return "\\begin{tabular}{l c cc cc}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
 
 def table_sensitivity():
@@ -617,7 +672,7 @@ def table_sensitivity():
     rows = [r"\toprule",
             r"& \multicolumn{3}{c}{\textbf{Readwise $F_1$}} & \multicolumn{3}{c}{\textbf{Pairwise $F_1$}} \\",
             r"\cmidrule(lr){2-4} \cmidrule(lr){5-7}",
-            r"\textbf{Run} & 90\% & 95\% & 99\% & 90\% & 95\% & 99\% \\",
+            r"\textbf{Run} & 0.9 & 0.95 & 0.99 & 0.9 & 0.95 & 0.99 \\",
             r"\midrule"]
     for job, var, lab in runs:
         t = tabs[job]
@@ -644,7 +699,7 @@ def table_sensitivity():
     rows += [r"\midrule",
              r"& \multicolumn{3}{c}{\textbf{Families split (\%)}} & \multicolumn{3}{c}{\textbf{Wall time (h)}} \\",
              r"\cmidrule(lr){2-4} \cmidrule(lr){5-7}",
-             r"\textbf{Run} & 90\% & 95\% & 99\% & 90\% & 95\% & 99\% \\", r"\midrule"]
+             r"\textbf{Run} & 0.9 & 0.95 & 0.99 & 0.9 & 0.95 & 0.99 \\", r"\midrule"]
     for var, lab in [("baseline", r"Default ($M=40{,}000$, $K=8$)")] + mk:
         c = [f"{sp[(sp.partition == var) & (sp.acc == a)].iloc[0].split_pct:.1f}" for a in ("acc090", "acc095", "acc099")]
         c += [f"{tm[(tm.run == var) & (tm.acc == a)].iloc[0].wall_s / 3600:.1f}" for a in ("acc090", "acc095", "acc099")]
@@ -662,19 +717,18 @@ def table_quality_filter():
     rows = [r"\toprule",
             r"& \multicolumn{2}{c}{\textbf{Depth ratio, capped}} & \multicolumn{2}{c}{\textbf{Depth ratio, uncapped}} & \multicolumn{2}{c}{\textbf{Genome fraction, Q0 (\%)}} \\",
             r"\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}",
-            r"\textbf{Dilution} & Q13 & Q0 & Q13 & Q0 & \ours & Picard \\", r"\midrule"]
+            r"\textbf{Dataset} & Q13 & Q0 & Q13 & Q0 & \ours & MarkDuplicates \\", r"\midrule"]
     def val(rep, bc, arm, cap, q, col):
         r = t[(t.replicate == rep) & (t.dilution == bc) & (t.arm == arm) & (t["cap"] == cap) & (t.min_bq == q)]
         return float(r.iloc[0][col])
     for rep, n in reps:
-        rows.append(rf"\multicolumn{{7}}{{l}}{{\textit{{Replicate {n}}}}} \\")
         for bc in sorted(t[t.replicate == rep].dilution.unique()):
             c = []
             for cap in (8000, 0):
                 for q in (13, 0):
                     c.append(f"{val(rep, bc, 'duplo', cap, q, 'mean_depth') / val(rep, bc, 'picard', cap, q, 'mean_depth'):.2f}")
             c += [f"{val(rep, bc, a, 8000, 0, 'genome_frac'):.2f}" for a in ("duplo", "picard")]
-            rows.append(f"{bc} & " + " & ".join(c) + r" \\")
+            rows.append(f"{dname(rep, bc)} & " + " & ".join(c) + r" \\")
         if n != "3":
             rows.append(r"\midrule")
     rows.append(r"\bottomrule")
@@ -697,9 +751,9 @@ def table_haplotypes_full():
     n = 1 + 2 * len(arms)
     rows = [r"\toprule", "& " + " & ".join(rf"\multicolumn{{2}}{{c}}{{{lab}}}" for _, lab in arms) + r" \\",
             " ".join(rf"\cmidrule(lr){{{2 + 2*i}-{3 + 2*i}}}" for i in range(len(arms))),
-            r"\textbf{Dilution} & " + " & ".join(["Haps & Sites"] * len(arms)) + r" \\"]
+            r"\textbf{Dataset} & " + " & ".join(["Haps & Sites"] * len(arms)) + r" \\"]
     for rep, k in REP.items():
-        rows += [r"\midrule", rf"\multicolumn{{{n}}}{{l}}{{\textit{{Replicate {k}}}}} \\"]
+        rows += [r"\midrule"]
         for i in range(1, 10):
             bc = f"bc{i:02d}"
             if rep == "apr03" and bc == "bc07":
@@ -708,7 +762,7 @@ def table_haplotypes_full():
             for arm, _ in arms:
                 r = t[(t.arm == arm) & (t.replicate == rep) & (t.dilution == bc)]
                 c += ["--", "--"] if r.empty else [str(int(r.iloc[0].haplotypes)), str(int(r.iloc[0].snv_sites))]
-            rows.append(f"{bc} & " + " & ".join(c) + r" \\")
+            rows.append(f"{dname(rep, bc)} & " + " & ".join(c) + r" \\")
     rows.append(r"\bottomrule")
     return "\\begin{tabular}{l " + " ".join(["rr"] * len(arms)) + "}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
@@ -860,10 +914,10 @@ def table_detection_support():
     crit = [("reads>=1", r"At least 1 read (main-text Table~2)"), ("reads>=5", "At least 5 reads"),
             ("reads>=10", "At least 10 reads"), ("reads>=50", "At least 50 reads"),
             ("cov>20%", r"An accession over 20\% covered"), ("cov>80%", r"An accession over 80\% covered")]
-    tools = [("duplo", r"\ours"), ("picard", "Picard"), ("samtools", "SAMtools")]
+    tools = [("duplo", r"\ours"), ("picard", "MarkDuplicates"), ("samtools", "markdup"), ("fastdup", "FastDup")]   # FastDup added 2026-12-05 (fork, all 144 datasets)
     rows = [r"\toprule",
-            r"& & \multicolumn{3}{c}{\textbf{Detections kept (\%)}} \\",
-            r"\cmidrule(lr){3-5}",
+            r"& & \multicolumn{4}{c}{\textbf{Detections kept (\%)}} \\",
+            r"\cmidrule(lr){3-6}",
             r"\textbf{Criterion} & \textbf{Before} & " + " & ".join(l for _, l in tools) + r" \\",
             r"\midrule"]
     for key, lab in crit:
@@ -877,7 +931,7 @@ def table_detection_support():
         if key == "reads>=50":
             rows.append(r"\midrule")
     rows.append(r"\bottomrule")
-    return "\\begin{tabular}{l r ccc}\n" + "\n".join(rows) + "\n\\end{tabular}"
+    return "\\begin{tabular}{l r cccc}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
 
 def table_minor():
@@ -954,61 +1008,90 @@ def table_minor():
 
 
 def table_mixed_strands():
-    """Held-out library 1 with a seeded random half of the reads reverse-complemented
-    (review_mixed_strands.sh, 2026-10-15), on-target reads, against the forward-strand benchmark."""
-    _d, _t = crop0_paths("s2026", "moderate")  # Duplo and TELSVirus crop 0, other methods as before
-    fwd_s = crop0(pd.read_csv(f"{D}/results/heldout/s2026/full_1m/moderate/SCORES.tsv", sep="\t"),
-                  pd.read_csv(_d, sep="\t"), pd.read_csv(_t, sep="\t"))
-    fwd_b = pd.read_csv(f"{D}/results/both_ends_coord/both_ends.tsv", sep="\t").drop_duplicates(
-        ["library", "accuracy", "reference", "grouping"])
-    mix_s = pd.read_csv(f"{D}/results/mixed_strands/s2026/crop0/SCORES.tsv", sep="\t")  # crop0_mixed_strands.sh
-    mix_b = pd.read_csv(f"{D}/results/mixed_strands/s2026/both_ends.tsv", sep="\t")
-    # TELSVirus (TLS-BLAT) and pbmarkdup on the same strand-mixed reads (mixed_strands_tels_pbmd.sh v2,
-    # 2026-10-17), and Duplo's --both-orientations ablation (orient_ablation_s2026.sh, Duplo-ablations).
-    mix_t = pd.read_csv(f"{D}/results/mixed_strands/s2026/crop0/SCORES.tsv", sep="\t")  # TELSVirus crop 0, pbmarkdup
-    abl = f"{D}/../Duplo-ablations/results/sensitivity/orient_{{}}_s2026/SCORES.tsv"
-    abl_f = pd.read_csv(abl.format("forward"), sep="\t") if os.path.exists(abl.format("forward")) else None
-    abl_m = pd.read_csv(abl.format("mixed"), sep="\t")
-    accs = ("acc090", "acc095", "acc099")
-
-    def duplo(t, acc, col, method="Duplo"):
-        return t[(t.accuracy == acc) & (t.scope == "viral") & (t.method == method)].iloc[0][col]
-
-    def both_orient(t, acc, col):
-        if t is None:
-            return None
-        r = t[(t.accuracy == acc) & (t.scope == "viral") & (t.variant == "both_orient")]
-        return None if r.empty else r.iloc[0][col]
-
-    def grp(t, ref, g, acc, col):
-        return t[(t.library == "s2026") & (t.accuracy == acc) & (t.reference == ref) & (t.grouping == g)].iloc[0][col]
-
-    methods = [(r"\ours", lambda acc, col: duplo(fwd_s, acc, col), lambda acc, col: duplo(mix_s, acc, col)),
-               (r"Coordinate-based (5$'$ position and strand)", lambda acc, col: grp(fwd_b, "complete", "5prime", acc, col),
-                lambda acc, col: grp(mix_b, "complete_mixed", "5prime", acc, col)),
-               # Picard's flow mode with both ends exact = both_exact (identical marks; see table_both_ends).
-               ("Picard MarkDuplicates, flow mode (both ends)", lambda acc, col: grp(fwd_b, "complete", "both_exact", acc, col),
-                lambda acc, col: grp(mix_b, "complete_mixed", "both_exact", acc, col)),
-               ("TELSVirus", lambda acc, col: duplo(fwd_s, acc, col, "TLS-BLAT"),
-                lambda acc, col: duplo(mix_t, acc, col, "TLS-BLAT")),
-               (r"\texttt{pbmarkdup}", lambda acc, col: duplo(fwd_s, acc, col, "pbmarkdup"),
-                lambda acc, col: duplo(mix_t, acc, col, "pbmarkdup")),
-               (r"\ours, both orientations$^{a}$", lambda acc, col: both_orient(abl_f, acc, col),
-                lambda acc, col: both_orient(abl_m, acc, col))]
-    fmt = lambda v: "[NEW]" if v is None else f"{v:.3f}"
+    """Reads from both strands on all three held-out virus sets (rebuilt 2026-12-03 for main-text Section 2.2,
+    comment C006): enrich-viral-1..3 as simulated (every read on the forward strand of its fragment) and
+    enrich-viral-4..6, the same datasets with half of their reads reverse-complemented (mix_strands.py;
+    crop0_mixed_strands.sh for seed 2026, mixed_strands_seed.sh for 2027 and 2028). Viral reads, default
+    setting, reference-based methods with the complete viral database; duplicate and pairwise classification
+    from score_dup_class.py (SCORES_dupclass*.tsv), MarkDuplicates' flow mode (exact ends) from
+    both_ends_coord.py (both_ends_dupclass.tsv). MarkDuplicates, markdup and FastDup form identical groups
+    on all 18 datasets and share one column."""
+    seeds = (("s2026", 1), ("s2027", 2), ("s2028", 3))
+    meths = [("Duplo", r"\ours"), ("picard", "Ref."), ("flow", "Flow"), ("TLS-BLAT", "TELSVirus"),
+             ("pbmarkdup", "pbmarkdup")]
+    rows_out = []
+    for orient in ("fwd", "mix"):
+        for seed, n in seeds:
+            if orient == "fwd":
+                sc = pd.read_csv(f"{D}/results/heldout/{seed}/dupclass/SCORES_dupclass_complete.tsv", sep="\t")
+                be = pd.read_csv(f"{D}/results/heldout/{seed}/dupclass/both_ends_dupclass.tsv", sep="\t")
+                be = be[be.reference == "complete"]
+                name = f"enrich-viral-{n}"
+            else:
+                sc = pd.read_csv(f"{D}/results/mixed_strands/{seed}/crop0/SCORES_dupclass.tsv", sep="\t")
+                be = pd.read_csv(f"{D}/results/mixed_strands/{seed}/both_ends_dupclass.tsv", sep="\t")
+                be = be[be.reference == "complete_mixed"]
+                name = f"enrich-viral-{n + 3}"
+            sc = sc[sc.scope == "viral"]
+            for acc, suf in (("acc090", "0.9"), ("acc095", "0.95"), ("acc099", "0.99")):
+                v = {}
+                for m, _ in meths:
+                    if m == "flow":
+                        r = be[(be.accuracy == acc) & (be.grouping == "both_exact")].iloc[0]
+                    else:
+                        r = sc[(sc.accuracy == acc) & (sc.method == m)].iloc[0]
+                    v[m] = r
+                for a, b in (("picard", "samtools"), ("picard", "FastDup")):
+                    rb = sc[(sc.accuracy == acc) & (sc.method == b)].iloc[0]
+                    assert abs(rb.dup_F1 - v[a].dup_F1) < 1e-9 and abs(rb.pair_F1 - v[a].pair_F1) < 1e-9, (seed, acc, b)
+                c = [f"{v[m].dup_F1:.3f}" for m, _ in meths] + [f"{v[m].pair_F1:.3f}" for m, _ in meths] \
+                    + [f"{v[m].pair_R:.3f}" for m in ("Duplo", "picard")]
+                rows_out.append((orient, f"{name}-{suf}", c))
+    hd = " & ".join(l for _, l in meths)
     rows = [r"\toprule",
-            r"& \multicolumn{3}{c}{\textbf{Forward strand}} & \multicolumn{3}{c}{\textbf{Half reverse-complemented}} \\",
-            r"\cmidrule(lr){2-4} \cmidrule(lr){5-7}",
-            r"\textbf{Method} & 90\% & 95\% & 99\% & 90\% & 95\% & 99\% \\", r"\midrule"]
-    for level, col in (("Read", "read_F1"), ("Pair", "pair_F1")):
-        rows.append(rf"\multicolumn{{7}}{{l}}{{\textit{{{level}wise $F_1$}}}} \\")
-        for lab, f_fwd, f_mix in methods:
-            c = [fmt(f_fwd(a, col)) for a in accs] + [fmt(f_mix(a, col)) for a in accs]
-            rows.append(lab + " & " + " & ".join(c) + r" \\")
-        if level == "Read":
+            r"& \multicolumn{5}{c}{\textbf{Duplicate classification $F_1$}} & \multicolumn{5}{c}{\textbf{Pairwise classification $F_1$}} & \multicolumn{2}{c}{\textbf{Pairwise recall}} \\",
+            r"\cmidrule(lr){2-6} \cmidrule(lr){7-11} \cmidrule(lr){12-13}",
+            r"\textbf{Dataset} & " + hd + " & " + hd + r" & \ours & Ref. \\", r"\midrule"]
+    for orient, lab in (("fwd", "Every read on the forward strand"), ("mix", "Half of the reads reverse-complemented")):
+        rows.append(rf"\multicolumn{{13}}{{l}}{{\textit{{{lab}}}}} \\")
+        rows += [f"{nm} & " + " & ".join(c) + r" \\" for o, nm, c in rows_out if o == orient]
+        if orient == "fwd":
             rows.append(r"\midrule")
     rows.append(r"\bottomrule")
-    return "\\begin{tabularx}{\\textwidth}{>{\\raggedright\\arraybackslash}X *{6}{c}}\n" + "\n".join(rows) + "\n\\end{tabularx}"
+    top = "\\begin{tabular}{l *{12}{c}}\n" + "\n".join(rows) + "\n\\end{tabular}"
+    # Lower panel (2026-12-07): the other reference-free methods (mixed_strands_exact.sh; Clumpify from
+    # clumpify_groups.sh), so that every method is reported on all 18 datasets.
+    other = [("FASTX", r"\shortstack{FASTX\\Collapser}"), ("CD-HIT-DUP", r"\shortstack{CD-HIT-\\DUP}"),
+             ("seqkit", r"\shortstack{seqkit\\rmdup}"), ("Clumpify", "Clumpify"), ("Dedupe", "Dedupe"),
+             ("TrieDedup", r"\shortstack{Trie-\\Dedup}"), ("dupaway", r"\shortstack{Fastq-\\dupaway}")]
+    cg = pd.read_csv(f"{D}/results/clumpify_groups/SCORES.tsv", sep="\t")
+    cg = cg[(cg.scope == "viral") & (cg.setting == "moderate")]
+    dd = pd.read_csv(f"{D}/results/dedupe_sh/SCORES.tsv", sep="\t")
+    dd = dd[(dd.scope == "viral") & (dd.setting == "default")].drop_duplicates(["dataset", "accuracy"], keep="last")
+    hd = " & ".join(l for _, l in other)
+    low = [r"\toprule",
+           r"& \multicolumn{7}{c}{\textbf{Duplicate classification $F_1$}} & \multicolumn{7}{c}{\textbf{Pairwise classification $F_1$}} \\",
+           r"\cmidrule(lr){2-8} \cmidrule(lr){9-15}", r"\textbf{Dataset} & " + hd + " & " + hd + r" \\", r"\midrule"]
+    for orient, lab in (("fwd", "Every read on the forward strand"), ("mix", "Half of the reads reverse-complemented")):
+        low.append(rf"\multicolumn{{15}}{{l}}{{\textit{{{lab}}}}} \\")
+        for seed, n in seeds:
+            f = (f"{D}/results/heldout/{seed}/dupclass/SCORES_dupclass_complete.tsv" if orient == "fwd"
+                 else f"{D}/results/mixed_strands/{seed}/crop0/SCORES_dupclass.tsv")
+            sc = pd.read_csv(f, sep="\t")
+            sc = sc[sc.scope == "viral"]
+            kc = cg[cg.dataset == f"{'forward' if orient == 'fwd' else 'mixed'}_{seed}"]
+            kd = dd[dd.dataset == f"{'forward' if orient == 'fwd' else 'mixed'}_{seed}"]
+            for acc, suf in (("acc090", "0.9"), ("acc095", "0.95"), ("acc099", "0.99")):
+                v = [(kc[kc.accuracy == acc] if m == "Clumpify" else kd[kd.accuracy == acc] if m == "Dedupe"
+                      else sc[(sc.accuracy == acc) & (sc.method == m)]).iloc[0]
+                     for m, _ in other]
+                c = [f"{r.dup_F1:.3f}" for r in v] + [f"{r.pair_F1:.3f}" for r in v]
+                low.append(f"enrich-viral-{n + (3 if orient == 'mix' else 0)}-{suf} & " + " & ".join(c) + r" \\")
+        if orient == "fwd":
+            low.append(r"\midrule")
+    low.append(r"\bottomrule")
+    return (top + "\n\n\\vspace{8pt}\n\n{\\setlength{\\tabcolsep}{1.8pt}\\begin{tabular}{l *{14}{c}}\n" + "\n".join(low)
+            + "\n\\end{tabular}}")
 
 
 def table_seq_level():
@@ -1017,9 +1100,9 @@ def table_seq_level():
     t = pd.read_csv(f"{D}/results/rare_parent/seq_level.tsv", sep="\t")
     t = t[t.threshold.astype(str) == "0.998"]
     rows = [r"\toprule",
-            r"& & \multicolumn{3}{c}{\textbf{All on-target source reads}} & \multicolumn{3}{c}{\textbf{Neighbor $\geq$0.99 identical}} \\",
-            r"\cmidrule(lr){3-5} \cmidrule(lr){6-8}",
-            r"\textbf{Dataset} & \textbf{Accuracy} & Source reads lost & Sequences lost & Kept by twin & Source reads lost & Sequences lost & Kept by twin \\",
+            r"& \multicolumn{3}{c}{\textbf{All on-target source reads}} & \multicolumn{3}{c}{\textbf{Neighbor $\geq$0.99 identical}} \\",
+            r"\cmidrule(lr){2-4} \cmidrule(lr){5-7}",
+            r"\textbf{Dataset} & Source reads lost & Sequences lost & Kept by twin & Source reads lost & Sequences lost & Kept by twin \\",
             r"\midrule"]
     for lib, n in LIBS:
         for ai, acc in enumerate(("acc090", "acc095", "acc099")):
@@ -1028,18 +1111,18 @@ def table_seq_level():
                 d = t[(t.lib == lib) & (t.acc == acc) & (t.subset == sub)].set_index("partition")
                 for col in ("lost_pct", "classes_lost_pct", "lost_with_sequence_kept_pct"):
                     c.append(f"{d.loc['duplo', col]:.1f} / {d.loc['coord', col]:.1f}")
-            rows.append((f"Dataset {n}" if ai == 0 else "") + f" & {int(acc[3:])}\\% & " + " & ".join(c) + r" \\")
+            rows.append(f"enrich-viral-{n}-{ACC_LABEL[acc]} & " + " & ".join(c) + r" \\")
         if n != 3:
             rows.append(r"\midrule")
     rows.append(r"\bottomrule")
-    return "\\begin{tabular}{ll cccccc}\n" + "\n".join(rows) + "\n\\end{tabular}"
+    return "\\begin{tabular}{l cccccc}\n" + "\n".join(rows) + "\n\\end{tabular}"
 
 
 def table_split_families():
     """Duplicate families spread over more than one output sequence (split_families.py, 2026-10-13)."""
     t = pd.read_csv(f"{D}/results/split_families/split_families.tsv", sep="\t")
     rows = [r"\toprule",
-            r"& \multicolumn{2}{c}{\textbf{90\%}} & \multicolumn{2}{c}{\textbf{95\%}} & \multicolumn{2}{c}{\textbf{99\%}} \\",
+            r"& \multicolumn{2}{c}{\textbf{0.9}} & \multicolumn{2}{c}{\textbf{0.95}} & \multicolumn{2}{c}{\textbf{0.99}} \\",
             r"\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}",
             r"\textbf{Families} & \ours & Coord. & \ours & Coord. & \ours & Coord. \\",
             r"\midrule", r"\multicolumn{7}{l}{\textit{Share split (\%), all families of two or more reads, by dataset}} \\"]
@@ -1052,11 +1135,11 @@ def table_split_families():
         return out
     al = t[t.family_size == "all"]
     for lib, n in LIBS:
-        rows.append(f"Dataset {n} & " + " & ".join(cells(al[al.lib == lib], "split_pct", "{:.1f}")) + r" \\")
+        rows.append(f"enrich-viral-{n} & " + " & ".join(cells(al[al.lib == lib], "split_pct", "{:.1f}")) + r" \\")
     rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{Output sequences per family, by dataset}} \\"]
     for lib, n in LIBS:
-        rows.append(f"Dataset {n} & " + " & ".join(cells(al[al.lib == lib], "mean_units", "{:.2f}")) + r" \\")
-    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{Share split (\%) by family size, dataset 1}} \\"]
+        rows.append(f"enrich-viral-{n} & " + " & ".join(cells(al[al.lib == lib], "mean_units", "{:.2f}")) + r" \\")
+    rows += [r"\midrule", r"\multicolumn{7}{l}{\textit{Share split (\%) by family size, enrich-viral-1}} \\"]
     l1 = t[t.lib == "s2026"]
     for g, lab in (("2", "2"), ("3-5", "3--5"), ("6-20", "6--20"), (">20", "$>$20")):
         rows.append(f"{lab} & " + " & ".join(cells(l1[l1.family_size == g], "split_pct", "{:.1f}")) + r" \\")
