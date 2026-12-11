@@ -1,15 +1,10 @@
 #!/bin/bash
 #SBATCH --job-name=abl_orient_whole
-#SBATCH --account=boucher
-#SBATCH --qos=boucher-b
-#SBATCH --partition=hpg-default
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=64gb
 #SBATCH --time=4-00:00:00
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=cclark9@ufl.edu
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Whole-read orientation (ablation, 2026-11-17). orientation.sh showed that comparing reads in both
