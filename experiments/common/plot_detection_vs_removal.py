@@ -46,6 +46,7 @@ TOOLS = {
     "duplo":     ("Duplo", "#2a78d6", "o"),
     "picard":    ("Picard MarkDuplicates", "#eb6834", "s"),
     "samtools":  ("SAMtools markdup", "#eb6834", "D"),
+    "fastdup":   ("FastDup", "#f5a47f", "p"),          # added 2026-12-02
     "blat":      ("TELSVirus", "#1baf7a", "^"),
     "pbmarkdup": ("pbmarkdup", "#eda100", "v"),
 }

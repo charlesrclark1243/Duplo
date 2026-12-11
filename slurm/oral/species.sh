@@ -39,9 +39,10 @@ log "species table: $SPECIES_DB"
 
 python3 experiments/common/abundance_profiles.py \
     --results-dir "$ORAL" --strain-db "$SPECIES_DB" --out-prefix "$OUT/oral_abundance" \
-    --tools pre_dedup,duplo,blat,picard,samtools,pbmarkdup | tee "$OUT/abundance_profiles.log"
+    --tools pre_dedup,duplo,blat,picard,samtools,fastdup,pbmarkdup | tee "$OUT/abundance_profiles.log"
 python3 experiments/common/plot_detection_vs_removal.py \
-    --prefix "$OUT/oral_abundance" --out "$OUT/oral_detection_vs_removal" | tee "$OUT/plot.log"
+    --prefix "$OUT/oral_abundance" --out "$OUT/oral_detection_vs_removal" \
+    --tools duplo,picard,samtools,fastdup,blat,pbmarkdup | tee "$OUT/plot.log"
 
-STRAIN_DB=$SPECIES_DB OUT=$OUT/detection_support bash slurm/oral/detection_support.sh
+TOOLS=pre_dedup,duplo,picard,samtools,fastdup STRAIN_DB=$SPECIES_DB OUT=$OUT/detection_support bash slurm/oral/detection_support.sh
 log "done: $OUT"
