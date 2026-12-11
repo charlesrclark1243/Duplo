@@ -16,5 +16,8 @@ source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 source "$DUPLO_REPO/slurm/synthetic/common.sh"
 activate "$BENCH_ENV"
 cd "$DUPLO_REPO"
-python3 experiments/synthetic/split_families.py --out results/split_families/split_families.tsv
+# Crop-0 rerun (2026-12-11): DUPLO_SUBDIR=crop0/ SF_OUT=results/split_families_crop0
+SF_OUT=${SF_OUT:-results/split_families}; mkdir -p "$SF_OUT"
+python3 experiments/synthetic/split_families.py --out "$SF_OUT/split_families.tsv" --duplo-subdir "${DUPLO_SUBDIR:-}" \
+    || die "split_families.py failed"
 log done

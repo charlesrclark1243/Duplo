@@ -16,5 +16,8 @@ source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 source "$DUPLO_REPO/slurm/synthetic/common.sh"
 activate "$BENCH_ENV"
 cd "$DUPLO_REPO"
-python3 experiments/synthetic/seq_level_survival.py --rare results/rare_parent --out results/rare_parent/seq_level.tsv
+# Crop-0 rerun (2026-12-11): RP_OUT=results/rare_parent_crop0
+RP=${RP_OUT:-results/rare_parent}
+python3 experiments/synthetic/seq_level_survival.py --rare "$RP" --out "$RP/seq_level.tsv" \
+    || die "seq_level_survival.py failed"
 log done

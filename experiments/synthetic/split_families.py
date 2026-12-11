@@ -81,10 +81,12 @@ def main():
     ap.add_argument("--partitions", default="duplo,coord")
     ap.add_argument("--clusters", default="", help="label=dir holding <acc>_clusters.json, comma-separated; "
                     "scored as extra Duplo partitions on the libraries given by --libs")
+    ap.add_argument("--duplo-subdir", default="", help="subdirectory of results/heldout/<lib>/ holding full_1m_duplo, e.g. crop0/ for the crop-0 runs (default: the original runs)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     extra = [x.split("=", 1) for x in a.clusters.split(",") if x]
+    skipped = []
     with open(a.out, "w") as o:
         o.write("partition\tlib\tacc\tfamily_size\tfamilies\tsplit\tsplit_pct\tmean_units\textra_units_pct\n")
         for lib in a.libs.split(","):
@@ -98,7 +100,7 @@ def main():
                 jobs = []
                 if "duplo" in a.partitions:
                     jobs.append(("duplo", lambda: units_duplo(
-                        f"{RES}/{lib}/full_1m_duplo/fullbench_moderate/{acc}_clusters.json")))
+                        f"{RES}/{lib}/{a.duplo_subdir}full_1m_duplo/fullbench_moderate/{acc}_clusters.json")))
                 if "coord" in a.partitions:
                     jobs.append(("coord", lambda: units_coord(
                         f"{RES}/{lib}/markdup_hostref/{acc}.sorted.bam", fam.keys())))
@@ -109,6 +111,7 @@ def main():
                         unit = get()
                     except FileNotFoundError as e:
                         print(f"skip {part} {lib} {acc}: {e}", flush=True)
+                        skipped.append(f"{part} {lib} {acc}")
                         continue
                     for lab, n, split, units, extra_u in tabulate(unit, fam, ftype):
                         o.write("\t".join(map(str, [part, lib, acc, lab, n, split,
@@ -117,6 +120,9 @@ def main():
                                 f"{100 * extra_u / n:.2f}" if n else "nan"])) + "\n")
                     o.flush()
                     print(f"{part} {lib} {acc} done", flush=True)
+    # The other units are still written; exit nonzero so a missing input fails the job.
+    if skipped:
+        sys.exit(f"skipped (missing input): {'; '.join(skipped)}")
 
 
 if __name__ == "__main__":
