@@ -57,11 +57,58 @@ def f1_lines(lib, name, rows):
             for level in ("read", "pair")]
 
 
+def dup_rows(path, method):
+    """{accuracy: row} from a dupclass score file (score_dup_class.py), with read_F1 set to the duplicate
+    classification F1 (dup_F1). Its pair_F1 equals the published one (recomputed from the same groups)."""
+    out = {}
+    with open(path) as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            if r["scope"] == "viral" and r["method"] == method:
+                out[r["accuracy"]] = dict(r, read_F1=r["dup_F1"])
+    missing = [a for a in ACCS if a not in out]
+    if missing:
+        raise SystemExit(f"{path}: no viral rows for {method} at {', '.join(missing)}")
+    return out
+
+
+def main_dupclass(out):
+    """--dupclass: the 'read' rows hold duplicate classification F1 (2026-12-01), from
+    results/heldout/s<seed>/dupclass/SCORES_dupclass_{complete,reduced}.tsv (slurm/synthetic/score_dup_class.sh);
+    Duplo and TELSVirus are the crop-0 runs, as in --crop0."""
+    lines = []
+    for lib, seed in LIBS:
+        d = os.path.join(REPO, "results", "heldout", f"s{seed}", "dupclass")
+        c, r = os.path.join(d, "SCORES_dupclass_complete.tsv"), os.path.join(d, "SCORES_dupclass_reduced.tsv")
+        removed = viral_rows(os.path.join(degraded_dir(seed), "scores_exact.tsv"), "Picard", tier="exact")
+        lines += f1_lines(lib, "Duplo", dup_rows(c, "Duplo"))
+        lines += f1_lines(lib, "Coord_full", dup_rows(c, "picard"))
+        lines += f1_lines(lib, "Coord_removed", dup_rows(r, "picard"))
+        lines += f1_lines(lib, "SAMtools_full", dup_rows(c, "samtools"))
+        lines += f1_lines(lib, "FastDup_full", dup_rows(c, "FastDup"))
+        lines += f1_lines(lib, "SAMtools_removed", dup_rows(r, "samtools"))
+        lines += f1_lines(lib, "FastDup_removed", dup_rows(r, "FastDup"))
+        lines += f1_lines(lib, "TELSVirus", dup_rows(c, "TLS-BLAT"))
+        lines += f1_lines(lib, "pbmarkdup", dup_rows(c, "pbmarkdup"))
+        lines.append([str(lib), "Coord_removed", "unaligned"]
+                     + [str(round(100 * float(removed[acc]["frac_unmapped"]), 1)) for acc in ACCS])
+    with open(out, "w") as o:
+        o.write("# --dupclass: 'read' rows are duplicate classification F1 (score_dup_class.py, 2026-12-01); crop 0.\n")
+        o.write("library\tmethod\tlevel\t" + "\t".join(ACCS) + "\n")
+        for row in lines:
+            o.write("\t".join(row) + "\n")
+    print(f"wrote {len(lines)} rows to {out}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=None)
     ap.add_argument("--crop0", action="store_true", help="Duplo and TELSVirus with crop_len=0 (crop0/full_1m/moderate/SCORES_tls.tsv)")
+    ap.add_argument("--dupclass", action="store_true",
+                    help="duplicate classification instead of the retain-one duplicate removal metric "
+                         "(default output results/heldout/main_benchmark_ontarget_f1_dupclass.tsv)")
     a = ap.parse_args()
+    if a.dupclass:
+        return main_dupclass(a.out or os.path.join(REPO, "results", "heldout", "main_benchmark_ontarget_f1_dupclass.tsv"))
     a.out = a.out or os.path.join(REPO, "results", "heldout", "main_benchmark_ontarget_f1" + ("_crop0" if a.crop0 else "") + ".tsv")
     lines = []
     for lib, seed in LIBS:

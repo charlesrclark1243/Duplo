@@ -15,7 +15,8 @@ coordinate-based tools (score_full_1m.read_level / pair_level):
   both_w5_anystrand  the same without the strand (added 2026-10-14 for the mixed-strand test)
 
 Unaligned reads, and reads outside any group, are kept as themselves. Appends one row per grouping to
---tsv.
+--tsv, with duplicate classification (score_full_1m.dup_class_level, dup_* columns, added 2026-12-01);
+a --tsv written before then lacks those columns and is not appended to.
 
   both_ends_coord.py --truth acc090/truth.tsv --bam acc090.sorted.bam --label "s2026 acc090 complete" --tsv out.tsv
 """
@@ -27,7 +28,7 @@ from collections import defaultdict
 import pysam
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from score_full_1m import load_truth, pair_level, read_level, sizes  # noqa: E402
+from score_full_1m import dup_class_level, load_truth, pair_level, read_level, sizes  # noqa: E402
 
 
 def unclipped_ends(r):
@@ -105,15 +106,22 @@ def main():
         "both_w5": groups_window(recs, 5),
         "both_w5_anystrand": groups_window(recs, 5, by_strand=False),
     }
+    hdr = ("library\taccuracy\treference\tgrouping\tread_P\tread_R\tread_F1\tpair_P\tpair_R\tpair_F1"
+           "\tdup_P\tdup_R\tdup_F1\n")
     new = not os.path.exists(a.tsv)
+    if not new:
+        with open(a.tsv) as f:
+            if f.readline() != hdr:
+                raise SystemExit(f"{a.tsv} has an older header (no dup_* columns); write to a new file")
     with open(a.tsv, "a") as o:
         if new:
-            o.write("library\taccuracy\treference\tgrouping\tread_P\tread_R\tread_F1\tpair_P\tpair_R\tpair_F1\n")
+            o.write(hdr)
         for name, cl in groupings.items():
             marked = {r for m in cl for r in m[1:]}
             rp, rr, rf = read_level(marked, fam, size, keep)
             pp, pr, pf = pair_level(cl, fam, size, keep)
-            o.write("\t".join(a.label.split() + [name] + [f"{v:.4f}" for v in (rp, rr, rf, pp, pr, pf)]) + "\n")
+            dp, dr, df = dup_class_level(cl, fam, size, keep)
+            o.write("\t".join(a.label.split() + [name] + [f"{v:.4f}" for v in (rp, rr, rf, pp, pr, pf, dp, dr, df)]) + "\n")
             print(a.label, name, f"read F1 {rf:.3f}  pair P {pp:.3f} F1 {pf:.3f}", flush=True)
 
 
