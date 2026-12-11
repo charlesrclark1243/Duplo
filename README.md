@@ -133,24 +133,23 @@ The complete method, including every fixed constant, is described in the paper's
 
 ## How well does Duplo work?
 
-<!-- TODO: summarise the held-out benchmark once it is final. Suggested content: pair- and
-read-level results against reference-free and coordinate-based tools, the reference-degradation
-result, and the serum titration outcome. Keep numbers consistent with the paper. -->
+We benchmarked Duplo on simulated long-read bait-capture libraries with known duplicate relationships, against coordinate-based tools (Picard MarkDuplicates, SAMtools markdup, FastDup) and reference-free tools (TELSVirus, pbmarkdup, FASTX Collapser, CD-HIT-DUP, seqkit rmdup, BBTools Clumpify, TrieDedup, Fastq-dupaway), and on real samples: a PRRSV serum dilution series and 144 swine oral fluid samples. In summary (details and numbers in the paper):
 
-We benchmarked Duplo on simulated long-read bait-capture libraries with known duplicate relationships, against coordinate-based tools (Picard MarkDuplicates, SAMtools markdup, FastDup), reference-free tools (TELSVirus, pbmarkdup, FASTX Collapser, CD-HIT-DUP, seqkit rmdup, BBTools Clumpify, TrieDedup, Fastq-dupaway), and on a PRRSV serum dilution series. Results are reported in the paper.
+- On simulated nanopore libraries, Duplo nearly matched the coordinate-based tools when they were given the complete reference, outperformed them when the reference lacked the sequenced genomes (except among near-identical source reads), and far outperformed the other reference-free tools.
+- On the real samples, it preserved genome coverage and kept 94-99.9% of virus detections, depending on the read support required for a detection.
+- Without a reference, its consensus sequences, 12 times fewer than the reads they replace, can be searched directly; on the oral samples this matched viral genomes absent from the capture panel.
+- It deduplicated over two million reads in under five hours on a single node.
 
 The benchmark code is in `experiments/`, with a README per experiment:
 
 - `experiments/synthetic/`: simulated libraries with known duplicates, full-sample benchmark and parent-similarity gradient
 - `experiments/titrations/`: the serum dilution series
-- `experiments/haplotypes/`: haplotype reconstruction before and after deduplication
+- `experiments/haplotypes/`: haplotype reconstruction before and after deduplication (not reported in the current manuscript)
 - `experiments/common/`: target selection and abundance profiles shared by the real-data experiments
 
 ## Where can I read more about Duplo?
 
-<!-- TODO: add the citation and link once the paper is published or on a preprint server. -->
-
-Clark CR, Bravo JE, Noyes N, Boucher C. *Duplo: A Reference-Free Long-Read Deduplication Pipeline for Metagenomics.* In preparation.
+Clark CR, Bravo JE, Noyes N, Boucher C. *Duplo: Reference-Free Deduplication for Long Reads.* In preparation. Citation metadata are in [`CITATION.cff`](CITATION.cff); the journal reference and DOI will be added on publication.
 
 Duplo builds on the deduplication approach of TELSeq [1] and TELSVirus [2].
 

@@ -35,7 +35,7 @@ reads_for() {  # <arm> <apr> <bc>
         duplo)      echo "results/titrations/$2/$3_dedup.fastq.gz" ;;
         subsample_s1|subsample_s2|subsample_s3) echo "results/titrations_subsample/seed${1#subsample_s}/$2/$3_dedup.fastq.gz" ;;
         telsvirus)  echo "results/titrations/tls/$rep/$3_dedup.fastq.gz" ;;
-        picard|samtools|pbmarkdup) echo "results/experiments/titrations/$2/$1/$3_dedup.fastq.gz" ;;
+        picard|samtools|pbmarkdup|fastdup) echo "results/experiments/titrations/$2/$1/$3_dedup.fastq.gz" ;;
         picard_sub|samtools_sub|telsvirus_sub|pbmarkdup_sub) echo "results/titrations_toolsub/${1%_sub}/$2/$3_dedup.fastq.gz" ;;
     esac
 }

@@ -89,7 +89,7 @@ FACET_REF = {"Duplo": ("#2a78d6", "o"), "TLS": ("#1baf7a", "v"), "pbmarkdup": ("
 FACET_COORD = [("Picard", "s", "Picard MarkDuplicates"), ("samtools", "^", "SAMtools markdup"),
                ("FastDup", "p", "FastDup")]
 COORD_RED = "#e34948"
-ROWS = [(" (viral+host)", "Complete reference"), (" (sources removed)", "Source genomes removed")]
+ROWS = [(" (viral+host)", "Complete viral database"), (" (sources removed)", "Reduced viral database")]
 
 
 MS_SCALE = {"^": 1.3, "v": 1.3, "p": 1.2, "D": 0.85}

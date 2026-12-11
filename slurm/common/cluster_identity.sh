@@ -12,7 +12,7 @@
 # experiments/common/cluster_identity.py). Every sample with both a Duplo clusters.json and a Picard BAM,
 # split into four chunks run side by side, then pooled.
 # Output: results/cluster_identity/oral/part{0..3}/groups.tsv and summary.txt
-#   sbatch -A boucher --qos=boucher slurm/common/cluster_identity.sh
+#   sbatch slurm/common/cluster_identity.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"

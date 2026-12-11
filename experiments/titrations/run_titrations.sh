@@ -197,7 +197,7 @@ done
 if [[ ",$TOOLS," == *",picard,"* ]] && ! command -v picard >/dev/null; then
     die "picard not on PATH but requested in --tools"
 fi
-if [[ ",$TOOLS," == *",fastdup,"* ]] && ! command -v fastdup >/dev/null; then
+if [[ ",$TOOLS," == *",fastdup,"* ]] && ! command -v "${FASTDUP_BIN:-fastdup}" >/dev/null; then
     die "fastdup not on PATH but requested in --tools"
 fi
 
@@ -338,7 +338,10 @@ markdup_fastq() {
                 M="$wd/${s}.picard_metrics.txt" >/dev/null 2>&1 || return 1
             ;;
         fastdup)
-            fastdup --input "$sorted" --output "$marked" \
+            # FastDup 1.0 can hang after marking, while writing the unmapped tail of a BAM (oral sample
+            # SRR28475780, 2026-12-03: output complete up to the 8,894th unmapped read, then an endless
+            # "write 0 reads to output" loop). A time limit turns such a hang into a FAILED sample.
+            timeout "${FASTDUP_TIMEOUT:-3600}" "${FASTDUP_BIN:-fastdup}" --input "$sorted" --output "$marked" \
                 --metrics "$wd/${s}.fastdup_metrics.txt" --num-threads "$THREADS" \
                 >/dev/null 2>&1 || return 1
             ;;
@@ -448,9 +451,19 @@ baseline_fastq() {
 # ---------------------------------------------------------------------------
 IFS=',' read -ra TOOL_LIST <<< "$TOOLS"
 MERGED="$OUTDIR/titrations.tsv"
-: > "$MERGED.parts"
+# WORKER_SAMPLES (comma list of titration points; added 2026-12-03 for the oral FastDup arm): run only
+# those points through the requested tools' per-point steps (deduplication, host/viral chain, target
+# statistics), skip the pre-dedup phase and every shared table (parts files, per-replicate stats,
+# metrics_long.tsv, titrations.tsv), and exit. Several workers can then share one --outdir; a normal run
+# afterwards finds their per-point outputs cached and builds the tables.
+WORKER_SAMPLES="${WORKER_SAMPLES:-}"
 TARGETS_PARTS="$OUTDIR/targets.parts"
-[ "$TARGET_STATS" = 1 ] && : > "$TARGETS_PARTS"
+if [ -n "$WORKER_SAMPLES" ]; then
+    TARGETS_PARTS="$(mktemp)"
+else
+    : > "$MERGED.parts"
+    [ "$TARGET_STATS" = 1 ] && : > "$TARGETS_PARTS"
+fi
 
 # Long-form results, written a slice at a time. A (tool, replicate) slice is final the moment
 # that tool finishes that replicate, so it is emitted there rather than at the end of the run --
@@ -486,6 +499,13 @@ for ddir in "${DUPLO_DIRS[@]}"; do
                         | sed 's/_trimmed\.fastq\.gz$//' | sort)
     [ ${#TITR[@]} -gt 0 ] || { log "  no *_trimmed.fastq.gz in $ddir - skipping"; continue; }
 
+    if [ -n "$WORKER_SAMPLES" ]; then
+        KEEP=(); for s in "${TITR[@]}"; do case ",$WORKER_SAMPLES," in *",$s,"*) KEEP+=("$s") ;; esac; done
+        TITR=("${KEEP[@]}")
+        SAMPLES+=("$sample"); SAMPLE_DIR["$sample"]="$ddir"; SAMPLE_TITR["$sample"]="${TITR[*]}"
+        log "=== [worker] $sample: ${TITR[*]}"
+        continue
+    fi
     SAMPLES+=("$sample"); SAMPLE_DIR["$sample"]="$ddir"; SAMPLE_TITR["$sample"]="${TITR[*]}"
     log "=== [pre-dedup] $sample  (${#TITR[@]} titration points: ${TITR[*]})"
 
@@ -572,6 +592,7 @@ for tool in $TOOL_ORDER; do
             host_viral_chain "$dfq" "$twd" "$s" "" || log "      $s FAILED ($tool)"
             [ "$TARGET_STATS" = 1 ] && target_stats "$dfq" "$sample" "$tool" "$s"
         done
+        [ -n "$WORKER_SAMPLES" ] && continue      # worker: no shared tables
         python3 "$HERE/samtools_idxstats.py" -i "$twd"/*_remove_host_samtools.idxstats \
             -o "$swd/${tool}_host_removal_stats.tsv" 2>/dev/null \
             || { log "  $tool host stats merge FAILED ($sample)"; continue; }
@@ -595,6 +616,10 @@ for tool in $TOOL_ORDER; do
         log "  [$tool] $sample -> $METRICS_TSV"
     done
 done
+
+if [ -n "$WORKER_SAMPLES" ]; then
+    rm -f "$TARGETS_PARTS"; log "worker done"; exit 0
+fi
 
 for sample in "${SAMPLES[@]}"; do
     swd="$OUTDIR/$sample"

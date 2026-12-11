@@ -83,14 +83,15 @@ Paper Sections 2.5 and 5.8, Table 3. Run after the serum jobs.
 
 ## Oral fluid samples (`oral/`)
 
-Paper Sections 2.4 and 5.6, Table 2, Supplementary Table S28.
+Paper Sections 2.3 and 5.4, Table 2, Supplementary Table S27.
 
 | Order | Script | Produces |
 |---|---|---|
 | 1 | `duplo.sh` | Duplo, delta = 0.175: `results/oral_samples/` |
 | 1 | `telsvirus.sh` | TELSVirus through deduplication; resubmit to resume |
-| 2 | `rel_abundances.sh` | every arm's alignments, per-target statistics and abundance profiles (Table 2) |
-| 3 | `detection_support.sh` | detections under stricter criteria (Table S28) |
+| 2 | `rel_abundances.sh` | every arm's alignments, per-target statistics and abundance profiles by TELSVirus database name (input of `species.sh`) |
+| 3 | `detection_support.sh` | detections under stricter criteria, viruses as TELSVirus database names |
+| 3 | `species.sh` | viruses counted as NCBI species, as the paper reports them: the accession-to-species map (`ncbi_species_map.py`), abundance profiles and Table 2 rows (`results/experiments/oral/species/oral_detection_vs_removal_table.tsv`), and Table S27 (`species/detection_support/`) |
 
 ## Reads only Duplo deduplicates (`common/`, Table 3)
 
@@ -160,7 +161,7 @@ existing library: RAmpSim cannot be seeded, so a regenerated library would diffe
 
 ## Not in the current manuscript
 
-Kept for the record; their results are not reported in the manuscript as of 2026-11-16. The haplotype
+Kept for the record; their results are not reported in the manuscript as of 2026-11-29. The haplotype
 analyses (RVHaplo) were removed from it on 2026-11-13, so this also covers `haplotypes/rvhaplo*.sh`,
 `haplotypes/haplotype_support.sh`, `synthetic/minor_rvhaplo.sh`, `crop0_ablation.sh`,
 `depth_control.sh`, `devider_hiv_*.sh` and `ground_truth_score.sh` above.
@@ -170,4 +171,11 @@ analyses (RVHaplo) were removed from it on 2026-11-13, so this also covers `hapl
 | `haplotypes/oral_haplotypes.sh`, `oral_sizematched.sh`, `oral_lar_cluster.sh`, `oral_resample.sh` | RVHaplo on oral samples after Duplo and TELSVirus: size-matched control, minimum cluster size, reproducibility and resampling |
 | `haplotypes/oral_degraded.sh`, `synthetic/degraded_haplotypes.sh` | coordinate-based tools on degraded panels or references, then RVHaplo |
 | `synthetic/crop0_full1m.sh`, `crop0_gradient.sh`, `crop0_gradient_rerun.sh` | Duplo with `crop_len=0` on the main benchmark and the gradient |
+| `synthetic/crop0_full1m_tls.sh <seed>`, `crop0_gradient_tls.sh chain chain_ext` | the same for TELSVirus (needs `telsvirus_crop0.patch`), rescored with both tools at crop 0; run after the Duplo jobs |
+| `synthetic/crop0_consensus_accuracy.sh` | simulated consensus accuracy on Duplo's crop-0 clusters; after `crop0_full1m.sh` |
+| `synthetic/crop0_mixed_strands.sh` | the strand test with `crop_len=0`; after `mixed_strands.sh` and `mixed_strands_tels_pbmd.sh` |
+| `synthetic/b3_rescore_full.sh <seed>`, `b3_rescore_gradient.sh chain chain_ext` | B-cubed rescoring of the main benchmark and the gradient (nothing rerun but one alignment); needs `ARCHIVE_DIR` |
+| `synthetic/tune_duplo.sh` (array 0-74), `tune_telsvirus.sh` (array 0-11), `tune_baselines.sh` | per-accuracy threshold tuning on a development library (`experiments/synthetic/TUNING_PLAN.md`); `<seed>` names the library |
+| `serum/clip_check.sh` | how much of each serum read and consensus is soft-clipped against MN073106.1, and what the clipped ends are |
+| `serum/consensus_vs_members_ed.sh` (array 0-26) | the serum consensus check scored by one minus normalized edit distance instead of BLAST identity |
 | `common/cluster_identity.sh`, `cluster_identity_tools.sh` | within-cluster identity of Duplo's clusters and of Picard's and SAMtools' duplicate groups (oral) |

@@ -1,16 +1,11 @@
 #!/bin/bash
 #SBATCH --job-name=crop0_full1m_tls
-#SBATCH --account=boucher
-#SBATCH --qos=boucher-b
-#SBATCH --partition=hpg-default
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=128gb
 #SBATCH --tmp=100G
 #SBATCH --time=4-00:00:00
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=cclark9@ufl.edu
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Crop ablation on the main comparison, TELSVirus arm (main-text Figure 2 with crop_len=0 for both Duplo

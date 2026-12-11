@@ -22,12 +22,13 @@ import matplotlib.pyplot as plt
 
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 # tool -> (label, colour, marker, linestyle), in legend order; the same encoding as the
-# gradient figure (plot_gradient_simple.py): Duplo blue circles, coordinate-based tools orange
-# squares, TELSVirus green triangles, pbmarkdup yellow diamonds.
+# gradient figure (plot_gradient_simple.py): Duplo blue circles, reference-based tools red
+# (Picard squares, SAMtools triangles), TELSVirus green triangles, pbmarkdup yellow diamonds.
 STYLE = {
     "duplo": ("Duplo", "#2a78d6", "o", "-"),
-    "picard": ("Picard MarkDuplicates", "#eb6834", "s", "--"),
-    "samtools": ("SAMtools markdup", "#f4a582", "s", "-."),
+    "picard": ("MarkDuplicates", "#e34948", "s", "--"),
+    "samtools": ("markdup", "#e34948", "^", "-."),
+    "fastdup": ("FastDup", "#e34948", "p", ":"),
     "telsvirus": ("TELSVirus", "#1baf7a", "^", "-."),
     "pbmarkdup": ("pbmarkdup", "#eda100", "D", ":"),
 }
@@ -67,10 +68,32 @@ def load(path):
     return sorted(rows.values())
 
 
+def load_nested(root, tool, seeds=("s2026", "s2027", "s2028")):
+    """Nested design (results/runtime_bench_nested, 2026-11-29): s<seed>/g<group>/<tool>/time.tsv per seed.
+    Returns sizes finished on every seed: [(reads, mean h, min h, max h, mean GB, min GB, max GB)]."""
+    import glob
+    per = {}
+    for sd in seeds:
+        for p in glob.glob(os.path.join(root, sd, "g*", tool, "time.tsv")):
+            for reads, h, gb in load(p):
+                per.setdefault(reads, {})[sd] = (h, gb)
+    out = []
+    for reads in sorted(per):
+        v = per[reads]
+        if len(v) < len(seeds):
+            continue
+        hs = [x[0] for x in v.values()]; gs = [x[1] for x in v.values()]
+        out.append((reads, sum(hs) / len(hs), min(hs), max(hs), sum(gs) / len(gs), min(gs), max(gs)))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bench", required=True)
+    ap.add_argument("--nested", action="store_true",
+                    help="--bench is the nested root: mean over the seeds, min-max band, sizes all seeds finished")
     ap.add_argument("--tools", default="duplo,telsvirus")
+    ap.add_argument("--max-reads", type=int, default=0, help="leave out sizes above this many reads (--nested)")
     ap.add_argument("--out", required=True, help="output prefix (.png and .pdf)")
     a = ap.parse_args()
 
@@ -80,17 +103,28 @@ def main():
     order = [t for t in STYLE if t in a.tools.split(",")] + \
             [t for t in a.tools.split(",") if t not in STYLE]
     for tool in order:
-        p = os.path.join(a.bench, tool, "time.tsv")
-        if not os.path.exists(p):
-            continue
-        rows = load(p)
-        if not rows:
-            continue
         lab, col, mk, ls = STYLE.get(tool, (tool, INK2, "o", "-"))
-        x = [r[0] for r in rows]
-        for ax, y in zip(axes, ([r[1] for r in rows], [r[2] for r in rows])):
-            ax.plot(x, y, color=col, marker=mk, ms=4.5, lw=2, ls=ls, label=lab,
-                    markeredgecolor="white", markeredgewidth=0.6)
+        if a.nested:
+            nrows = [r for r in load_nested(a.bench, tool) if not a.max_reads or r[0] <= a.max_reads]
+            if not nrows:
+                continue
+            x = [r[0] for r in nrows]
+            for ax, (i, lo, hi) in zip(axes, ((1, 2, 3), (4, 5, 6))):
+                ax.fill_between(x, [r[lo] for r in nrows], [r[hi] for r in nrows], color=col, alpha=0.15, lw=0)
+                ax.plot(x, [r[i] for r in nrows], color=col, marker=mk, ms=4.5, lw=2, ls=ls, label=lab,
+                        markeredgecolor="white", markeredgewidth=0.6)
+            rows = [(r[0], r[1], r[4]) for r in nrows]
+        else:
+            p = os.path.join(a.bench, tool, "time.tsv")
+            if not os.path.exists(p):
+                continue
+            rows = load(p)
+            if not rows:
+                continue
+            x = [r[0] for r in rows]
+            for ax, y in zip(axes, ([r[1] for r in rows], [r[2] for r in rows])):
+                ax.plot(x, y, color=col, marker=mk, ms=4.5, lw=2, ls=ls, label=lab,
+                        markeredgecolor="white", markeredgewidth=0.6)
         print(f"{tool}: {len(rows)} sizes, largest {x[-1]:,} reads: "
               f"{rows[-1][1]:.2f} h, {rows[-1][2]:.1f} GB")
     for ax, title, ylab in zip(axes, ("Wall time", "Peak resident memory"),

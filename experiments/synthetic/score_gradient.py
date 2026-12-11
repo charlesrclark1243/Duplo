@@ -174,6 +174,23 @@ def b3_level(clusters, fam, size):
     return P, R, (2 * P * R / (P + R) if N and P + R else 0.0)
 
 
+def dup_class_level(clusters, fam, size):
+    """Duplicate classification over reads (added 2026-12-01; as in score_full_1m.dup_class_level).
+
+    A read is a duplicate if its DNA fragment produced two or more reads, and is called one if the
+    method places it in a group of two or more; no read is set aside as the one retained.
+    """
+    called = set()
+    for m in clusters or []:
+        if len(m) >= 2:
+            called.update(x for x in m if x in fam)
+    pos = {r for r, f in fam.items() if size[f] >= 2}
+    TP = len(called & pos); FP = len(called - pos); FN = len(pos - called)
+    P = TP / (TP + FP) if TP + FP else float("nan")
+    R = TP / (TP + FN) if TP + FN else 0.0
+    return P, R, (2 * TP / (2 * TP + FP + FN) if 2 * TP + FP + FN else 0.0)
+
+
 def first_existing(paths):
     for p in paths:
         if os.path.exists(p) and os.path.getsize(p) > 0:
@@ -239,6 +256,7 @@ def main():
             def emit_groups(tool, cl):   # pairwise and B-cubed from the same grouping
                 emit(tool, "pair", *pair_level(cl, fam, size))
                 emit(tool, "b3", *b3_level(cl, fam, size))
+                emit(tool, "dup", *dup_class_level(cl, fam, size))
             # read-level marked sets
             marks = {}
             d2c_dup = os.path.join(d2c_root, f"sweep_{tag}{lbl}", f"{acc}_dup_reads.fastq.gz")

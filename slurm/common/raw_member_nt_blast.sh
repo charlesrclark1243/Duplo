@@ -7,15 +7,13 @@
 #SBATCH --time=24:00:00
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=cclark9@ufl.edu
 # Raw-read control for the core_nt search of Duplo's off-panel clusters (main-text Section 2.4.1;
 # plan: results/duplo_only/oral/raw_blast/PLAN.md). Searches query chunks with exactly the command of
 # slurm/common/duplo_only_nt_blast.sh, one array task per chunk:
 #   raw member reads (experiments/common/raw_member_queries.py extract), 46 chunks:
-#     sbatch -A boucher --qos=boucher-b -p hpg-default --array=0-45 slurm/common/raw_member_nt_blast.sh
+#     sbatch --array=0-45 slurm/common/raw_member_nt_blast.sh
 #   the same 25 samples' consensus queries, rerun alone for a matched run time, 7 chunks:
-#     sbatch -A boucher --qos=boucher-b -p hpg-default --array=0-6 --job-name=consensus_subset_nt_blast \
+#     sbatch --array=0-6 --job-name=consensus_subset_nt_blast \
 #       --export=ALL,SET=consensus slurm/common/raw_member_nt_blast.sh
 # Output: results/duplo_only/oral/raw_blast/chunk<NNN>.tsv (SET=raw, default) or
 #         results/duplo_only/oral/raw_blast/consensus/chunk<NNN>.tsv (SET=consensus)

@@ -1,16 +1,11 @@
 #!/bin/bash
 #SBATCH --job-name=crop0_gradient_rerun
-#SBATCH --account=boucher
-#SBATCH --qos=boucher-b
-#SBATCH --partition=hpg-default
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64gb
 #SBATCH --tmp=100G
 #SBATCH --time=2-00:00:00
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=cclark9@ufl.edu
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Reruns only the FAILED runs of crop0_gradient.sh (results/heldout/s2026/crop0/<gradient>/runs_<setting>.txt),

@@ -2,15 +2,16 @@
 """Real-data counterpart of main-text Figure 4: each Duplo consensus in the serum dilution series
 against the reads of its own cluster, both aligned to the PRRSV reference MN073106.1.
 
-Input: results/consensus_vs_members/<titration>_<barcode>_per_cluster.tsv
-(experiments/haplotypes/consensus_vs_members.py; one row per cluster whose consensus and at least
+Input: results/consensus_vs_members_ed/<titration>_<barcode>_per_cluster.tsv
+(experiments/haplotypes/consensus_vs_members_ed.py, identity = 1 - edit distance / sequence length,
+the paper's Equation 2, as for the simulated data; slurm/serum/consensus_vs_members_ed.sh; one row per cluster whose consensus and at least
 one member aligned). One panel per replicate (apr03, apr07, apr15 = replicates 1-3), pooled over its
 dilution points. As in Figure 4, an equal seeded sample per size class (2, 3-5, 6-20, >20 reads) is
 drawn, so large clusters are over-represented relative to the libraries; the printed summary uses
 every cluster.
 
-  plot_serum_consensus.py [--per-cluster-dir results/consensus_vs_members]
-      [--out paper/hpg/figures/serum_consensus_vs_members] [--per-bin 5000] [--seed 2026]
+  plot_serum_consensus.py [--per-cluster-dir results/consensus_vs_members_ed]
+      --out <Overleaf clone>/figures/serum_consensus_vs_members [--per-bin 5000] [--seed 2026]
 """
 import argparse
 import glob
@@ -19,6 +20,7 @@ import os
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
 
@@ -26,9 +28,10 @@ SIZE_BINS = ["2", "3-5", "6-20", ">20"]
 # Ordinal blue ramp of Figure 4 (experiments/consensus_accuracy/consensus_accuracy_v3.py),
 # validated there with validate_palette.js --ordinal.
 COLORS = dict(zip(SIZE_BINS, ["#86b6ef", "#3987e5", "#1c5cab", "#0d366b"]))
-REPLICATES = {"apr03": "Replicate 1", "apr07": "Replicate 2", "apr15": "Replicate 3"}
-LO = 0.7
-INK, INK2, GRID = "#1a1a1a", "#4d4d4d", "#e3e3e3"
+REPLICATES = {"apr03": "dilutions-1-1 to dilutions-1-9", "apr07": "dilutions-2-1 to dilutions-2-9",
+              "apr15": "dilutions-3-1 to dilutions-3-9"}   # dataset names (2026-12-05)
+LO = 0.5  # Equation 2 counts unaligned read ends, so identities run lower than BLAST identity
+INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"   # as Figure 4 (plot_gradient_simple.py)
 
 
 def load(d):
@@ -63,48 +66,50 @@ def sample(df, per_bin, seed):
 
 
 def plot(s, out):
+    """Laid out exactly as main-text Figure 4 (plot_compound_gradient_consensus.py fig_b_only, 2026-12-02):
+    7.0 x 2.85 in, same fonts, colors, spines, point size and legend row below the panels."""
+    plt.rcParams.update({"font.size": 8, "axes.edgecolor": INK2, "axes.labelcolor": INK,
+                         "xtick.color": INK2, "ytick.color": INK2})
     titr = [t for t in REPLICATES if t in set(s["titration"])]
-    fig, axes = plt.subplots(1, len(titr), figsize=(4.2 * len(titr), 4.4), sharex=True, sharey=True,
-                             facecolor="white")
-    axes = np.atleast_1d(axes)
+    fig = plt.figure(figsize=(7.0, 2.85))
+    gs = fig.add_gridspec(2, len(titr), height_ratios=[1, 0.13], hspace=0.55, wspace=0.16)
+    axes = [fig.add_subplot(gs[0, c]) for c in range(len(titr))]
+    for ax in axes[1:]:
+        ax.sharey(axes[0]); ax.tick_params(labelleft=False)
     hidden = 0
-    for ax, t in zip(axes, titr):
+    for ci, (ax, t) in enumerate(zip(axes, titr)):
         sub = s[s["titration"] == t]
         hidden += ((sub["cons_identity"] < LO) | (sub["mean_member_identity"] < LO)).sum()
-        ax.set_facecolor("white")
-        ax.plot([LO, 1], [LO, 1], color=INK2, lw=1, ls="--", zorder=1)
+        ax.plot([LO, 1], [LO, 1], color=INK2, lw=0.9, ls="--", zorder=1)
         for b in SIZE_BINS:
             p = sub[sub["size_bin"] == b]
-            ax.scatter(p["mean_member_identity"], p["cons_identity"], s=3, alpha=0.35,
-                       color=COLORS[b], edgecolors="none", label=f"{b} reads", zorder=2,
-                       rasterized=True)
-        ax.set_title(REPLICATES[t], color=INK, fontsize=12)
+            ax.scatter(p["mean_member_identity"], p["cons_identity"], s=1.0, alpha=0.30,
+                       color=COLORS[b], edgecolors="none", rasterized=True, zorder=2)
+        ax.set_title(REPLICATES[t], fontsize=8.5, color=INK)
         ax.set_xlim(LO, 1.0)
         ax.set_ylim(LO, 1.0)
-        ax.set_xticks([0.7, 0.8, 0.9, 1.0])
+        ax.set_xticks([0.5, 0.6, 0.7, 0.8, 0.9, 1.0])
+        ax.set_yticks([0.5, 0.6, 0.7, 0.8, 0.9, 1.0])
         ax.set_aspect("equal")
-        ax.set_xlabel("Mean member identity to MN073106.1", color=INK)
-        ax.grid(color=GRID, lw=0.6, zorder=0)
-        ax.tick_params(colors=INK2)
-        for sp in ax.spines.values():
-            sp.set_color("#8c8c8c")
-    axes[0].set_ylabel("Consensus identity to MN073106.1", color=INK)
-    leg = axes[-1].legend(loc="lower right", markerscale=5, frameon=True, title="Cluster size",
-                          fontsize=9, title_fontsize=9)
-    leg.get_frame().set_edgecolor(GRID)
-    for h in leg.legend_handles:
-        h.set_alpha(1)
-    fig.tight_layout()
+        ax.set_xlabel("Mean read identity to MN073106.1", fontsize=7.3)
+        if ci == 0:
+            ax.set_ylabel("Consensus identity to MN073106.1")
+        ax.grid(color=GRID, lw=0.6)
+        ax.spines[["top", "right"]].set_visible(False)
+    leg = fig.add_subplot(gs[1, :]); leg.axis("off")
+    hb = [Line2D([], [], ls="none", label="Reads in duplicate group:")]
+    hb += [Line2D([], [], ls="none", marker="o", ms=5, color=COLORS[b], label=f"{b} reads") for b in SIZE_BINS]
+    leg.legend(handles=hb, loc="center", ncol=5, frameon=False, fontsize=7.5, handletextpad=0.3, columnspacing=1.5)
     for ext in ("png", "pdf"):
-        fig.savefig(f"{out}.{ext}", dpi=300, facecolor="white")
+        fig.savefig(f"{out}.{ext}", dpi=300, bbox_inches="tight")
     print(f"sampled {len(s):,} clusters; {hidden} sampled points lie below {LO} and are not shown")
     print(f"wrote {out}.png and {out}.pdf")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--per-cluster-dir", default="results/consensus_vs_members")
-    ap.add_argument("--out", default="paper/hpg/figures/serum_consensus_vs_members")
+    ap.add_argument("--per-cluster-dir", default="results/consensus_vs_members_ed")
+    ap.add_argument("--out", required=True, help="output prefix, e.g. <Overleaf clone>/figures/serum_consensus_vs_members")
     ap.add_argument("--per-bin", type=int, default=5000, help="clusters sampled per size class and replicate")
     ap.add_argument("--seed", type=int, default=2026)
     a = ap.parse_args()

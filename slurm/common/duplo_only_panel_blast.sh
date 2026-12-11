@@ -14,7 +14,7 @@
 # genome, and minimap2 map-ont did not align its reads), then summarized.
 # Run "duplo_only_panel_blast.py extract" first (writes the query chunks).
 # Output: results/duplo_only/oral/panel_blast/blast/chunk<NNN>.tsv, panel_hits.tsv, summary.txt
-#   sbatch -A boucher --qos=boucher slurm/common/duplo_only_panel_blast.sh
+#   sbatch slurm/common/duplo_only_panel_blast.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"

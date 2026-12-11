@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+message: "If you use Duplo, please cite the paper below."
+title: "Duplo: Reference-Free Deduplication for Long Reads"
+type: software
+authors:
+  - family-names: Clark
+    given-names: Charles R.
+    affiliation: University of Florida
+  - family-names: Bravo
+    given-names: Jonathan E.
+    affiliation: University of Florida
+  - family-names: Noyes
+    given-names: Noelle
+    affiliation: "University of Minnesota, Twin Cities"
+  - family-names: Boucher
+    given-names: Christina
+    affiliation: University of Florida
+repository-code: "https://github.com/charlesrclark1243/Duplo"
+license: GPL-3.0-only
+keywords:
+  - deduplication
+  - PCR duplicates
+  - long reads
+  - target enrichment
+  - metagenomics
+  - reference-free
+  - UMI-free
+preferred-citation:
+  type: article
+  title: "Duplo: Reference-Free Deduplication for Long Reads"
+  status: in-preparation
+  authors:
+    - family-names: Clark
+      given-names: Charles R.
+    - family-names: Bravo
+      given-names: Jonathan E.
+    - family-names: Noyes
+      given-names: Noelle
+    - family-names: Boucher
+      given-names: Christina

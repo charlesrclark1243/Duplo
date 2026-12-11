@@ -77,6 +77,27 @@ def pair_level(clusters, fam, size, keep):
     return P, R, (2 * TP / (2 * TP + FP + FN) if 2 * TP + FP + FN else 0.0)
 
 
+def dup_class_level(clusters, fam, size, keep):
+    """Duplicate classification over reads (added 2026-12-01, user's definition).
+
+    For each in-scope read: is it a duplicate (its DNA fragment produced two or more in-scope
+    reads), and did the method call it one (place it in an output group of two or more reads)?
+    No read is set aside as the one to retain: every member of a true duplicate set is a positive,
+    and every member of a predicted group, its representative or consensus included, is a call.
+    A group's size is its full size, so a read grouped only with out-of-scope reads is still called.
+    Merging the reads of two duplicate sets costs nothing here; the pairwise metrics measure that.
+    """
+    called = set()
+    for m in clusters or []:
+        if len(m) >= 2:
+            called.update(x for x in m if x in fam and keep(x))
+    pos = {r for r in fam if keep(r) and size[fam[r]] >= 2}
+    TP = len(called & pos); FP = len(called - pos); FN = len(pos - called)
+    P = TP / (TP + FP) if TP + FP else float("nan")
+    R = TP / (TP + FN) if TP + FN else 0.0
+    return P, R, (2 * TP / (2 * TP + FP + FN) if 2 * TP + FP + FN else 0.0)
+
+
 def b3_level(clusters, fam, size, keep):
     """B-cubed (Bagga & Baldwin 1998) precision, recall, F1 over reads (added 2026-11-17).
 
