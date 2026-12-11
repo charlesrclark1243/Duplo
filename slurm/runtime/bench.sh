@@ -11,9 +11,11 @@
 # every subsample of prep.sh (2^7 to 2^21 reads, smallest first), with the settings of the serum runs:
 #   duplo      Duplo, serum config (config/titrations/apr15.yaml, seq_edit_frac 0.175)
 #   telsvirus  TELSVirus through deduplication, its serum config (config/telsvirus/titrations/apr15.yaml)
-#   picard / samtools  minimap2 -ax map-ont to the PRRSV panel, sort, mark, drop flagged records,
+#   picard / samtools / fastdup  minimap2 -ax map-ont to the PRRSV panel, sort, mark, drop flagged records,
 #              back to FASTQ (the commands of run_titrations.sh; alignment is part of their cost)
 #   pbmarkdup  pbmarkdup <reads> <out> --clobber -j 32
+#   fastdup    added 2026-12-03; FastDup can hang after marking (see run_titrations.sh), so it runs under
+#              timeout ${FASTDUP_TIMEOUT:-14400} s and a hang is recorded as a failed size
 # Each size is its own srun step (k07 ... k21), so sacct reports its Elapsed and MaxRSS (sampled
 # every second); /usr/bin/time and the step cgroup's high-water mark are recorded too.
 # Output: results/runtime_bench/<tool>/ (time.tsv, sacct.tsv).
@@ -21,7 +23,7 @@
 #   NCBI_EMAIL=you@example.org sbatch --job-name=runtime_bench_telsvirus slurm/runtime/bench.sh telsvirus
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
-TOOL="${1:?usage: sbatch slurm/runtime/bench.sh <duplo|telsvirus|picard|samtools|pbmarkdup>}"
+TOOL="${1:?usage: sbatch slurm/runtime/bench.sh <duplo|telsvirus|picard|samtools|fastdup|pbmarkdup>}"
 D=$DUPLO_REPO
 B="${BENCH_DIR:-$D/results/runtime_bench}"; case $B in /*) ;; *) B=$D/$B ;; esac
 KS="${BENCH_KS:-07 08 09 10 11 12 13 14 15 16 17 18 19 20 21}"
@@ -33,7 +35,7 @@ printf 'tool\tk\treads\twall_s\ttime_maxrss_kb\texit\tcgroup_peak_bytes\n' > "$T
 case $TOOL in
     duplo) activate "$DUPLO_ENV" ;;
     telsvirus) [ -n "$NCBI_EMAIL" ] || die "set NCBI_EMAIL"; check_telsvirus_barcodes; activate "$DUPLO_ENV" ;;
-    picard|samtools|pbmarkdup) activate "$BENCH_ENV" ;;
+    picard|samtools|fastdup|pbmarkdup) activate "$BENCH_ENV" ;;
     *) die "unknown tool $TOOL" ;;
 esac
 run_one() {  # <k> <reads dir> <reads file>
@@ -49,11 +51,15 @@ run_one() {  # <k> <reads dir> <reads file>
                 --configfile "$D/config/telsvirus/titrations/apr15.yaml" \
                 --config reads="$rd" run_id=k$k output="$OUT/" email="$NCBI_EMAIL" --cores $T --until deduplicate \
                 --resources blat_slots=1 --set-resources blat_clustered_reads:blat_slots=1 ;;
-        picard|samtools)
+        picard|samtools|fastdup)
             minimap2 -ax map-ont -R "@RG\tID:k$k\tSM:k$k\tPL:ONT" -t $T "$D/resources/all_prrsv.genomes.fna" "$fq" 2>/dev/null \
                 | samtools sort -@ $T -o "$wd/sorted.bam" - && samtools index "$wd/sorted.bam" || return 1
-            if [ $TOOL = picard ]; then picard MarkDuplicates I="$wd/sorted.bam" O="$wd/marked.bam" M="$wd/metrics.txt" || return 1
-            else samtools markdup "$wd/sorted.bam" "$wd/marked.bam" || return 1; fi
+            case $TOOL in
+                picard) picard MarkDuplicates I="$wd/sorted.bam" O="$wd/marked.bam" M="$wd/metrics.txt" || return 1 ;;
+                fastdup) timeout "${FASTDUP_TIMEOUT:-14400}" "${FASTDUP_BIN:-fastdup}" --input "$wd/sorted.bam" --output "$wd/marked.bam" \
+                             --metrics "$wd/metrics.txt" --num-threads $T || return 1 ;;
+                *) samtools markdup "$wd/sorted.bam" "$wd/marked.bam" || return 1 ;;
+            esac
             samtools view -h -F 0x400 -b "$wd/marked.bam" | samtools fastq - 2>/dev/null | bgzip -@ $T -c > "$wd/dedup.fastq.gz" ;;
         pbmarkdup)
             pbmarkdup "$fq" "$wd/pbmd.fq.gz" --clobber -j $T ;;
