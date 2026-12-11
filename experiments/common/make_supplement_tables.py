@@ -71,7 +71,7 @@ ACC_HDR = r"0.9 & 0.95 & 0.99"   # dataset suffixes (enrich-viral-N-0.9 ...); no
 ACC_LABEL = {"acc090": "0.9", "acc095": "0.95", "acc099": "0.99"}
 NAMES = {  # SCORES method -> label, in table order
     "Duplo": r"\textbf{\ours}", "TLS-BLAT": "TELSVirus",
-    "picard": "Picard MarkDuplicates", "samtools": "SAMtools markdup", "FastDup": "FastDup",
+    "picard": "MarkDuplicates", "samtools": "markdup", "FastDup": "FastDup",   # R9 (2026-12-03): short names
     "pbmarkdup": r"pbmarkdup", "FASTX": "FASTX Collapser", "CD-HIT-DUP": "CD-HIT-DUP",
     "seqkit": r"seqkit rmdup", "Clumpify": "BBTools Clumpify", "Dedupe": "BBTools Dedupe", "TrieDedup": "TrieDedup",
     "dupaway": "Fastq-dupaway",
