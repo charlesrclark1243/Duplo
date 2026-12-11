@@ -131,7 +131,7 @@ for v in "${VLIST[@]}"; do
         # shellcheck disable=SC2046
         snakemake --profile "workflow/profiles/$PROFILE" --nolock --config \
             reads="$OUTDIR/reads" output="$OUTDIR/duplo/" run_id="$v" \
-            crop_len=37 \
+            crop_len="${CROP_LEN:-37}" \
             length_tol="$LENGTH_TOL" seq_jaccard_threshold="$SEQ_JACCARD" \
             seq_edit_frac="$SEQ_EDIT_FRAC" endpoint_ani_threshold="$ENDPOINT_ANI" \
             $(variant_config "$v") $EXTRA_CONFIG \

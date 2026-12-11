@@ -27,6 +27,10 @@ activate "$BENCH_ENV"
 LIB=$DATA_DIR/Synth_heldout_s2026
 OUT=$DUPLO_REPO/results/sensitivity/${SWEEP}_s2026
 BASE=(--baseline-from "$DUPLO_REPO/results/ablations/Synth_heldout_s2026/duplo/baseline")
+# Crop-0 rerun (2026-12-11): CROP_LEN=0 SENS_OUT_ROOT=results/sensitivity_crop0 ABL_BASELINE=results/ablations_crop0/s2026/duplo/baseline
+[ -n "${SENS_OUT_ROOT:-}" ] && OUT=$DUPLO_REPO/$SENS_OUT_ROOT/${SWEEP}_s2026
+[ -n "${ABL_BASELINE:-}" ] && BASE=(--baseline-from "$DUPLO_REPO/$ABL_BASELINE")
+log "crop_len=${CROP_LEN:-37} out=$OUT baseline=${BASE[*]}"
 case "$SWEEP" in
     delta)     RUNS=(--run d020 "seq_edit_frac=0.20" --run d025 "seq_edit_frac=0.25"
                      --run d035 "seq_edit_frac=0.35" --run d040 "seq_edit_frac=0.40") ;;

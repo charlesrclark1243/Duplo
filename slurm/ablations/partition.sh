@@ -22,6 +22,9 @@ cd "$DUPLO_REPO"
 activate "$BENCH_ENV"
 LIB=$DATA_DIR/Synth_heldout_s$SEED
 case "$SEED" in 2026) OUT=$DUPLO_REPO/results/ablations/Synth_heldout_s2026 ;; *) OUT=$DUPLO_REPO/results/ablations_s$SEED ;; esac
+# Crop-0 rerun (2026-12-11): CROP_LEN=0 ABL_OUT_ROOT=results/ablations_crop0 writes to $ABL_OUT_ROOT/s<seed>.
+[ -n "${ABL_OUT_ROOT:-}" ] && OUT=$DUPLO_REPO/$ABL_OUT_ROOT/s$SEED
+log "crop_len=${CROP_LEN:-37} out=$OUT"
 log "ablations HEAD: $(git rev-parse HEAD); cpp/workflow clean: $(git diff --quiet HEAD -- cpp workflow && echo yes || echo NO)"
 log "binary md5: $(md5sum < cpp/bin/duplo_similarity_cluster | cut -d' ' -f1)"
 # Build the Snakemake conda environments once up front, so a failure shows here, not as nine

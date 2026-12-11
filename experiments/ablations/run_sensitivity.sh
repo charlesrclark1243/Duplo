@@ -81,7 +81,7 @@ for i in "${!NAMES[@]}"; do
         done
         # shellcheck disable=SC2086
         snakemake --profile workflow/profiles/hpc --cores "$CORES" --nolock --config \
-            reads="$OUTDIR/reads" output="$OUTDIR/duplo/" run_id="$v" crop_len=37 \
+            reads="$OUTDIR/reads" output="$OUTDIR/duplo/" run_id="$v" crop_len="${CROP_LEN:-37}" \
             "${base[@]}" seq_partition=cc anchor_partition=leiden $cfg \
             -- "$target" > "$OUTDIR/${v}_${a}.snakemake.log" 2>&1
         rc=$?
