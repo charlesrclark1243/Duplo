@@ -26,7 +26,7 @@
 # Output root results/minor_haplotypes_degraded/ (data/ and mixed_strands/ link to minor_haplotypes/,
 # so score_rvhaplo.py --root results/minor_haplotypes_degraded scores the new arms on their own):
 #   rvhaplo/<arm>/<condition>_<acc>/;  refs/<divergence>_deg95.fa
-#   sbatch -A boucher --qos=boucher --array=0-83%1 slurm/synthetic/degraded_haplotypes.sh
+#   sbatch --array=0-83%1 slurm/synthetic/degraded_haplotypes.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"

@@ -14,7 +14,7 @@
 # NCBI core_nt (local copy, April 2026) with megablast, with taxonomy, one array task per chunk.
 # Then slurm/common/duplo_only_nt_allhits.sh ranks the hits (Table 3).
 # Output: results/duplo_only/oral/nt_blast/chunk<NNN>.tsv
-#   sbatch -A boucher --qos=boucher-b -p hpg-default slurm/common/duplo_only_nt_blast.sh
+#   sbatch slurm/common/duplo_only_nt_blast.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"

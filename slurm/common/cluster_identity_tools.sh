@@ -18,7 +18,7 @@
 # defaults of cluster_identity.py). One argument picks the part: full, degraded, or both (default).
 # Several jobs can share the full panel's samples: ORDER=reverse works through the list from its end,
 # and each sample is claimed before it is started.
-#   sbatch -A boucher --qos=boucher slurm/common/cluster_identity_tools.sh [full|degraded|both]
+#   sbatch slurm/common/cluster_identity_tools.sh [full|degraded|both]
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"
