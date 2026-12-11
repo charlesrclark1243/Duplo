@@ -1196,7 +1196,7 @@ def table_edit_frac():
     top = [r"\toprule",
            r"& & & \multicolumn{" + str(len(qs)) + r"}{c}{\textbf{Edit-fraction percentile}} \\",
            r"\cmidrule(lr){4-" + str(3 + len(qs)) + "}",
-           r"\textbf{Dataset} & \textbf{Pairs} & \textbf{Above 0.50} & " + " & ".join(f"{q}th" for q in qs) + r" \\",
+           r"\textbf{Dataset} & \textbf{Pairs} & \textbf{Above 0.50} & " + " & ".join({1: "1st", 2: "2nd", 3: "3rd"}.get(q, f"{q}th") for q in qs) + r" \\",
            r"\midrule"]
     hist = {}
     for run in EDIT_FRAC_RUNS:
