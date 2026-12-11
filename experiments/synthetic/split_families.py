@@ -86,6 +86,7 @@ def main():
     a = ap.parse_args()
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     extra = [x.split("=", 1) for x in a.clusters.split(",") if x]
+    skipped = []
     with open(a.out, "w") as o:
         o.write("partition\tlib\tacc\tfamily_size\tfamilies\tsplit\tsplit_pct\tmean_units\textra_units_pct\n")
         for lib in a.libs.split(","):
@@ -110,6 +111,7 @@ def main():
                         unit = get()
                     except FileNotFoundError as e:
                         print(f"skip {part} {lib} {acc}: {e}", flush=True)
+                        skipped.append(f"{part} {lib} {acc}")
                         continue
                     for lab, n, split, units, extra_u in tabulate(unit, fam, ftype):
                         o.write("\t".join(map(str, [part, lib, acc, lab, n, split,
@@ -118,6 +120,9 @@ def main():
                                 f"{100 * extra_u / n:.2f}" if n else "nan"])) + "\n")
                     o.flush()
                     print(f"{part} {lib} {acc} done", flush=True)
+    # The other units are still written; exit nonzero so a missing input fails the job.
+    if skipped:
+        sys.exit(f"skipped (missing input): {'; '.join(skipped)}")
 
 
 if __name__ == "__main__":

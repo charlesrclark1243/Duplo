@@ -22,8 +22,11 @@ cd "$DUPLO_REPO"
 OUT=${RP_OUT:-results/rare_parent}
 mkdir -p "$OUT"
 rm -f "${OUT:?}/summary.tsv" "${OUT:?}"/s20*_parents.tsv
+# A failed run is logged and the rest still run; the job then exits nonzero so sacct shows FAILED.
+failed=()
 for P in duplo coord; do for L in s2026 s2027 s2028; do
     python3 experiments/synthetic/rare_parent_survival.py --lib "$L" --accs acc090,acc095,acc099 \
-        --out "$OUT" --partition "$P" --duplo-subdir "${DUPLO_SUBDIR:-}" || log "FAILED $P $L"
+        --out "$OUT" --partition "$P" --duplo-subdir "${DUPLO_SUBDIR:-}" || { log "FAILED $P $L"; failed+=("$P $L"); }
 done; done
+[ ${#failed[@]} -eq 0 ] || die "failed runs: ${failed[*]}"
 log done
