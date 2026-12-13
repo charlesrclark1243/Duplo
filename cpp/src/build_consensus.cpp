@@ -115,11 +115,14 @@ void build_consensus_fastq(
     for (const auto& [cluster_id, read_ids] : clusters) {
         if (cluster_id == "-1" || read_ids.size() < 2) continue;
 
-        cluster_rep[cluster_id] = read_ids[0];  // representative at index 0
+        cluster_rep[cluster_id] = read_ids[0];  // representative at index 0: names the consensus
         cluster_sizes[cluster_id] = read_ids.size();
 
-        // All non-representative reads are duplicates
-        for (size_t i = 1; i < read_ids.size(); ++i) {
+        // Every member is replaced by the consensus, which is built from all of them, so every member
+        // (the representative included) goes to the duplicates FASTQ. Exception below: a group whose
+        // consensus failed keeps its representative as itself in the output, so that read is removed
+        // from this set again.
+        for (size_t i = 0; i < read_ids.size(); ++i) {
             duplicate_ids.insert(read_ids[i]);
         }
     }
@@ -193,6 +196,11 @@ void build_consensus_fastq(
         if (processed_clusters.find(cluster_id) == processed_clusters.end()) {
             fallback_rep_ids.insert(rep_id);
         }
+    }
+
+    // A representative written as itself is kept, not replaced: it is not a duplicate.
+    for (const auto& rep_id : fallback_rep_ids) {
+        duplicate_ids.erase(rep_id);
     }
 
     if (!fallback_rep_ids.empty()) {
