@@ -111,7 +111,7 @@ For each sample, in `<output><run_id>/`:
 | file | contents |
 |---|---|
 | `{sample}_dedup.fastq.gz` | the deduplicated reads: one consensus read per duplicate cluster, plus every read that had no duplicate |
-| `{sample}_dup_reads.fastq.gz` | the reads removed as duplicates |
+| `{sample}_dup_reads.fastq.gz` | every read that a consensus replaced: all members of each duplicate cluster, including the read the consensus is named after (a cluster whose consensus failed keeps that read in the deduplicated file instead) |
 | `{sample}_clusters.json` | the duplicate clusters, mapping each cluster ID to its member read IDs; the key `-1` holds reads with no duplicate |
 | `{sample}_trimmed.fastq.gz` | the reads after barcode trimming and chimera splitting, before deduplication |
 | `{sample}_trimmed.log` | trimming statistics, including the number of chimeric reads split |
