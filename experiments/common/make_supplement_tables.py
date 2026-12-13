@@ -387,7 +387,7 @@ def table_serum():
     head = " & ".join(rf"\multicolumn{{2}}{{c}}{{{lab}}}" for _, lab in TOOLS_SERUM)
     rule = " ".join(rf"\cmidrule(lr){{{2+2*i}-{3+2*i}}}" for i in range(len(TOOLS_SERUM)))
     rows = [r"\toprule", rf"& {head} \\", rule,
-            r"\textbf{Dataset} & " + " & ".join(["GF & Depth"] * len(TOOLS_SERUM)) + r" \\"]
+            r"\textbf{Dataset} & " + " & ".join(["Coverage & Depth"] * len(TOOLS_SERUM)) + r" \\"]
     for s in ("apr03", "apr07", "apr15"):
         rows += [r"\midrule"]
         for bc in sorted(m[m.Sample == s].Titration.unique()):
@@ -727,13 +727,13 @@ def table_sensitivity():
 
 
 def table_quality_filter():
-    """Serum depth and genome fraction with samtools mpileup's base-quality filter at its default
+    """Serum depth and genome coverage with samtools mpileup's base-quality filter at its default
     (min-BQ 13, as in Tables S11 and S19) and off (min-BQ 0), from serum_quality_filter.sh
     (2026-10-17). Duplo against Picard MarkDuplicates at every dilution point."""
     t = pd.read_csv(f"{D}/results/experiments/titrations/quality_filter/quality_filter.tsv", sep="\t")
     reps = (("apr03", "1"), ("apr07", "2"), ("apr15", "3"))
     rows = [r"\toprule",
-            r"& \multicolumn{2}{c}{\textbf{Depth ratio, capped}} & \multicolumn{2}{c}{\textbf{Depth ratio, uncapped}} & \multicolumn{2}{c}{\textbf{Genome fraction, Q0 (\%)}} \\",
+            r"& \multicolumn{2}{c}{\textbf{Depth ratio, capped}} & \multicolumn{2}{c}{\textbf{Depth ratio, uncapped}} & \multicolumn{2}{c}{\textbf{Genome coverage, Q0 (\%)}} \\",
             r"\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}",
             r"\textbf{Dataset} & Q13 & Q0 & Q13 & Q0 & \ours & MarkDuplicates \\", r"\midrule"]
     def val(rep, bc, arm, cap, q, col):
