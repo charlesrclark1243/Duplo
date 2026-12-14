@@ -414,9 +414,10 @@ void assemble_final_clusters(
 
             // Get expansion map for this parent
             auto exp_it = expansion_maps.find(parent_id);
+            // collect_merge_input writes an expansion map for every split parent; without it, the
+            // parent's reads could not be expanded back and would silently be lost.
             if (exp_it == expansion_maps.end()) {
-                std::cerr << "Warning: Missing expansion map for parent " << parent_id << "\n";
-                continue;
+                throw std::runtime_error("missing expansion map for parent " + parent_id);
             }
             const auto& exp_map = exp_it->second.as_object();
 
