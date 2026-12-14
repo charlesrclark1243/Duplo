@@ -127,6 +127,18 @@ def clusters_json(p):
     return [m for c, m in d.items() if str(c) != "-1" and len(m) >= 2]
 
 
+def clusters_json_telsvirus(p):
+    """TELSVirus groups. Its clusters.json (blat_clusters_json.patch) is find_dupes()'s dict
+    {kept read: [the reads BLAT matched to it]}: the kept read appears only as the key (BLAT self-hits are
+    excluded), so it is added to its own list here. clusters_json() reads only the lists, which left every
+    kept read out of its group and dropped kept reads with a single match together with that match
+    (fixed 2026-12-13; before then TELSVirus was under-scored). Collapse the result with cc_partition()."""
+    if not os.path.exists(p):
+        return None
+    d = json.load(open(p))
+    return [[k] + list(m) for k, m in d.items() if str(k) != "-1" and m]
+
+
 def clusters_bam(p):
     import pysam
     if not os.path.exists(p):
@@ -361,7 +373,7 @@ def main():
             cd2c = clusters_json(f"{d2c}/{acc}_clusters.json")
             methods["Duplo"] = (cd2c, marked_from_clusters(cd2c) if cd2c is not None else None)
         if "TLS-BLAT" in recomputed:
-            cblat = clusters_json(f"{blat}/{acc}_clusters.json") if blat else None
+            cblat = clusters_json_telsvirus(f"{blat}/{acc}_clusters.json") if blat else None
             if cblat is not None:
                 cblat = cc_partition(cblat)
             methods["TLS-BLAT"] = (cblat, marked_from_clusters(cblat) if cblat is not None else None)

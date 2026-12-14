@@ -4,7 +4,7 @@ readwise, pairwise, and B-cubed precision / recall / F1, with the functions of s
 tool's grouping and removed set are rebuilt exactly as in the paper's evaluation:
 
   --kind duplo      groups = clusters_json(--clusters); removed = all but the first member of each group
-  --kind telsvirus  groups = cc_partition(clusters_json(--clusters)); removed as for Duplo
+  --kind telsvirus  groups = cc_partition(clusters_json_telsvirus(--clusters)); removed as for Duplo
   --kind baseline   removed = --dups; groups = clusters_json(--clusters) if given (Clumpify has none)
 
 Writes one header line and one row to --out (one file per run, so array tasks never share a file):
@@ -15,7 +15,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from score_full_1m import (b3_level, cc_partition, clusters_json, load_truth, marked_from_clusters,  # noqa: E402
+from score_full_1m import (b3_level, cc_partition, clusters_json, clusters_json_telsvirus, load_truth, marked_from_clusters,  # noqa: E402
                            marked_txt, pair_level, read_level, sizes)
 
 
@@ -35,7 +35,8 @@ def main():
     fam, ftype = load_truth(a.truth)
     keep = lambda r: ftype.get(r) == "TELSEQ"   # viral (on-target) reads
     size = sizes(fam, keep)
-    groups = clusters_json(a.clusters) if a.clusters else None
+    load = clusters_json_telsvirus if a.kind == "telsvirus" else clusters_json
+    groups = load(a.clusters) if a.clusters else None
     if a.kind == "telsvirus" and groups is not None:
         groups = cc_partition(groups)
     if a.kind == "baseline":

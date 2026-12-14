@@ -5,7 +5,7 @@ Recomputes, for every method whose grouping is available, the pairwise metrics (
 published tables) and the B-cubed metrics (score_full_1m.b3_level), per accuracy and scope, at the default
 (moderate) setting. Groupings are rebuilt exactly as score_full_1m.py builds them:
   Duplo, Duplo (crop 0)          clusters_json(<dir>/<acc>_clusters.json)
-  TLS-BLAT, TLS-BLAT (crop 0)    cc_partition(clusters_json(<dir>/<acc>_clusters.json))
+  TLS-BLAT, TLS-BLAT (crop 0)    cc_partition(clusters_json_telsvirus(<dir>/<acc>_clusters.json))
   Coord_full, Coord_removed      clusters_bam(<dir>/<acc>.sorted.bam)   (5' position + strand)
   baselines                      clusters_json(<dir>/<acc>_<tool>_clusters.json)  (Clumpify has none)
 Published pairwise values (full_1m/moderate/SCORES.tsv, markdup_hostref/SCORES_hostref.tsv,
@@ -23,7 +23,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from score_full_1m import (BASELINE_TOOLS, SCOPES, b3_level, cc_partition, clusters_bam,  # noqa: E402
-                           clusters_json, load_truth, pair_level, sizes)
+                           clusters_json, clusters_json_telsvirus, load_truth, pair_level, sizes)
 
 ACCS = ["acc090", "acc095", "acc099"]
 
@@ -56,9 +56,9 @@ def main():
     methods = []
     if a.duplo:       methods.append(("Duplo", lambda acc: clusters_json(f"{a.duplo}/{acc}_clusters.json")))
     if a.duplo_crop0: methods.append(("Duplo (crop 0)", lambda acc: clusters_json(f"{a.duplo_crop0}/{acc}_clusters.json")))
-    if a.blat:        methods.append(("TLS-BLAT", lambda acc: cc_partition(clusters_json(f"{a.blat}/{acc}_clusters.json") or [])
+    if a.blat:        methods.append(("TLS-BLAT", lambda acc: cc_partition(clusters_json_telsvirus(f"{a.blat}/{acc}_clusters.json") or [])
                                       if os.path.exists(f"{a.blat}/{acc}_clusters.json") else None))
-    if a.blat_crop0:  methods.append(("TLS-BLAT (crop 0)", lambda acc: cc_partition(clusters_json(f"{a.blat_crop0}/{acc}_clusters.json") or [])
+    if a.blat_crop0:  methods.append(("TLS-BLAT (crop 0)", lambda acc: cc_partition(clusters_json_telsvirus(f"{a.blat_crop0}/{acc}_clusters.json") or [])
                                       if os.path.exists(f"{a.blat_crop0}/{acc}_clusters.json") else None))
     if a.hostref:     methods.append(("Coord_full", lambda acc: clusters_bam(f"{a.hostref}/{acc}.sorted.bam")))
     if a.removed:     methods.append(("Coord_removed", lambda acc: clusters_bam(f"{a.removed}/{acc}.sorted.bam")))
