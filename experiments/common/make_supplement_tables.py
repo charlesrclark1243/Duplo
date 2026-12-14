@@ -373,7 +373,8 @@ def table_ablations():
 
 # --------------------------------------------------------------------------- table S11
 TOOLS_SERUM = [("pre_dedup", "Before"), ("duplo", r"\ours"), ("blat", "TELSVirus"),
-               ("picard", "Picard"), ("samtools", "SAMtools")]
+               ("picard", "MarkDuplicates"), ("samtools", "markdup")]
+# pbmarkdup equals Before and is not shown; FastDup has no uncapped values. The caption says both.
 REP = {"apr03": 1, "apr07": 2, "apr15": 3}
 
 
