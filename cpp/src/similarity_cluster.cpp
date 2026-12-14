@@ -13,6 +13,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cctype>
+#include <stdexcept>
+#include <thread>
+#include <sys/wait.h>
 #include <stack>
 #include <unordered_set>
 #include <getopt.h>
@@ -84,9 +87,9 @@ SourmashRunner::SourmashRunner(int kmer_size, int target_kmers, double jaccard_t
 // Run dashing2: sketch + exhaustive pairwise comparison in a single invocation.
 // Uses FullSetSketch (--full) for accurate Jaccard estimates.
 // Exhaustive mode uses less memory and is faster than LSH for typical bin sizes.
-bool SourmashRunner::run_dashing2(const std::string& fasta_path,
-                                   const std::string& output_path,
-                                   int threads) const {
+int SourmashRunner::run_dashing2(const std::string& fasta_path,
+                                  const std::string& output_path,
+                                  int threads) const {
     std::ostringstream cmd;
     cmd << "dashing2 sketch"
         << " --parse-by-seq"
@@ -97,10 +100,21 @@ bool SourmashRunner::run_dashing2(const std::string& fasta_path,
         << " -p " << threads
         << " --cmpout '" << output_path << "'"
         << " '" << fasta_path << "'"
-        << " 2>/dev/null";
+        << " 2>'" << output_path << ".err'";   // kept, so a failure can be diagnosed
 
-    int ret = std::system(cmd.str().c_str());
-    return ret == 0;
+    return std::system(cmd.str().c_str());
+}
+
+// Human-readable reason for a non-zero std::system status.
+static std::string describe_status(int status) {
+    if (status == -1) return "could not be started";
+    if (WIFSIGNALED(status)) return "was killed by signal " + std::to_string(WTERMSIG(status));
+    if (WIFEXITED(status)) {
+        int code = WEXITSTATUS(status);
+        if (code > 128) return "was killed by signal " + std::to_string(code - 128) + " (exit " + std::to_string(code) + ")";
+        return "exited with status " + std::to_string(code);
+    }
+    return "failed (status " + std::to_string(status) + ")";
 }
 
 // ============================================================================
@@ -448,12 +462,28 @@ void SimilarityClusterer::run_single_bin() {
     // Run dashing2 (FullSetSketch, exhaustive pairwise)
     std::string pairwise_path = config_.intermediate_dir + "/pairwise.tsv";
     SourmashRunner sourmash(config_.kmer_size, config_.target_kmers, config_.jaccard_threshold);
-    if (!sourmash.run_dashing2(temp_fasta, pairwise_path, config_.threads)) {
-        std::cerr << "Warning: dashing2 failed. Creating singleton clusters.\n";
-        std::unordered_map<std::string, std::vector<std::string>> clusters;
-        clusters["-1"] = seq_ids;
-        save_clusters(clusters, config_.clusters_json);
-        return;
+    // A dashing2 failure used to turn the whole bin into singletons with only a warning, which
+    // silently under-merges (seen 2026-12-14: SIGBUS on one node, 54,223 reads left unmerged).
+    // It is now retried, and a persistent failure is an error that fails the job. The seed is
+    // fixed, so a run that succeeds on a retry gives the same output as one that succeeds at once.
+    constexpr int kDashing2Attempts = 3;
+    for (int attempt = 1; ; ++attempt) {
+        int status = sourmash.run_dashing2(temp_fasta, pairwise_path, config_.threads);
+        if (status == 0) break;
+        std::cerr << "dashing2 " << describe_status(status) << " on bin " << config_.bin_id
+                  << " (attempt " << attempt << " of " << kDashing2Attempts
+                  << "; its stderr is in " << pairwise_path << ".err)\n";
+        if (attempt == kDashing2Attempts) {
+            throw std::runtime_error("dashing2 failed " + std::to_string(kDashing2Attempts) +
+                                     " times on bin " + config_.bin_id + "; see " + pairwise_path + ".err");
+        }
+        std::error_code ec;
+        fs::remove(pairwise_path, ec);
+        std::this_thread::sleep_for(std::chrono::seconds(10 * attempt));
+    }
+    {
+        std::error_code ec;
+        fs::remove(pairwise_path + ".err", ec);   // success: nothing to diagnose
     }
 
     // Clean up FASTA (sequences are in memory)
@@ -489,11 +519,7 @@ void SimilarityClusterer::run_single_bin() {
         // Parse the dense upper-triangular dashing2 output
         std::ifstream dfile(pairwise_path);
         if (!dfile.is_open()) {
-            std::cerr << "Warning: Cannot open dashing2 output. Creating singleton clusters.\n";
-            std::unordered_map<std::string, std::vector<std::string>> clusters;
-            clusters["-1"] = seq_ids;
-            save_clusters(clusters, config_.clusters_json);
-            return;
+            throw std::runtime_error("cannot open dashing2 output " + pairwise_path + " for bin " + config_.bin_id);
         }
 
         // Parse header to get column names
@@ -597,6 +623,15 @@ void SimilarityClusterer::run_single_bin() {
         auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(phase_end - phase_start).count();
         std::cout << "Streaming complete: " << total_edlib_pairs
                   << " pairs from " << rows_processed << " rows [" << elapsed << "s]\n";
+
+        // dashing2 writes one header column and one row per sequence. Fewer means a truncated or
+        // otherwise incomplete matrix, whose missing pairs would silently be missing edges.
+        if (col_names.size() != seq_ids.size() || rows_processed != seq_ids.size()) {
+            throw std::runtime_error("incomplete dashing2 output for bin " + config_.bin_id + ": " +
+                                     std::to_string(col_names.size()) + " columns and " +
+                                     std::to_string(rows_processed) + " rows for " +
+                                     std::to_string(seq_ids.size()) + " reads");
+        }
     }
 
     // Clean up dashing2 output
