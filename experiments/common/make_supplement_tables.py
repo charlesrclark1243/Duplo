@@ -465,7 +465,7 @@ def table_consensus_sizes():
     rows = [r"\toprule",
             r"& & \multicolumn{3}{c}{\textbf{Median identity}} & \multicolumn{3}{c}{\textbf{Consensus vs.\ best read (\%)}} \\",
             r"\cmidrule(lr){3-5} \cmidrule(lr){6-8}",
-            r"\textbf{Datasets} & \textbf{Size} & \textbf{Consensus} & \textbf{Random read} & \textbf{Groups} & \textbf{Higher} & \textbf{Equal} & \textbf{Lower} \\"]
+            r"\textbf{Datasets} & \textbf{Size} & \textbf{Consensus} & \textbf{Drawn read} & \textbf{Groups} & \textbf{Higher} & \textbf{Equal} & \textbf{Lower} \\"]
     p = v2[v2.cls == "pure"]
     for a in ACCS:
         rows.append(r"\midrule")
