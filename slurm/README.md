@@ -174,6 +174,8 @@ analyses (RVHaplo) were removed from it on 2026-11-13, so this also covers `hapl
 | `synthetic/crop0_full1m_tls.sh <seed>`, `crop0_gradient_tls.sh chain chain_ext` | the same for TELSVirus (needs `telsvirus_crop0.patch`), rescored with both tools at crop 0; run after the Duplo jobs |
 | `synthetic/crop0_consensus_accuracy.sh` | simulated consensus accuracy on Duplo's crop-0 clusters; after `crop0_full1m.sh` |
 | `synthetic/crop0_mixed_strands.sh` | the strand test with `crop_len=0`; after `mixed_strands.sh` and `mixed_strands_tels_pbmd.sh` |
+| `synthetic/rescore_tls.sh [seed ...]`, then `dupclass_gradient.sh chain chain_ext` (`SETTINGS="loose moderate strict"`) | TELSVirus rescored after the loader fix of 2026-12-13 (`clusters_json_telsvirus`: its kept read had been left out of each group); replaces only the TLS-BLAT rows, keeping `*.before_tlsfix` copies; nothing is rerun |
+| `synthetic/rescore_ablations_dupclass.sh` | duplicate and pairwise classification of the crop-0 ablation and sensitivity runs of the ablations worktree (Notes S4, S7, S8); nothing is rerun; output in `results/ablations_dupclass/` |
 | `synthetic/b3_rescore_full.sh <seed>`, `b3_rescore_gradient.sh chain chain_ext` | B-cubed rescoring of the main benchmark and the gradient (nothing rerun but one alignment); needs `ARCHIVE_DIR` |
 | `synthetic/tune_duplo.sh` (array 0-74), `tune_telsvirus.sh` (array 0-11), `tune_baselines.sh` | per-accuracy threshold tuning on a development library (`experiments/synthetic/TUNING_PLAN.md`); `<seed>` names the library |
 | `serum/clip_check.sh` | how much of each serum read and consensus is soft-clipped against MN073106.1, and what the clipped ends are |
