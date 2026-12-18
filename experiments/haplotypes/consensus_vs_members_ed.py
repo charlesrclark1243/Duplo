@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
 """Real-data consensus check with the same identity as the simulated consensus analysis.
 
-Same comparison as consensus_vs_members.py (each Duplo consensus against the reads of its own
-cluster, at one serum dilution point), but identity is one minus the normalized edit distance
+Each Duplo consensus is compared with the reads of its own cluster, at one serum dilution point
+(main-text Figure 5; Additional file 2: Table S7). Identity is one minus the normalized edit distance
 (QAlign, Joshi et al. 2021), as for the simulated data:
 
     identity = 1 - ED(sequence, best-matching section of the reference) / len(sequence)
 
 ED is computed with edlib in infix (HW) mode: the whole read or consensus must align, the
 reference ends are free. Every substitution, insertion, deletion and unaligned end base counts
-against the sequence's full length; BLAST identity (matches / alignment columns) ignores
-soft-clipped ends.
+against the sequence's full length; BLAST identity (matches / alignment columns), used by an earlier
+version of this check, ignores soft-clipped ends.
 
-Which sequences are scored is decided by minimap2 as before: only reads and consensus sequences
+Which sequences are scored is decided by minimap2: only reads and consensus sequences
 with a primary alignment to the reference. The primary record's SEQ (reference orientation,
 soft clips included) is what edlib aligns, so the orientation comes from minimap2.
 
-Output columns and summary rows are identical to consensus_vs_members.py, so its downstream
-table and plot scripts can read either.
+Output: one row per cluster (--per-cluster) and summary rows (--summary), read by
+experiments/titrations/plot_serum_consensus.py and experiments/common/make_supplement_tables.py.
 
   consensus_vs_members_ed.py --ref MN073106.1.fna --members-sam m.sam --cons-sam c.sam \
       --clusters bc01_clusters.json --titration apr03 --barcode bc01 \

@@ -10,12 +10,12 @@
 # 2026-10-11 rerun of read_metrics.sh into results/read_metrics_split/, adding --split-consensus for
 # the duplo arm (consensus reads vs pass-through singletons, by read name) for the paper's serum section.
 #
-# Read-level evidence for the RVHaplo comparison, independent of Duplo's clusters: per-read
-# identity (BLAST identity) and distinct fragment ends per read, for every arm x barcode, against
-# the titration target MN073106.1 (experiments/haplotypes/read_metrics.py). Headline comparison is
-# Duplo vs the size-matched random subsamples (equal read counts); the other arms are context.
-# Run after slurm/haplotypes/make_subsamples.sh, slurm/haplotypes/make_tool_subsamples_stratified.sh
-# and slurm/serum/titrations.sh.
+# Read-level metrics of the serum dilution series (Additional file 2: Table S6; Supplementary Note S9),
+# independent of Duplo's clusters: reads aligned to MN073106.1, per-read identity and distinct fragment
+# ends, for every arm x barcode (experiments/haplotypes/read_metrics.py). The subsample_s* arms are the
+# size-matched random subsamples of slurm/haplotypes/make_subsamples.sh; the *_sub arms (ARMS=...) read
+# tool subsamples whose job was removed on 2026-12-18 and are not in the default arm list.
+# Run after slurm/haplotypes/make_subsamples.sh and slurm/serum/titrations.sh.
 #   sbatch slurm/serum/read_metrics.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
