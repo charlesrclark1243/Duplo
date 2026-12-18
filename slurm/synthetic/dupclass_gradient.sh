@@ -8,10 +8,10 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Duplicate classification on the DNA-fragment similarity subsets (main-text Figure 3, Results 2.3), at the
-# default (moderate) setting. Nothing is rerun: score_gradient.py writes a "dup" row (dup_class_level,
-# added 2026-12-01) next to every "pair" and "b3" row. Same inputs and commands as b3_rescore_gradient.sh,
-# whose outputs the Figure 3 command reads, so its pair rows must equal those of the b3 files:
+# Duplicate and pairwise classification on the DNA-fragment similarity subsets (Supplementary Note S2 and
+# Figure S2), at the default (moderate) setting. Nothing is rerun: score_gradient.py writes a "dup" row
+# (dup_class_level, added 2026-12-01) next to every "pair" row; the Figure S2 command of
+# experiments/synthetic/plot_compound_gradient_consensus.py reads these files:
 #   gradient_scores_moderate_crop0_dup.tsv   Duplo crop 0 (crop0_gradient.sh's kept outputs), TELSVirus,
 #                                            the reference-based methods (complete) and the baselines
 #   gradient_scores_srcremoved_dup.tsv       the reference-based methods, sources removed

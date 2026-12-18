@@ -7,22 +7,16 @@ Columns are the three sequencing accuracies in every row. Reuses the styling of 
 Usage: plot_compound_gradient_consensus.py --scores gradient_scores_moderate_with_srcremoved.tsv \
            --per-cluster per_cluster.tsv --out prefix
 
-Main-text Figure 3 (2026-11-30), B=results/heldout/s2026/b3, from experiments/synthetic:
-  plot_compound_gradient_consensus.py --scores $B/gradient/gradient_scores_moderate_crop0_b3.tsv \
-      $B/gradient_ext/gradient_scores_moderate_crop0_b3.tsv $B/gradient/gradient_scores_srcremoved_b3_relabeled.tsv \
-      $B/gradient_ext/gradient_scores_srcremoved_b3_relabeled.tsv \
-      --per-cluster ../../results/consensus_accuracy_v2_crop0/per_cluster.tsv --out <clone>/figures/gradient_consensus_compound
-Since 2026-12-02 main-text Figure 3 is the consensus row alone and the similarity subsets are a supplementary
-figure (Christina, 2026-12-02):
+The paper draws two panels separately, from experiments/synthetic (2026-12-18):
+  main-text Figure 4, the consensus row:
   plot_compound_gradient_consensus.py --panel B --per-cluster ../../results/consensus_accuracy_v2_crop0/per_cluster.tsv \
       --out <clone>/figures/consensus_accuracy
-  plot_compound_gradient_consensus.py --panel A --scores <the four files above> --out <clone>/figures/similarity_subsets_pairwise
-Supplementary Figure S2 as drawn since 2026-12-14 uses the duplicate-classification rescoring with the TELSVirus
-loader fix (slurm/synthetic/rescore_tls.sh, dupclass_gradient.sh), D=results/heldout/s2026/dupclass:
+  Supplementary Figure S2, the similarity subsets, from the duplicate-classification rescoring with the
+  TELSVirus loader fix (slurm/synthetic/rescore_tls.sh, dupclass_gradient.sh), D=results/heldout/s2026/dupclass:
   plot_compound_gradient_consensus.py --panel A --scores $D/gradient/gradient_scores_moderate_crop0_dup.tsv \
       $D/gradient_ext/gradient_scores_moderate_crop0_dup.tsv $D/gradient/gradient_scores_srcremoved_dup_relabeled.tsv \
       $D/gradient_ext/gradient_scores_srcremoved_dup_relabeled.tsv --out <clone>/figures/similarity_subsets_pairwise
-The *_relabeled files are gradient_scores_srcremoved_{b3,dup}.tsv with its tool names changed from
+The *_relabeled files are gradient_scores_srcremoved_dup.tsv with its tool names changed from
 "X (viral+host)" to "X (sources removed)", which they are; unrelabeled, load() would average them into
 the complete-reference curves.
 """
