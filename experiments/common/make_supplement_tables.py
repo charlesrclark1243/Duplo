@@ -19,26 +19,22 @@ missing is left as it was and reported, so a partial rerun cannot blank a table.
     python3 experiments/common/make_supplement_tables.py --only table-s31   # one block
     python3 experiments/common/make_supplement_tables.py --only none        # only re-export the XLSX
 
-Sources (paths relative to the directory holding Duplo/ and Duplo-ablations/):
-  benchmark      Duplo/results/heldout/s{2026,2027,2028}/full_1m/{loose,moderate,strict}/SCORES.tsv
-  coordinate     Duplo/results/heldout/s*/markdup_hostref/SCORES_hostref.tsv (viral panel + host,
-                 the complete reference of the paper; full_1m/*/SCORES.tsv holds a viral-only run
-                 of the same markers, which the paper does not report)
-  degradation    Duplo-ablations/results/degraded_reference/Synth_heldout_s*/{DEGRADED,PANELS}.tsv
-  bound          Duplo-ablations/results/sequence_ceiling/Synth_heldout_s*/ceiling.tsv
-  ablations      Duplo-ablations/results/{ablations/Synth_heldout_s2026,ablations_s2027,ablations_s2028}/ABLATIONS.tsv
-  false pairs    Duplo-ablations/results/diagnosis/s*_moderate.tsv (+ s2026_moderate_related080.tsv)
-  consensus      Duplo-ablations/results/consensus_accuracy_v2/per_cluster.tsv (headline scoring)
-                 Duplo-ablations/results/consensus_accuracy_v3/per_cluster.tsv (cropped-target rescoring)
-  serum reads    Duplo/results/read_metrics_split/read_metrics.tsv (reads aligned to MN073106.1;
-                 slurm/serum/read_metrics.sh)
-  real consensus Duplo/results/consensus_vs_members_ed/{*_per_cluster.tsv,*_summary.tsv} (Equation 2 identity;
-                 slurm/serum/consensus_vs_members_ed.sh)
-  serum          Duplo/results/experiments/titrations/uncapped/uncapped.tsv (every arm, no depth cap;
-                 slurm/serum/titrations_uncapped.sh);
-                 Duplo/results/picard_singleref/start_saturation/start_saturation.tsv
-  fixed ref      Duplo/results/haplotypes_fixedref/stability_full.tsv (fixedref_stability.py on the
-                 full-output arms of slurm/haplotypes/rvhaplo_fixedref_full.sh)
+Blocks in the paper (2026-12-18) and their sources (D = this repository's results/, A = the ablations
+worktree's results/); the other blocks belong to tables no longer in the paper:
+  table-s2b/s3b/s4b  Tables S1-S3, enrich-viral-1/2/3: D/heldout/s*/crop0/full_1m (Duplo, TELSVirus at
+                     crop length 0), full_1m/*/SCORES.tsv (other methods), dupclass/SCORES_dupclass_{complete,
+                     reduced}.tsv (duplicate classification, complete and reduced viral database),
+                     markdup_hostref/SCORES_hostref.tsv, D/clumpify_groups/ and D/dedupe_sh/SCORES.tsv
+  table-s11          Table S4: D/experiments/titrations/uncapped/uncapped.tsv (slurm/serum/titrations_uncapped.sh)
+  table-s14          Table S5: D/consensus_accuracy_v2_crop0/per_cluster.tsv (slurm/synthetic/crop0_consensus_accuracy.sh)
+  table-s16          Table S6: D/read_metrics_split/ and D/read_metrics_fastdup/read_metrics.tsv (slurm/serum/read_metrics.sh)
+  table-s17          Table S7: D/consensus_vs_members_ed/ (slurm/serum/consensus_vs_members_ed.sh)
+  table-s30          Table S8: D/experiments/titrations/quality_filter/quality_filter.tsv (slurm/serum/quality_filter.sh)
+  table-s29          Table S10: D/mixed_strands/s*/crop0/SCORES_dupclass.tsv and D/heldout/s*/dupclass/ (mixed_strands*.sh)
+  table-s28          Table S11: D/experiments/oral/species/detection_support/detection_support.tsv (slurm/oral/species.sh)
+  table-edit-frac    Table S12: D/tuning_rerun_2026-12-11/<dataset>/pairs.tsv (slurm/tuning/edit_frac_table.sh)
+Table S9 (oral accessions) is written by hand. Scopes: "viral" reads come from the viral database and
+"background" reads from the host genome.
 """
 import argparse
 import os
@@ -79,7 +75,7 @@ NAMES = {  # SCORES method -> label, in table order
 COORD = ["picard", "samtools", "FastDup"]
 EXACT = ["FASTX", "CD-HIT-DUP", "seqkit", "Clumpify", "Dedupe", "TrieDedup", "dupaway"]
 TUNABLE = ["Duplo", "TLS-BLAT", "CD-HIT-DUP", "Clumpify", "dupaway"]
-SCOPE = {"overall": "all reads", "viral": "on-target (viral) reads", "background": "off-target (host) reads"}
+SCOPE = {"overall": "all reads", "viral": "viral reads", "background": "host reads"}
 
 
 def num(v, nd=3):
@@ -373,7 +369,8 @@ def table_ablations():
 
 # --------------------------------------------------------------------------- table S11
 TOOLS_SERUM = [("pre_dedup", "Before"), ("duplo", r"\ours"), ("blat", "TELSVirus"),
-               ("picard", "Picard"), ("samtools", "SAMtools")]
+               ("picard", "MarkDuplicates"), ("samtools", "markdup")]
+# pbmarkdup equals Before and is not shown; FastDup has no uncapped values. The caption says both.
 REP = {"apr03": 1, "apr07": 2, "apr15": 3}
 
 
@@ -465,7 +462,7 @@ def table_consensus_sizes():
     rows = [r"\toprule",
             r"& & \multicolumn{3}{c}{\textbf{Median identity}} & \multicolumn{3}{c}{\textbf{Consensus vs.\ best read (\%)}} \\",
             r"\cmidrule(lr){3-5} \cmidrule(lr){6-8}",
-            r"\textbf{Datasets} & \textbf{Size} & \textbf{Consensus} & \textbf{Random read} & \textbf{Groups} & \textbf{Higher} & \textbf{Equal} & \textbf{Lower} \\"]
+            r"\textbf{Datasets} & \textbf{Size} & \textbf{Consensus} & \textbf{Drawn read} & \textbf{Groups} & \textbf{Higher} & \textbf{Equal} & \textbf{Lower} \\"]
     p = v2[v2.cls == "pure"]
     for a in ACCS:
         rows.append(r"\midrule")

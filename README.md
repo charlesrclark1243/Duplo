@@ -138,13 +138,13 @@ We benchmarked Duplo on simulated long-read bait-capture libraries with known du
 - On simulated nanopore libraries, Duplo nearly matched the coordinate-based tools when they were given the complete reference, outperformed them when the reference lacked the sequenced genomes (except among near-identical source reads), and far outperformed the other reference-free tools.
 - On the real samples, it preserved genome coverage and kept 94-99.9% of virus detections, depending on the read support required for a detection.
 - Without a reference, its consensus sequences, 12 times fewer than the reads they replace, can be searched directly; on the oral samples this matched viral genomes absent from the capture panel.
-- It deduplicated over two million reads in under five hours on a single node.
+- It deduplicated over two million reads in under six hours on a single node.
 
 The benchmark code is in `experiments/`, with a README per experiment:
 
 - `experiments/synthetic/`: simulated libraries with known duplicates, full-sample benchmark and parent-similarity gradient
 - `experiments/titrations/`: the serum dilution series
-- `experiments/haplotypes/`: haplotype reconstruction before and after deduplication (not reported in the current manuscript)
+- `experiments/haplotypes/`: per-read metrics, consensus-against-reads identity and size-matched subsampling for the serum dilution series (the folder's haplotype analyses were removed from the paper)
 - `experiments/common/`: target selection and abundance profiles shared by the real-data experiments
 
 ## Where can I read more about Duplo?

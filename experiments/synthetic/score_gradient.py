@@ -95,6 +95,14 @@ def clusters_json(p):
     return [m for c, m in d.items() if str(c) != "-1" and len(m) >= 2]
 
 
+def clusters_json_telsvirus(p):
+    """TELSVirus groups: {kept read: [its BLAT matches]}, the kept read only as the key, so it is added to its
+    own list (as score_full_1m.clusters_json_telsvirus; fixed 2026-12-13, before which every kept read was
+    left out of its group)."""
+    d = json.load(open(p))
+    return [[k] + list(m) for k, m in d.items() if str(k) != "-1" and m]
+
+
 def cc_partition(clusters):
     """Collapse overlapping cluster lists into connected components (a proper partition).
     BLAT emits per-read duplicate lists, so a read appears in many clusters; scoring those
@@ -277,7 +285,7 @@ def main():
                 emit_groups("Duplo", clusters_json(d2c_cl))
             tls_cl = first_existing([os.path.join(r, f"sweep_blat_{tag}{lbl}", f"{acc}_clusters.json") for r in blat_roots])
             if tls_cl:
-                emit_groups("TLS", cc_partition(clusters_json(tls_cl)))
+                emit_groups("TLS", cc_partition(clusters_json_telsvirus(tls_cl)))
             # FastDup reimplements Picard, so it shares Picard's coordinate
             # position-groups for pair-level (same sorted BAM).
             for sfx, ref in (MARKDUP_REFS if fixed_tools else ()):

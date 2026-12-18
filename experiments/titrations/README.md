@@ -1,6 +1,6 @@
 # Serum titration experiment
 
-Measures how much on-target signal each deduplicator preserves across a log-10 titration
+Measures how much of the target virus's signal each deduplicator preserves across a log-10 titration
 series, comparing **Duplo** against nine others:
 
 - **reference-based** — Picard MarkDuplicates, samtools markdup, TELSVirus-BLAT

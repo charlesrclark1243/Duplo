@@ -11,6 +11,9 @@ Sizes that failed (exit != 0) are skipped.
 
   plot_runtime_bench.py --bench results/runtime_bench --tools duplo,telsvirus \
       --out paper/hpg/figures/runtime_bench
+Main-text Figure 6 (nested subsamples, seeds 2026-2028):
+  plot_runtime_bench.py --bench results/runtime_bench_nested --nested \
+      --tools duplo,telsvirus,picard,samtools,fastdup,pbmarkdup --max-reads 8388608 --out <clone>/figures/runtime_bench
 """
 import argparse
 import csv
@@ -141,7 +144,7 @@ def main():
     fig.legend(h, l, loc="lower center", ncol=len(l), frameon=False, fontsize=8.5,
                bbox_to_anchor=(0.5, 0))
     fig.tight_layout(rect=(0, 0.08, 1, 1))
-    for ext in ("png", "pdf"):
+    for ext in ("png", "pdf", "svg"):
         fig.savefig(f"{a.out}.{ext}", dpi=300)
     print("wrote", a.out + ".png")
 

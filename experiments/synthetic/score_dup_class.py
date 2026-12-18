@@ -5,7 +5,8 @@ comparison on one held-out dataset, from the groups each method's existing outpu
 A read is a duplicate if its DNA fragment produced two or more reads; a method calls it one if it
 places the read in a group of two or more (no read is set aside as the one retained). Methods and
 the groups used, all as in the published scoring (score_full_1m.py):
-  Duplo, TLS-BLAT          {acc}_clusters.json (crop 0; TLS-BLAT collapsed to connected components)
+  Duplo, TLS-BLAT          {acc}_clusters.json (crop 0; TLS-BLAT with each kept read added to its list,
+                           clusters_json_telsvirus, then collapsed to connected components)
   pbmarkdup, FASTX, CD-HIT-DUP, seqkit, TrieDedup, dupaway
                            {acc}_{tool}_clusters.json of the baselines adapter
   picard, samtools, FastDup  position groups of {acc}.sorted.bam (reference, clip-adjusted 5'
@@ -22,7 +23,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from score_full_1m import (SCOPES, cc_partition, clusters_bam, clusters_json,  # noqa: E402
+from score_full_1m import (SCOPES, cc_partition, clusters_bam, clusters_json, clusters_json_telsvirus,  # noqa: E402
                            dup_class_level, load_truth, pair_level, sizes)
 
 BASELINES = [("pbmarkdup", "pbmarkdup"), ("fastx", "FASTX"), ("cdhitdup", "CD-HIT-DUP"),
@@ -51,7 +52,7 @@ def main():
         if a.duplo_dir:
             methods["Duplo"] = clusters_json(f"{a.duplo_dir}/{acc}_clusters.json")
         if a.blat_dir:
-            c = clusters_json(f"{a.blat_dir}/{acc}_clusters.json")
+            c = clusters_json_telsvirus(f"{a.blat_dir}/{acc}_clusters.json")
             methods["TLS-BLAT"] = cc_partition(c) if c is not None else None
         if a.baselines_dir:
             for tool, label in BASELINES:
