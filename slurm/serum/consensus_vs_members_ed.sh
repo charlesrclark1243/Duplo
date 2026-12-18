@@ -8,9 +8,9 @@
 #SBATCH --array=0-26
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
-# Serum consensus check rescored with the simulated-data identity, one minus the normalized edit
-# distance (1 - ED / sequence length; edlib infix alignment to MN073106.1), instead of BLAST
-# identity (consensus_vs_members.sh). One array task per dilution point (3 replicates x 9).
+# Serum consensus check (main-text Figure 5; Additional file 2: Table S7), with the simulated-data
+# identity, one minus the normalized edit distance (1 - ED / sequence length; edlib infix alignment to
+# MN073106.1). One array task per dilution point (3 replicates x 9).
 # Per-cluster rows and per-point summaries go to results/consensus_vs_members_ed/; combine with
 #   head -1 <first>_summary.tsv > summary.tsv; tail -qn +2 *_summary.tsv >> summary.tsv
 #   sbatch -A <account> --qos <qos> --mail-user=<you> slurm/serum/consensus_vs_members_ed.sh

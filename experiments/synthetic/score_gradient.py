@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """
-Aggregate read- and pair-level metrics across the founder-similarity sweep.
+Aggregate metrics across the DNA-fragment similarity subsets (Supplementary Note S2, Figure S2).
 
 Scans the grid (out-root/grid.tsv) and, for each combo x accuracy, scores whatever
-tool outputs are present (re-runnable as results land). Same definitions used
-throughout: family-capped read-level; Rand-style pair-level; TLS read-level only;
-Picard/samtools pair-level from BAM position-groups.
+tool outputs are present (re-runnable as results land). The level column holds:
+  dup   duplicate classification (dup_class_level), reported in the paper
+  pair  pairwise classification (Rand-style pair level), reported in the paper
+  b3    B-cubed over reads, from the same grouping (not reported in the paper)
+  read  family-capped read level, for tools that report only the reads they keep (not reported)
+The reference-based methods' groups come from BAM position groups, as in score_full_1m.py.
 
 Outputs sweep_results.tsv: label x y k_sd achieved sim_mean accuracy tool level
                            precision recall f1 setting
@@ -14,7 +17,7 @@ With --setting, Duplo/TLS-BLAT are read from that setting's run ids (sweep_<sett
 sweep_blat_<setting>_<label>) and Clumpify/CD-HIT-DUP from their <setting>-suffixed files. Tools
 with no setting-dependent parameter are scored under moderate only.
 
-  python3 score_sweep.py --out-root .../Synth_sweep --repo . \
+  python3 score_gradient.py --out-root .../Synth_sweep --repo . \
       [--blat-results $TELSVIRUS_REPO/results/rampsim_synth] \
       --out sweep_results.tsv
 """
@@ -161,7 +164,7 @@ def pair_level(clusters, fam, size):
 
 
 def b3_level(clusters, fam, size):
-    """B-cubed (Bagga & Baldwin 1998) precision, recall, F1 over reads (added 2026-11-17).
+    """B-cubed (Bagga & Baldwin 1998) precision, recall, F1 over reads (added 2026-11-17; not a paper metric).
 
     Every read with a truth label is an item; a read in no output group is its own singleton group.
     Per read: precision = share of its group with its source read (family); recall = share of its

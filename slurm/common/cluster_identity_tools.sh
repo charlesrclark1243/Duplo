@@ -10,19 +10,16 @@
 # Within-cluster identity of Duplo's clusters, Picard MarkDuplicates' duplicate sets and SAMtools markdup's
 # duplicate groups (user, 2026-11-03: "also run these tests on SAMtools"; experiments/common/cluster_identity.py
 # --marked-dir). Each sample's panel alignment is marked by both tools here (Picard as run_titrations.sh
-# markdup_fastq; SAMtools with -t, so each duplicate names its group's kept read), four samples side by side.
-#   full panel: every oral sample with a Duplo clusters.json -> results/cluster_identity/oral_tools/
-#   degraded panels: the samples of slurm/haplotypes/oral_degraded.sh, on each panel's alignment
-#                    -> results/cluster_identity/oral_degraded/<panel>/
-# Each with samples/<sample>/groups.tsv and summary.txt. Every group of every sample is scored (the
-# defaults of cluster_identity.py). One argument picks the part: full (default since 2026-12-18), degraded,
-# or both. Supplementary Note S4's oral check (4,356,127 reconstructed groups, each with exactly one read
+# markdup_fastq; SAMtools with -t, so each duplicate names its group's kept read), four samples side by side,
+# on the full viral panel: every oral sample with a Duplo clusters.json -> results/cluster_identity/oral_tools/,
+# with samples/<sample>/groups.tsv and summary.txt. Every group of every sample is scored (the defaults of
+# cluster_identity.py). Supplementary Note S4's oral check (4,356,127 reconstructed groups, each with exactly one read
 # MarkDuplicates did not flag; 30,467,097 flagged reads; markdup -t 4,355,913 groups) is the sum of the
 # full panel's per-sample marking.log lines, written to <OUT>/totals.txt. OUT moves the full panel's
 # output elsewhere and SAMPLES=<id,id,...> limits it to those samples (for reproducibility checks).
 # Several jobs can share the full panel's samples: ORDER=reverse works through the list from its end,
 # and each sample is claimed before it is started.
-#   sbatch slurm/common/cluster_identity_tools.sh [full|degraded|both]
+#   sbatch slurm/common/cluster_identity_tools.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"
@@ -46,10 +43,8 @@ one() {   # <sample> <sorted bam> <out dir>
 }
 export -f one
 export TMPDIR
-MODE=${1:-full}
 P_JOBS=${SLURM_CPUS_PER_TASK:-4}
 
-if [ "$MODE" != degraded ]; then
 O=${OUT:-results/cluster_identity/oral_tools}
 mkdir -p "$O/samples"   # one() claims samples/<sample> with a plain mkdir
 for b in results/experiments/oral/oral_samples/picard/*.sorted.bam; do
@@ -67,15 +62,4 @@ grep 'Picard flagged' "$O/marking.log" | sort -u -t: -k1,1 | sed -E \
     's/^([^:]+): Picard flagged ([0-9]+); coordinate groups ([0-9]+), ([0-9]+) reads beyond one per group, ([0-9]+) groups without exactly one unflagged read; SAMtools groups ([0-9]+).*/\1\t\2\t\3\t\4\t\5\t\6/' \
     | awk -F'\t' '{n++; f+=$2; g+=$3; b+=$4; bad+=$5; s+=$6} END{printf "samples %d\nPicard flagged %d\nreconstructed groups %d\nreads beyond one per group %d\ngroups without exactly one unflagged read %d\nSAMtools groups %d\n",n,f,g,b,bad,s}' \
     | tee "$O/totals.txt"
-fi
-[ "$MODE" = full ] && { log done; exit 0; }
-
-for P in rand50 no_suisvulgaris; do
-    OD=results/cluster_identity/oral_degraded/$P
-    mkdir -p "$OD/samples"
-    for b in results/haplotypes_oral/degraded/$P/SRR*/SRR*.sorted.bam; do
-        [ -s "$b" ] && printf '%s %s %s\n' "$(basename "$b" .sorted.bam)" "$b" "$OD"
-    done | xargs -P "$P_JOBS" -L 1 bash -c 'one "$0" "$1" "$2"' > "$OD/marking.log"
-    python experiments/common/cluster_identity.py --summarize "$OD"/samples/*/groups.tsv | tee "$OD/summary.txt"
-done
 log done
