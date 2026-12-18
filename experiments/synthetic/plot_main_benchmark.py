@@ -141,7 +141,7 @@ def main():
     fig.legend(handles=handles, loc="lower center", ncol=ncol, frameon=False, fontsize=7.5,
                bbox_to_anchor=(0.5, 0.0))
     fig.tight_layout(rect=(0, 0.12 if n <= 5 else 0.11, 1, 0.95), h_pad=3.8)
-    for ext in ("pdf", "png"):
+    for ext in ("pdf", "png", "svg"):
         fig.savefig(f"{args.out}.{ext}", dpi=300)
         print("wrote", f"{args.out}.{ext}")
 
@@ -235,7 +235,7 @@ def main_dot(args):
     x_left = 0.5 - (w_t + gap + w_r) / 2
     leg_t.set_bbox_to_anchor((x_left, top), transform=fig.transFigure)
     leg_r.set_bbox_to_anchor((x_left + w_t + gap, top), transform=fig.transFigure)
-    for ext in ("pdf", "png"):
+    for ext in ("pdf", "png", "svg"):
         fig.savefig(f"{args.out}.{ext}", dpi=300)
         print("wrote", f"{args.out}.{ext}")
 
@@ -317,7 +317,7 @@ def main_bar(args):
            Patch(fc="#f5b3b2", ec="none", label="Source genomes removed")]
     fig.legend(handles=hl, loc="lower center", ncol=4, frameon=False, fontsize=7.5, bbox_to_anchor=(0.5, 0))
     fig.tight_layout(rect=(0, 0.1, 1, 1), h_pad=1.4)
-    for ext in ("pdf", "png"):
+    for ext in ("pdf", "png", "svg"):
         fig.savefig(f"{args.out}.{ext}", dpi=300)
         print("wrote", f"{args.out}.{ext}")
 

@@ -2,8 +2,8 @@
 """Score the full-1M dedup benchmark for all four tools: Duplo, Picard, samtools, TLS-BLAT.
 
 Reports pair-level and read-level precision/recall/F1, broken out by scope:
-  - viral       : on-target reads (truth ftype == TELSEQ)
-  - background  : off-target reads (truth ftype == BG; mostly host carryover)
+  - viral       : viral reads (truth ftype == TELSEQ)
+  - background  : host reads (truth ftype == BG)
   - overall     : viral + background together (the realistic full-sample metric)
 
 Ground truth: truth.tsv column `dup_family` (reads sharing a founder are true PCR duplicates).
@@ -29,7 +29,7 @@ def load_truth(p):
         for ln in f:
             c = ln.rstrip("\n").split("\t")
             fam[c[0]] = c[3]      # dup_family
-            ftype[c[0]] = c[4]    # TELSEQ (viral on-target) | BG (background/host)
+            ftype[c[0]] = c[4]    # TELSEQ (viral) | BG (host)
     return fam, ftype
 
 

@@ -17,7 +17,12 @@ figure (Christina, 2026-12-02):
   plot_compound_gradient_consensus.py --panel B --per-cluster ../../results/consensus_accuracy_v2_crop0/per_cluster.tsv \
       --out <clone>/figures/consensus_accuracy
   plot_compound_gradient_consensus.py --panel A --scores <the four files above> --out <clone>/figures/similarity_subsets_pairwise
-The *_relabeled files are gradient_scores_srcremoved_b3.tsv with its tool names changed from
+Supplementary Figure S2 as drawn since 2026-12-14 uses the duplicate-classification rescoring with the TELSVirus
+loader fix (slurm/synthetic/rescore_tls.sh, dupclass_gradient.sh), D=results/heldout/s2026/dupclass:
+  plot_compound_gradient_consensus.py --panel A --scores $D/gradient/gradient_scores_moderate_crop0_dup.tsv \
+      $D/gradient_ext/gradient_scores_moderate_crop0_dup.tsv $D/gradient/gradient_scores_srcremoved_dup_relabeled.tsv \
+      $D/gradient_ext/gradient_scores_srcremoved_dup_relabeled.tsv --out <clone>/figures/similarity_subsets_pairwise
+The *_relabeled files are gradient_scores_srcremoved_{b3,dup}.tsv with its tool names changed from
 "X (viral+host)" to "X (sources removed)", which they are; unrelabeled, load() would average them into
 the complete-reference curves.
 """
@@ -93,7 +98,7 @@ def draw_consensus(axes, df):
         for b in SIZE_BINS:
             s = sub[sub["size_bin"] == b]
             ax.scatter(s["mean_member_identity"], s["consensus_identity_fqorder"], s=1.0, alpha=0.30,
-                       color=SIZE_COL[b], edgecolors="none", rasterized=True, zorder=2)
+                       color=SIZE_COL[b], edgecolors="none", rasterized=False, zorder=2)  # fully vector (journal requirement, 2026-12-18)
         ax.set_xlim(lo, hi)
         ax.set_ylim(lo, hi)
         ax.set_xlabel("Mean read identity to fragment", fontsize=7.3)
@@ -189,7 +194,7 @@ def main():
                      columnspacing=1.5)
         panel_letter(top[0][0], "A")
         panel_letter(bottom[0], "B")
-    for ext in ("pdf", "png"):
+    for ext in ("pdf", "png", "svg"):
         fig.savefig(f"{a.out}.{ext}", dpi=300, bbox_inches="tight")
         print("wrote", f"{a.out}.{ext}")
 

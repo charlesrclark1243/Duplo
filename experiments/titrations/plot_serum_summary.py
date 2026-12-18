@@ -112,7 +112,7 @@ def main():
     fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=7.5,
                bbox_to_anchor=(0.5, -0.005))
     fig.tight_layout(rect=(0.02, 0.11, 1, 1))
-    for ext in ("png", "pdf"):
+    for ext in ("png", "pdf", "svg"):
         fig.savefig(f"{a.out}.{ext}", dpi=300)
     print("wrote", a.out + ".png")
 

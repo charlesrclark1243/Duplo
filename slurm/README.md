@@ -8,7 +8,10 @@ cd /path/to/Duplo
 sbatch -A <account> -p <partition> slurm/serum/duplo.sh apr03
 ```
 
-Job logs go to `logs/<job name>_<job id>.{out,err}`.
+Job logs go to `logs/<job name>_<job id>.{out,err}`. Below, "Figure", "Table" and "Note" refer to the
+current manuscript: Figures 1-6 and Tables 1-3 in the main text, Notes S1-S11 and Figures S1-S2 in
+Additional file 1, Tables S1-S12 in Additional file 2 (built by
+`experiments/common/make_supplement_tables.py`).
 
 ## Settings
 
@@ -21,22 +24,29 @@ Paths and environments come from `slurm/env.sh`. Export any of these before `sba
 | Variable | Default | Meaning |
 |---|---|---|
 | `DUPLO_REPO` | the directory `sbatch` was run from | this repository |
-| `DATA_DIR` | `<repo>/../data` | synthetic libraries and derived datasets |
+| `DATA_DIR` | `<repo>/../data` | synthetic datasets and derived data |
 | `TELSVIRUS_REPO` | `<repo>/../TELSVirus` | TELSVirus checkout (see below) |
 | `DUPLO_ENV` | `duplo` | conda environment from `workflow/envs/duplo.yaml` |
 | `BENCH_ENV` | `duplo-bench` | conda environment from `experiments/synthetic/environment.yaml` |
+| `FASTDUP_BIN` | FastDup 1.0.1 build, else the fork, else `fastdup` on `PATH` | FastDup binary (see `env.sh`) |
 | `NCBI_EMAIL` | (none) | required by TELSVirus jobs, which query NCBI |
+| `ARCHIVE_DIR` | (none) | optional archive of `$DATA_DIR` folders |
 | `MODULES` | `conda gcc/14` | environment modules loaded where a module system exists |
+
+Several analysis jobs take `OUT=<dir>` to write somewhere other than the published result folder, which is
+how their reproducibility is checked.
 
 ## External requirements
 
-- **TELSVirus** at commit `e7a93dd`, with `experiments/synthetic/blat_clusters_json.patch` and `experiments/synthetic/telsvirus_crop0.patch` (crop 0 otherwise writes empty reads) applied
-  (`git apply` in the TELSVirus checkout). The patch only writes out the duplicate lists TELSVirus
-  already builds, for pair-level scoring. TELSVirus stores its FASTA and FASTQ files in git LFS:
-  install `git-lfs` and run `git lfs pull` in the checkout. Without it, its barcode file is a pointer
-  that TELSVirus reads as an empty FASTA without error, and no read is trimmed by barcode. The
-  TELSVirus jobs here refuse to run in that case. Configs for its serum and oral runs are in
-  `config/telsvirus/`.
+- **TELSVirus** at commit `e7a93dd`, with `experiments/synthetic/blat_clusters_json.patch` and
+  `experiments/synthetic/telsvirus_crop0.patch` applied (`git apply` in the TELSVirus checkout). The
+  first only writes out the duplicate lists TELSVirus already builds, for pairwise classification; the
+  second makes crop length 0 work (without it every read is cut to nothing). TELSVirus stores its FASTA
+  and FASTQ files in git LFS: install `git-lfs` and run `git lfs pull` in the checkout. Without it, its
+  barcode file is a pointer that TELSVirus reads as an empty FASTA without error, and no read is
+  trimmed by barcode; the TELSVirus jobs here refuse to run in that case. Configs for its serum and oral
+  runs are in `config/telsvirus/`.
+- **FastDup** 1.0.1 (see `env.sh`), **Gencore** 0.17.2 (conda environment `gencore`, Note S3 only).
 - **Serum and oral reads** (BioProject PRJNA1087754), one subdirectory per sample, in `resources/apr03`,
   `resources/apr07`, `resources/apr15` and `resources/oral_samples` of both this repository and the
   TELSVirus checkout.
@@ -44,140 +54,129 @@ Paths and environments come from `slurm/env.sh`. Export any of these before `sba
   `allvirusgenomes_poly-a_removed_hand_edit.fasta`, and `hosts/Sus_Scrofa_ref_genome.fna.gz`
   (GCF_000003025.6, Sscrofa11.1).
 
+## Simulated datasets (`synthetic/`)
+
+Figure 2, Figure 4, Figure S2, Tables S1-S3, S5, S10, Notes S2-S6 and S10. The datasets
+enrich-viral-1, -2 and -3 are the held-out libraries of seeds 2026, 2027 and 2028
+(`$DATA_DIR/Synth_heldout_s<seed>/`, at 90, 95 and 99% sequencing accuracy); enrich-viral-4 to 6 are the
+same with half of their reads reverse-complemented. Every Duplo and TELSVirus result in the paper uses
+`crop_len=0` (the `crop0_*` scripts). Shared helpers are in `synthetic/common.sh`. The inputs of
+`experiments/synthetic/datagen/fetch_inputs.sh` (the viral panel, the host genome, the strain table and
+the TELSVirus probe set, which is not public) must be in place first.
+
+| Order | Script | Produces |
+|---|---|---|
+| 1 | `datagen.sh <seed>` | the held-out dataset: `$DATA_DIR/Synth_heldout_s<seed>/` |
+| 2 | `ani.sh <seed>` | pairwise identity of the DNA fragments' sources |
+| 2 | `full1m.sh <seed>` | every method at every setting (Tables S1-S3) |
+| 2 | `hostref_full.sh <seed>` | the reference-based methods with the complete viral database (Figure 2) |
+| 2 | `degraded_reference.sh` | the reference-based methods with the reduced viral database (Figure 2) |
+| 3 | `crop0_full1m.sh`, then `crop0_full1m_tls.sh <seed>` | Duplo and TELSVirus at crop length 0, the runs every simulated result uses |
+| 3 | `score_dup_class.sh` | duplicate classification, complete and reduced viral database (Figure 2, Tables S1-S3) |
+| 3 | `rescore_tls.sh [seed ...]` | TELSVirus rescored after the loader fix of 2026-12-13 (its kept read had been left out of each group); keeps `*.before_tlsfix` copies; nothing is rerun |
+| 3 | `clumpify_groups.sh`, `dedupe_bench.sh` | Clumpify and Dedupe with their groups recovered (Tables S1-S3) |
+| 3 | `fastdup_fork.sh` | FastDup on every alignment of the simulated results (Note S3) |
+| 3 | `gradient.sh`, then `hostref_gradient.sh`, `gradient_srcremoved.sh`, `gradient_ext.sh` | the 196 DNA-fragment similarity subsets; `experiments/synthetic/merge_gradient_ext.py` merges the extension |
+| 4 | `crop0_gradient.sh` (then `crop0_gradient_rerun.sh` for failed runs), `crop0_gradient_tls.sh chain chain_ext` | the subsets at crop length 0 |
+| 4 | `clumpify_groups_gradient.sh`, `dedupe_gradient.sh` | Clumpify and Dedupe on the subsets |
+| 5 | `dupclass_gradient.sh chain chain_ext` | duplicate classification on the subsets (Figure S2, Note S2) |
+| 3 | `chain_fullrange.sh`, `gradient_nn_identity.sh` | limits of the similarity walk; nearest-relative identity (Note S2) |
+| 3 | `mixed_strands.sh`, `mixed_strands_tels_pbmd.sh`, `crop0_mixed_strands.sh` (seed 2026); `mixed_strands_seed.sh` (2027, 2028); `mixed_strands_exact.sh` | reads from both strands, enrich-viral-4 to 6 (Table S10) |
+| 3 | `picard_flow_ends.sh` (array 0-2), `both_ends.sh` | MarkDuplicates in flow mode, both read ends (Note S4) |
+| 3 | `oracle_coord.sh` | grouping by true positions (Note S4) |
+| 4 | `crop0_consensus_accuracy.sh` | consensus sequence identity (Figure 4, Note S5, Table S5); `consensus_accuracy.sh v2|v3` is the same at the old crop length |
+| 4 | `sequence_ceiling.sh`, `diagnosis.sh` | sequence-only separability and the origin of false pairs (Note S6) |
+| 4 | `rare_parent_survival.sh`, then `seq_level_survival.sh`; `split_families.sh` | fragment survival and split families (Note S6) |
+| 4 | `tied_majority.sh` | fragments represented only through a tied majority (Supplementary Methods) |
+| 4 | `identical_reads.sh` | reads with an identical twin; what exact-sequence collapsing can recover (Note S10) |
+| 4 | `gencore_check.sh` | Gencore on single-end reads of two viral accessions (Note S3) |
+| 4 | `rescore_ablations_dupclass.sh` | duplicate and pairwise classification of the ablation and sensitivity runs of the ablations worktree (Notes S4, S7, S8); nothing is rerun; output in `results/ablations_dupclass/` |
+| - | `binary_check.sh <seed>` | whether the binaries in `cpp/bin` reproduce the published groups and scores (Availability statement) |
+
+The partitioning ablations (Note S7), the strand ablation (Note S4) and the parameter sweeps (Note S8)
+run on the `ablations` branch (`slurm/ablations/` there); `rescore_ablations_dupclass.sh` scores them here.
+
 ## Serum dilution series (`serum/`)
 
-Paper Sections 2.3 and 5.5, Supplementary Note S9. Replicates 1-3 are `apr03`, `apr07` and `apr15`.
+Figure 3, Figure 5, Tables S4, S6-S8, Note S9 and the serum part of Methods. Replicates 1-3 are `apr03`,
+`apr07` and `apr15`; dilutions-R-D is barcode D of replicate R.
 
 | Order | Script | Produces |
 |---|---|---|
 | 1 | `duplo.sh <rep>` | Duplo, delta = 0.175: `results/titrations/<rep>/` |
-| 1 | `telsvirus.sh <rep>` | TELSVirus through deduplication: `results/titrations/tls/rep<n>/` |
-| 2 | `titrations.sh` | Picard MarkDuplicates, SAMtools markdup, `pbmarkdup`; target scoring of every arm (Figure 5, Table S19) |
-| 3 | `titrations_uncapped.sh` | MN073106.1 depth without the 8,000-read cap (Table S11) |
+| 1 | `telsvirus.sh <rep>` | TELSVirus through deduplication |
+| 1 | `compare_preprocessing.sh` | Duplo's and TELSVirus's preprocessing on the same reads (Methods) |
+| 2 | `titrations.sh`, `titrations_replicate.sh <rep>` | MarkDuplicates, markdup, pbmarkdup and target scoring of every arm (Figure 3; see `REPLICATE_ANALYSES.md`) |
+| 2 | `../haplotypes/make_subsamples.sh` | uniform subsamples of the input, each the size of Duplo's output (Methods) |
+| 3 | `merge_replicate_analyses.sh`, `telsvirus_uncapped_replicate.sh` | per-point depth and genome coverage of MN073106.1 (Figure 3) |
+| 3 | `titrations_uncapped.sh` | depth without the 8,000-read cap (Table S4) |
+| 3 | `read_metrics.sh`, `read_metrics_replicate.sh` | reads aligned to MN073106.1 before and after each method (Table S6) |
+| 3 | `consensus_vs_members_ed.sh` (array 0-26) | each consensus against its own reads (Figure 5, Table S7) |
+| 3 | `quality_filter.sh`, `quality_filter_replicate.sh` | the base-quality filter off (Table S8, Note S9) |
 | 3 | `titrations_sftclp05.sh` | target scoring at the soft-clip cutoff 0.5 (Note S9) |
-| 3 | `quality_filter.sh` | target scoring with the base-quality filter off (Table S30) |
-| 3 | `coverage_gain_check.sh` | where Duplo's genome fraction exceeds the input's (Note S9) |
-| 3 | `picard_singleref.sh`, then `picard_start_saturation.sh` | Picard on MN073106.1 alone (Table S13) |
-| 3 | `jackpot_ends.sh` | the replicate 2 bc09 PCR jackpot (Note S9) |
-| 3 | `consensus_vs_members.sh` | each consensus against its own reads (Table S17) |
-| 4 | `read_metrics.sh`, then `read_metrics_w20.sh` | per-read identity and distinct fragment ends (Tables S16, S18; Note S9). Needs the subsamples from `haplotypes/` |
-| 4 | `evidence_delta_snv.sh` | edit fraction between copies of one molecule; reads at RVHaplo SNV sites |
-| 3 | `jackpot_bin_cap.sh <M>` | the replicate 2 bc09 jackpot at bin caps 40,000, 80,000 and 160,000 (Discussion, Note S9) |
-| 3 | `compare_preprocessing.sh` | Duplo's and TELSVirus's preprocessing on the same serum reads (Methods) |
+| 3 | `coverage_gain_check.sh` | where Duplo's genome coverage exceeds the input's (Note S9) |
+| 3 | `picard_singleref.sh`, then `picard_start_saturation.sh` | MarkDuplicates on MN073106.1 alone (Note S9) |
+| 3 | `jackpot_ends.sh`; `jackpot_bin_cap.sh 40000` | the dilutions-2-9 PCR jackpot: end positions, and the reads Duplo left of it (Note S9; only the default cap of 40,000 is reported) |
+| 3 | `evidence_delta_snv.sh` | edit fraction between copies of one DNA fragment (Notes S8, S9) |
+| 3 | `strain_consensus_accuracy.sh` | sequencing accuracy of the reads against a consensus of each replicate's strain (Note S9) |
 
 Scripts with the same order number are independent of each other.
 
-## Haplotype reconstruction (`haplotypes/`)
+## Oral fluid datasets (`oral/`, `common/`)
 
-Paper Sections 2.5 and 5.8, Table 3. Run after the serum jobs.
-
-| Order | Script | Produces |
-|---|---|---|
-| 1 | `make_subsamples.sh` | random subsamples of the input, Duplo's size (also used by `serum/read_metrics.sh`) |
-| 2 | `make_tool_subsamples.sh` | each tool's output subsampled to Duplo's on-target and other read counts; needs `serum/read_metrics.sh` |
-| 2 | `rvhaplo.sh <tool> <rep>` | RVHaplo on each tool's reads, four days per job (Table 3) |
-| 3 | `rvhaplo_sizematched.sh <arm> all` | RVHaplo on the size-matched arms, two days per job |
-| 4 | `rvhaplo_fixedref.sh <arm>` | RVHaplo on MN073106.1 alone, from each arm's host-removed reads; resubmit to resume |
-| 4 | `rvhaplo_fixedref_full.sh <arm> <rep> [bcNN]` | RVHaplo on MN073106.1 from each tool's full output and from the reads before deduplication (`pre_dedup`, `picard`, `samtools`; Table S31, Figure S11); resubmit to resume |
-| 5 | `haplotype_support.sh` | haplotype stability per arm and point, span/baseline/linkage support, summary (Table S31, Note S12) |
-
-## Oral fluid samples (`oral/`)
-
-Paper Sections 2.3 and 5.4, Table 2, Supplementary Table S27.
+Table 2, Table 3, Tables S9, S11, Notes S4 and S11.
 
 | Order | Script | Produces |
 |---|---|---|
-| 1 | `duplo.sh` | Duplo, delta = 0.175: `results/oral_samples/` |
-| 1 | `telsvirus.sh` | TELSVirus through deduplication; resubmit to resume |
-| 2 | `rel_abundances.sh` | every arm's alignments, per-target statistics and abundance profiles by TELSVirus database name (input of `species.sh`) |
-| 3 | `detection_support.sh` | detections under stricter criteria, viruses as TELSVirus database names |
-| 3 | `species.sh` | viruses counted as NCBI species, as the paper reports them: the accession-to-species map (`ncbi_species_map.py`), abundance profiles and Table 2 rows (`results/experiments/oral/species/oral_detection_vs_removal_table.tsv`), and Table S27 (`species/detection_support/`) |
+| 1 | `oral/duplo.sh` | Duplo, delta = 0.175: `results/oral_samples/` |
+| 1 | `oral/telsvirus.sh` | TELSVirus through deduplication; resubmit to resume |
+| 2 | `oral/rel_abundances.sh` | every arm's alignments and per-target statistics |
+| 2 | `oral/fastdup_worker.sh` (array 0-35), then `oral/fastdup.sh` | FastDup on the 144 datasets, then the shared tables |
+| 3 | `oral/species.sh` | viruses counted as NCBI species (`ncbi_species_map.py`) and the rows of Table 2 |
+| 3 | `oral/detection_support.sh` | detections under stricter criteria (Table S11) |
+| 3 | `common/cluster_identity_tools.sh` | MarkDuplicates' and markdup's duplicate groups reconstructed on every dataset; `totals.txt` holds Note S4's oral check |
 
-## Reads only Duplo deduplicates (`common/`, Table 3)
-
-On the oral samples: the Duplo clusters none of whose reads aligns to the viral panel, so the
-coordinate-based tools cannot group them, searched by consensus against the panel and against NCBI
-core_nt. `BLASTDB` (default `/data/reference/blast/202604`, HiPerGator's April 2026 core_nt with its
-taxdump) and `BLAST_MODULE` (default `ncbi_blast/2.17.0`; empty when `blastn` is on `PATH`) can be set.
+Reads only Duplo deduplicates (Table 3, Note S11): the duplicate groups none of whose reads aligns to
+the viral database, searched by consensus against it and against NCBI core_nt. `BLASTDB` (default
+`/data/reference/blast/202604`, the April 2026 core_nt with its taxdump) and `BLAST_MODULE` (default
+`ncbi_blast/2.17.0`; empty when `blastn` is on `PATH`) can be set.
 
 | Order | Script | Produces |
 |---|---|---|
-| 1 | `duplo_only_prepare.sh` | Duplo-only reads per sample; consensus query chunks of the panel-unaligned clusters |
-| 2 | `duplo_only_panel_blast.sh` | dc-megablast against the panel; `panel_blast/panel_hits.tsv`, `summary.txt` |
-| 2 | `duplo_only_nt_blast.sh` (array over the chunks, 0-55 here) | megablast against core_nt: `nt_blast/chunk<NNN>.tsv` |
-| 3 | `duplo_only_nt_allhits.sh` | viral whole-genome hits outside the panel and their genome fractions (Table 3) |
+| 1 | `common/duplo_only_prepare.sh` | the groups' reads per dataset; consensus query chunks |
+| 2 | `common/duplo_only_panel_blast.sh` | dc-megablast against the viral database |
+| 2 | `common/duplo_only_nt_blast.sh` (array over the chunks, 0-55 here) | megablast against core_nt |
+| 3 | `common/duplo_only_nt_allhits.sh` | viral whole-genome hits outside the database and their genome coverage (Table 3) |
+| 4 | `common/raw_member_nt_blast.sh` | the same search on the raw reads of 25 datasets' groups (Note S11) |
+| 5 | `oral/raw_vs_consensus_compare.sh` | consensus sequences against their raw reads (Note S11) |
 
 ## Runtime and memory (`runtime/`)
 
-Paper Sections 2.6 and 5.7, Supplementary Figure S9: `prep.sh`, then `bench.sh <tool>` for each of
-duplo, telsvirus, picard, samtools and pbmarkdup, then `plot.sh`.
+Figure 6: `prep_nested.sh` (once per seed, 2026-2028), then `submit_nested.sh`, which submits `bench.sh`
+for every method and size; `submit_fastdup.sh` adds FastDup; then `plot.sh`. The paper's figure uses
+`plot_runtime_bench.py --nested --max-reads 8388608` (see that script's docstring). `prep.sh` is the
+earlier, non-nested design.
 
 ## Threshold tuning (`tuning/`)
 
-Paper Section 5.2.5, Supplementary Figures S7 and S8: `check.sh`, then `figures.sh`. Run after the
-serum and oral Duplo jobs.
+Figure S1 and Table S12. `check.sh`, then `figures.sh` (Figure S1); `edit_frac_table.sh` (Table S12, nine
+real datasets). Run after the serum and oral Duplo jobs.
 
-Figures are written under `results/`; copy the ones used in the paper into its figures directory.
+## Common checks (`common/`)
 
-## Synthetic benchmark (`synthetic/`)
+`fastdup_101_check.sh`: FastDup 1.0.1 against the fork used for the published results, on every
+alignment (identical output; Note S3).
 
-Paper Sections 2.2 and 5.3-5.4, Supplementary Notes S2-S8, S10-S11. The held-out libraries use seeds
-2026, 2027 and 2028 (libraries 1-3). Shared helpers are in `synthetic/common.sh`. The inputs of
-`experiments/synthetic/datagen/fetch_inputs.sh` (the viral panel, the host genome, the strain table
-and the TELSVirus probe set, which is not public) must be in place first.
+## Development dataset (`dev/`)
 
-| Order | Script | Produces |
-|---|---|---|
-| 1 | `datagen.sh <seed>` | the held-out library: `$DATA_DIR/Synth_heldout_s<seed>/` |
-| 2 | `ani.sh <seed>` | pairwise parent identity: `$DATA_DIR/Synth_heldout_s<seed>_ani/` |
-| 2 | `full1m.sh <seed>` | every method at every setting (Figure 2, Tables S1-S7) |
-| 2 | `hostref_full.sh <seed>` | coordinate-based tools on the complete reference (Figure 2) |
-| 2 | `degraded_reference.sh` | coordinate-based tools without the source sequences (Tables S8-S9) |
-| 3 | `trim_matched.sh` (array 2026-2028) | coordinate-based tools on Duplo's trimmed reads (Note S3) |
-| 3 | `gradient.sh`, then `hostref_gradient.sh`, `gradient_srcremoved.sh`, `gradient_ext.sh` | the parent-similarity gradient (Figure 3, Note S2); `experiments/synthetic/merge_gradient_ext.py` merges the extension |
-| 3 | `chain_fullrange.sh`, `gradient_nn_identity.sh` | limits of the chain walk; nearest-relative identity (Note S2) |
-| 3 | `sequence_ceiling.sh`, `diagnosis.sh` | sequence-only bound and origin of false pairs (Note S6, Table S12) |
-| 3 | `rare_parent_survival.sh`, then `seq_level_survival.sh` | parent survival (Tables S20, S23) |
-| 3 | `split_families.sh`, `oracle_coord.sh`, `both_ends.sh` | Tables S24, S22, S25 |
-| 3 | `consensus_accuracy.sh v2`, `consensus_accuracy.sh v3` | consensus accuracy (Figure 4, Note S5, Tables S14-S15) |
-| 3 | `mixed_strands.sh`, then `mixed_strands_tels_pbmd.sh` | reads from both strands (Note S4, Table S29) |
-| 1 | `minor_haplotypes.sh` (array 0-6) | minor-haplotype libraries and their scores (Note S11, Table S27) |
-| 2 | `minor_mixed_strands.sh`, then `minor_mixed_duplo.sh` (arrays 0-27) | the same on reads from both strands |
-| 2 | `minor_strict_endpoint.sh` (array 0-6) | Duplo with endpoint threshold 0.75 |
-| 3 | `minor_rvhaplo.sh` (array 0-251) | RVHaplo on each arm's full output of the two-haplotype libraries (Section 2.2.6) |
-| 3 | `crop0_ablation.sh` (array 0-83) | Duplo with `crop_len=0` on the same libraries, then RVHaplo (Table S33) |
-| 1 | `devider_hiv_prepare.sh` (array 0-2), then `devider_hiv_rvhaplo.sh` (array 0-26) | the seven-strain HIV validation (Tables S32-S33); run `experiments/synthetic/devider_hiv/benchmark.py init` first (see its README) |
-| 4 | `depth_control.sh` (array 0-185) | depth-matched subsamples of both known-answer tests, then RVHaplo (Tables S32-S33) |
-| 5 | `ground_truth_score.sh` | scores of both known-answer tests (Tables S32-S33; figure from `plot_ground_truth_haplotypes.py`) |
-| 3 | `picard_flow_ends.sh` (array 0-2) | Picard MarkDuplicates in flow mode, both read ends (Tables S25, S29) |
-| 4 | `tied_majority.sh` | parents represented only through a tied majority, held-out and seven-strain libraries (Results) |
+The scripts run on the development dataset (`$DATA_DIR/Synth_rampsim_v2`, seed 42), on which Duplo's
+length tolerance and endpoint threshold were chosen. No reported result comes from it; they are kept as
+run, with paths made portable, for transparency. `synth_datagen.sh` refuses to overwrite an existing
+dataset: RAmpSim cannot be seeded, so a regenerated dataset would differ from the original.
 
-## Development library (`dev/`)
+## Scheduled for removal
 
-The scripts run on the development library (`$DATA_DIR/Synth_rampsim_v2`, seed 42), on which Duplo's
-length tolerance and endpoint threshold were chosen. No reported result comes from it; they are
-kept as run, with paths made portable, for transparency. `synth_datagen.sh` refuses to overwrite an
-existing library: RAmpSim cannot be seeded, so a regenerated library would differ from the original.
-
-## Not in the current manuscript
-
-Kept for the record; their results are not reported in the manuscript as of 2026-11-29. The haplotype
-analyses (RVHaplo) were removed from it on 2026-11-13, so this also covers `haplotypes/rvhaplo*.sh`,
-`haplotypes/haplotype_support.sh`, `synthetic/minor_rvhaplo.sh`, `crop0_ablation.sh`,
-`depth_control.sh`, `devider_hiv_*.sh` and `ground_truth_score.sh` above.
-
-| Script | What it ran |
-|---|---|
-| `haplotypes/oral_haplotypes.sh`, `oral_sizematched.sh`, `oral_lar_cluster.sh`, `oral_resample.sh` | RVHaplo on oral samples after Duplo and TELSVirus: size-matched control, minimum cluster size, reproducibility and resampling |
-| `haplotypes/oral_degraded.sh`, `synthetic/degraded_haplotypes.sh` | coordinate-based tools on degraded panels or references, then RVHaplo |
-| `synthetic/crop0_full1m.sh`, `crop0_gradient.sh`, `crop0_gradient_rerun.sh` | Duplo with `crop_len=0` on the main benchmark and the gradient |
-| `synthetic/crop0_full1m_tls.sh <seed>`, `crop0_gradient_tls.sh chain chain_ext` | the same for TELSVirus (needs `telsvirus_crop0.patch`), rescored with both tools at crop 0; run after the Duplo jobs |
-| `synthetic/crop0_consensus_accuracy.sh` | simulated consensus accuracy on Duplo's crop-0 clusters; after `crop0_full1m.sh` |
-| `synthetic/crop0_mixed_strands.sh` | the strand test with `crop_len=0`; after `mixed_strands.sh` and `mixed_strands_tels_pbmd.sh` |
-| `synthetic/rescore_tls.sh [seed ...]`, then `dupclass_gradient.sh chain chain_ext` (`SETTINGS="loose moderate strict"`) | TELSVirus rescored after the loader fix of 2026-12-13 (`clusters_json_telsvirus`: its kept read had been left out of each group); replaces only the TLS-BLAT rows, keeping `*.before_tlsfix` copies; nothing is rerun |
-| `synthetic/rescore_ablations_dupclass.sh` | duplicate and pairwise classification of the crop-0 ablation and sensitivity runs of the ablations worktree (Notes S4, S7, S8); nothing is rerun; output in `results/ablations_dupclass/` |
-| `synthetic/b3_rescore_full.sh <seed>`, `b3_rescore_gradient.sh chain chain_ext` | B-cubed rescoring of the main benchmark and the gradient (nothing rerun but one alignment); needs `ARCHIVE_DIR` |
-| `synthetic/tune_duplo.sh` (array 0-74), `tune_telsvirus.sh` (array 0-11), `tune_baselines.sh` | per-accuracy threshold tuning on a development library (`experiments/synthetic/TUNING_PLAN.md`); `<seed>` names the library |
-| `serum/clip_check.sh` | how much of each serum read and consensus is soft-clipped against MN073106.1, and what the clipped ends are |
-| `serum/consensus_vs_members_ed.sh` (array 0-26) | the serum consensus check scored by one minus normalized edit distance instead of BLAST identity |
-| `common/cluster_identity.sh`, `cluster_identity_tools.sh` | within-cluster identity of Duplo's clusters and of Picard's and SAMtools' duplicate groups (oral) |
+The haplotype analyses (RVHaplo, removed from the manuscript on 2026-11-13), B-cubed scoring,
+per-accuracy tuning and a few superseded checks are no longer part of the paper. Their scripts are listed
+in `paper/REPO_TRIM_VERIFIED_CUTS_2026-12-18.txt` and are to be removed before the repository is
+released.

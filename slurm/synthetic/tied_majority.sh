@@ -12,7 +12,8 @@
 # represented only through a tie. Duplo's clusters on the seven-strain PCR libraries (devider_hiv_*.sh,
 # every parent) and on the three held-out libraries at every accuracy (full1m.sh's moderate run, the
 # alignments of hostref_full.sh, on-target parents), with experiments/synthetic/tied_majority.py.
-# Output: results/review_checks/tied_majority.tsv (rewritten).
+# Duplo clusters are the crop-0 runs used throughout the paper (2026-12-18; the seven-strain libraries
+# are no longer in the paper). Output: results/review_checks/tied_majority.tsv (rewritten).
 #   sbatch slurm/synthetic/tied_majority.sh
 set -euo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
@@ -22,14 +23,12 @@ activate "$BENCH_ENV"
 OUT=results/review_checks
 mkdir -p $OUT
 rm -f "${OUT:?}/tied_majority.tsv"
-log "seven-strain libraries"
-python "$SYN/tied_majority.py" hiv7 --root results/devider_hiv7 --out $OUT/tied_majority.tsv
 for s in 2026 2027 2028; do
     for acc in acc090 acc095 acc099; do
         log "s$s $acc"
         python "$SYN/tied_majority.py" heldout --label "s$s,$acc" --out $OUT/tied_majority.tsv \
             --truth "$(lib "$s")/$acc/truth.tsv" \
-            --clusters "$(res "$s")/full_1m_duplo/fullbench_moderate/${acc}_clusters.json" \
+            --clusters "$(res "$s")/crop0/full_1m_duplo/fullbench_moderate/${acc}_clusters.json" \
             --bam "$(res "$s")/markdup_hostref/$acc.sorted.bam"
     done
 done
