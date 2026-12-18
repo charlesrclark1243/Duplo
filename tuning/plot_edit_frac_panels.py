@@ -24,8 +24,12 @@ def label(d):
     if name.startswith("serum_"):
         _, s, bc = name.split("_")
         rep = {"apr03": 1, "apr07": 2, "apr15": 3}.get(s, s)
-        return f"Serum, replicate {rep}, {bc}"
-    return f"Oral fluid, {name.split('_', 1)[1]}"
+        return f"dilutions-{rep}-{int(bc[2:])}"          # dataset names (2026-12-05)
+    acc = name.split("_", 1)[1]
+    import glob as _g
+    order = sorted(os.path.basename(p).replace("_trimmed.fastq.gz", "")
+                   for p in _g.glob("results/oral_samples/*_trimmed.fastq.gz"))
+    return f"oral-fluids-{order.index(acc) + 1}" if acc in order else f"Oral fluid, {acc}"
 
 
 def histogram(path, edges):

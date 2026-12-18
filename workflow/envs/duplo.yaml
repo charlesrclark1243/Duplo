@@ -3,26 +3,33 @@ channels:
   - conda-forge
   - bioconda
   - defaults
+# Lower bounds are the versions Duplo was tested and published with; upper bounds stop at the next
+# major release (the next minor for 0.x packages), which may change interfaces or results. The exact
+# environment behind the published results is duplo.linux-64.pin.txt, next to this file; Snakemake
+# builds the workflow's rule environment from it on linux-64 (falling back to this file if that fails).
 dependencies:
-  - python
+  - python >=3.14.7
 
   # --- C++ build dependencies ---
+  # The compiler comes from the environment, so `make -C cpp` needs no system GCC or module.
+  - gxx_linux-64 >=14.2.0
+  - make >=4.4.1
   # Linked directly by the binaries: igraph and libleidenalg provide the Leiden-CPM partitioning
   # on duplo_similarity_cluster's endpoint-filter path, zlib provides -lz (the Makefile's
   # check-deps also looks for zlib.h).
-  - igraph
-  - libleidenalg
-  - zlib
+  - igraph >=1.0.1,<2
+  - libleidenalg >=0.13.0,<0.14
+  - zlib >=1.3.2,<2
 
   # --- workflow driver ---
-  - snakemake
+  - snakemake >=9.25.2,<10
 
   # --- external tools invoked by the workflow ---
-  - dashing2          # sketch prefilter for read similarity clustering
-  - spoa              # partial-order alignment for consensus
-  - parallel          # GNU parallel, per-bin dispatch
+  - dashing2 >=2.1.20,<3   # sketch prefilter for read similarity clustering
+  - spoa >=4.1.5,<5        # partial-order alignment for consensus
+  - parallel >=20260722    # GNU parallel, per-bin dispatch
 
-  # --- visualization only (run_visualization: true) ---
-  - matplotlib
-  - numpy
-  - biopython
+  # --- served the visualization option (removed in f680243); kept to match the pinned environment ---
+  - matplotlib >=3.11.1,<4
+  - numpy >=2.5.2,<3
+  - biopython >=1.88,<2

@@ -1,21 +1,19 @@
-# deduplicate.smk - Clustering and deduplication rules
-# Uses Dedup2 C++ binaries for efficient read deduplication
+# deduplicate.smk - Clustering and deduplication rules (duplo_* C++ binaries in cpp/bin)
 #
 # Pipeline stages:
 #   1. extract_read_metadata - Extract read lengths from trimmed FASTQ
-#   2. length_cluster - Group reads by length (1% tolerance)
+#   2. length_cluster - Group reads by length (length_tol of the bin's mean length)
 #   3. split_bins - Split oversized bins for parallel processing
 #   4. similarity_cluster_all - Per-bin similarity clustering + rep selection
 #      (parallel via shell script, controlled concurrency)
 #   5. collect_merge_input - Prepare merge inputs for split bins (shuffle+split)
 #   6. merge_loop - Iterative merge clustering until convergence
 #      (parallel via shell script, controlled concurrency)
-#   7. assemble_final_clusters - Expand rep clusters to original reads
+#   7. assemble_final_clusters - Expand rep clusters to original reads (pre-split clusters;
+#      the endpoint filter in anchor_split.smk writes the final clusters.json)
 #   8a. extract_consensus_inputs - Prepare per-cluster FASTAs + quality strings
 #   8b. run_consensus_msa - Run spoa on each cluster in parallel
 #   8c. build_consensus_fastq - Build consensus reads + duplicate read set
-#
-# Host removal is performed AFTER deduplication output generation (see host_removal.smk)
 
 import re
 
@@ -36,7 +34,7 @@ wildcard_constraints:
 CPP_BIN_DIR = config.get("cpp_bin_dir", "cpp/bin")
 
 # --- Configurable ------------------------------------------------------------
-LENGTH_TOLERANCE = config.get("length_tol", 0.045)
+LENGTH_TOLERANCE = config.get("length_tol", 0.05)
 JACCARD_THRESHOLD = config.get("seq_jaccard_threshold", 0.10)
 KMER_SIZE = config.get("seq_kmer_size", 15)
 SEQ_MAX_BIN_SIZE = config.get("seq_max_bin_size", 40000)
@@ -52,7 +50,6 @@ ENDPOINT_MAX_ITERATIONS = config.get("endpoint_max_iterations", 15)
 # 0.5, which on the current binary means a genuine 0.5 -- 30 edits on a 60bp anchor record,
 # dense enough that Leiden stops subdividing and the endpoint filter silently does nothing.
 ENDPOINT_ANI_THRESHOLD = config.get("endpoint_ani_threshold", 0.7)
-RUN_VISUALIZATION = config.get("run_visualization", False)
 
 # --- Ablation only: partitioner overrides ---------------------------------------
 # Not pipeline parameters and not in config/config.yaml. The pipeline partitions read similarity
@@ -158,7 +155,7 @@ rule extract_read_metadata:
 # =============================================================================
 
 rule length_cluster:
-    """Step 2: Group reads by length (default 1% tolerance)."""
+    """Step 2: Group reads by length (within length_tol of the current bin's mean length)."""
     input:
         json=f"{OUTDIR}/{{sample}}_alignments.json",
         reads=f"{OUTDIR}/{{sample}}_trimmed.fastq.gz",
@@ -228,7 +225,8 @@ rule similarity_cluster_all:
 
     Runs duplo_similarity_cluster + duplo_select_representatives for each bin
     in parallel via shell script with controlled concurrency. Candidate pairs
-    come from dashing2's Jaccard-passing pairs.
+    come from dashing2's Jaccard-passing pairs; edlib identity on each candidate
+    is the edge score, and clusters are single-linkage connected components.
     """
     input:
         split_json=f"{OUTDIR}/{{sample}}_split_bins.json",
@@ -249,7 +247,7 @@ rule similarity_cluster_all:
         target_kmers=TARGET_KMERS,
         k_reps=K_REPS,
         partition_flag=SEQ_PARTITION_FLAG,
-        cleanup_flag="" if RUN_VISUALIZATION else "--cleanup-intermediates",
+        cleanup_flag="--cleanup-intermediates",
     conda:
         "../envs/duplo.yaml"
     threads: CLUSTER_THREADS
@@ -455,8 +453,7 @@ rule extract_consensus_inputs:
 
 
 rule run_consensus_msa:
-    """Step 8b: Run spoa on each cluster in parallel.
-    Mode 0 (no vis): consensus only. Mode 2 (vis): consensus + MSA."""
+    """Step 8b: Run spoa on each cluster in parallel (mode 0: consensus only)."""
     input:
         fastas=f"{OUTDIR}/{{sample}}_consensus_fastas",
         done=f"{OUTDIR}/{{sample}}_consensus_extract.done",
@@ -465,7 +462,7 @@ rule run_consensus_msa:
         done=touch(f"{OUTDIR}/{{sample}}_consensus_msa.done"),
     params:
         max_jobs=lambda wildcards, threads: threads,
-        spoa_mode=2 if RUN_VISUALIZATION else 0,
+        spoa_mode=0,
     threads: CLUSTER_THREADS
     conda:
         "../envs/duplo.yaml"

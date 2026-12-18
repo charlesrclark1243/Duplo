@@ -47,7 +47,7 @@ bash experiments/synthetic/run_full_1m.sh
 
 Runs all four tools over the 1,000,000-read dataset at each of `acc090` / `acc095` / `acc099`,
 sequentially so they never contend for memory. Scores are broken out by **scope**: `viral`
-(on-target), `background` (off-target/host carryover), and `overall`.
+(reads from the viral database), `background` (host reads), and `overall`.
 
 Outputs, in `results/full_1m/`:
 - `SCORES.tsv` — machine-readable, one row per (accuracy, scope, method)

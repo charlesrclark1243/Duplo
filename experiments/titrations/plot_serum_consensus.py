@@ -84,7 +84,7 @@ def plot(s, out):
         for b in SIZE_BINS:
             p = sub[sub["size_bin"] == b]
             ax.scatter(p["mean_member_identity"], p["cons_identity"], s=1.0, alpha=0.30,
-                       color=COLORS[b], edgecolors="none", rasterized=True, zorder=2)
+                       color=COLORS[b], edgecolors="none", rasterized=False, zorder=2)  # fully vector (journal requirement, 2026-12-18)
         ax.set_title(REPLICATES[t], fontsize=8.5, color=INK)
         ax.set_xlim(LO, 1.0)
         ax.set_ylim(LO, 1.0)
@@ -100,7 +100,7 @@ def plot(s, out):
     hb = [Line2D([], [], ls="none", label="Reads in duplicate group:")]
     hb += [Line2D([], [], ls="none", marker="o", ms=5, color=COLORS[b], label=f"{b} reads") for b in SIZE_BINS]
     leg.legend(handles=hb, loc="center", ncol=5, frameon=False, fontsize=7.5, handletextpad=0.3, columnspacing=1.5)
-    for ext in ("png", "pdf"):
+    for ext in ("png", "pdf", "svg"):
         fig.savefig(f"{out}.{ext}", dpi=300, bbox_inches="tight")
     print(f"sampled {len(s):,} clusters; {hidden} sampled points lie below {LO} and are not shown")
     print(f"wrote {out}.png and {out}.pdf")

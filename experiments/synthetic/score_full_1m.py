@@ -2,8 +2,8 @@
 """Score the full-1M dedup benchmark for all four tools: Duplo, Picard, samtools, TLS-BLAT.
 
 Reports pair-level and read-level precision/recall/F1, broken out by scope:
-  - viral       : on-target reads (truth ftype == TELSEQ)
-  - background  : off-target reads (truth ftype == BG; mostly host carryover)
+  - viral       : viral reads (truth ftype == TELSEQ)
+  - background  : host reads (truth ftype == BG)
   - overall     : viral + background together (the realistic full-sample metric)
 
 Ground truth: truth.tsv column `dup_family` (reads sharing a founder are true PCR duplicates).
@@ -29,7 +29,7 @@ def load_truth(p):
         for ln in f:
             c = ln.rstrip("\n").split("\t")
             fam[c[0]] = c[3]      # dup_family
-            ftype[c[0]] = c[4]    # TELSEQ (viral on-target) | BG (background/host)
+            ftype[c[0]] = c[4]    # TELSEQ (viral) | BG (host)
     return fam, ftype
 
 
@@ -125,6 +125,18 @@ def clusters_json(p):
         return None
     d = json.load(open(p))
     return [m for c, m in d.items() if str(c) != "-1" and len(m) >= 2]
+
+
+def clusters_json_telsvirus(p):
+    """TELSVirus groups. Its clusters.json (blat_clusters_json.patch) is find_dupes()'s dict
+    {kept read: [the reads BLAT matched to it]}: the kept read appears only as the key (BLAT self-hits are
+    excluded), so it is added to its own list here. clusters_json() reads only the lists, which left every
+    kept read out of its group and dropped kept reads with a single match together with that match
+    (fixed 2026-12-13; before then TELSVirus was under-scored). Collapse the result with cc_partition()."""
+    if not os.path.exists(p):
+        return None
+    d = json.load(open(p))
+    return [[k] + list(m) for k, m in d.items() if str(k) != "-1" and m]
 
 
 def clusters_bam(p):
@@ -361,7 +373,7 @@ def main():
             cd2c = clusters_json(f"{d2c}/{acc}_clusters.json")
             methods["Duplo"] = (cd2c, marked_from_clusters(cd2c) if cd2c is not None else None)
         if "TLS-BLAT" in recomputed:
-            cblat = clusters_json(f"{blat}/{acc}_clusters.json") if blat else None
+            cblat = clusters_json_telsvirus(f"{blat}/{acc}_clusters.json") if blat else None
             if cblat is not None:
                 cblat = cc_partition(cblat)
             methods["TLS-BLAT"] = (cblat, marked_from_clusters(cblat) if cblat is not None else None)

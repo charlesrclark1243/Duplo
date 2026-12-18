@@ -147,7 +147,7 @@ experiments/titrations/run_titrations.sh \
 ```
 
 `--targets-panel` defaults to `--viral-genomes`; pass it when the panel used for target selection
-should differ from the one used for on-target counting. That distinction is not hypothetical —
+should differ from the one used for counting target reads. That distinction is not hypothetical —
 the paper aligned its dilution series to the full 58,221-accession NCBI panel used for probe
 design, and its Table 2 target (`MN073106`) exists only in that panel, not in the PRRSV-only
 reference.
@@ -162,8 +162,7 @@ TELSVirus log would have been produced against whatever panel that run happened 
 
 ### What is not reproduced
 
-**Figure 3** (rRT-PCR Ct against sequencing output) cannot be reproduced from sequencing data
-alone — it needs the wet-lab Ct values and estimated copy numbers for each dilution, which are
-not in this repo. The existing `plot_titrations.py` figure (dilution against post-dedup on-target
-count) is the closest sequencing-only analogue, but it is not Figure 3 and should not be labelled
-as such.
+The TELSVirus study's rRT-PCR Ct figure (Ct against sequencing output) cannot be reproduced from
+sequencing data alone: it needs the wet-lab Ct values and estimated copy numbers for each dilution,
+which are not in this repository. `plot_titrations.py` (dilution against the target-read count after
+deduplication) is the closest sequencing-only analogue; the Duplo paper uses neither.

@@ -28,3 +28,6 @@ experiments/synthetic/datagen/inputs/SHIC30_probes.fasta
 experiments/synthetic/datagen/inputs/allvirusgenomes_poly-a_removed_hand_edit.fasta
 experiments/synthetic/datagen/inputs/GCF_000003025.6_Sscrofa11.1_genomic.fna.gz
 experiments/synthetic/datagen/inputs/*.part
+
+CLAUDE.md
+graphify-out/

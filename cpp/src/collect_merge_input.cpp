@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <random>
+#include <stdexcept>
 #include <getopt.h>
 
 namespace fs = std::filesystem;
@@ -53,10 +54,11 @@ void collect_merge_input(
         if (parent.type() == JsonValue::Null) {
             // Unsplit bin — load its ordered clusters
             std::string clusters_path = clusters_dir + "/" + bin_id + "_ordered_clusters.json";
-            if (fs::exists(clusters_path)) {
-                auto clusters = load_json(clusters_path);
-                unsplit_clusters[bin_id] = std::move(clusters);
+            if (!fs::exists(clusters_path)) {   // every bin is clustered, so this means a failed step
+                throw std::runtime_error("missing clusters file " + clusters_path);
             }
+            auto clusters = load_json(clusters_path);
+            unsplit_clusters[bin_id] = std::move(clusters);
         }
     }
 
@@ -75,9 +77,10 @@ void collect_merge_input(
 
             // Load ordered clusters for this child
             std::string clusters_path = clusters_dir + "/" + child_id + "_ordered_clusters.json";
+            // Every sub-bin writes this file (even one with a single read), so a missing one means an
+            // upstream step failed; skipping it would silently drop that sub-bin's reads from the merge.
             if (!fs::exists(clusters_path)) {
-                std::cerr << "Warning: Missing clusters file " << clusters_path << "\n";
-                continue;
+                throw std::runtime_error("missing clusters file " + clusters_path);
             }
             auto child_clusters = load_clusters(clusters_path);
 

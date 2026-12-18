@@ -106,8 +106,9 @@ cluster_by_length(
         }
     }
 
-    // Collect discarded reads (below min_size) into a catch-all bin so they
-    // flow through the pipeline as singletons instead of being lost.
+    // Collect reads from length groups below min_size into one catch-all bin so they are not
+    // lost. That bin is clustered like any other, so its reads become singletons unless they
+    // pass the similarity test with another read in it.
     if (!discarded_reads.empty()) {
         bins["non_hq_discarded"] = std::move(discarded_reads);
     }
@@ -205,7 +206,8 @@ void print_usage(const char* prog) {
               << "  --outfile FILE        Output bins JSON file\n"
               << "  --outdir DIR          Output directory for bin FASTQs\n"
               << "  --logfile FILE        Output log file\n"
-              << "  --tol FLOAT           Length tolerance (e.g., 0.01 for 1%)\n"
+              << "  --tol FLOAT           Max length difference from the bin's mean, as a fraction\n"
+              << "                        of that mean (default: 0.01; the workflow passes 0.05)\n"
               << "  --min-size INT        Minimum cluster size\n"
               << "  -h, --help            Show this help\n";
 }

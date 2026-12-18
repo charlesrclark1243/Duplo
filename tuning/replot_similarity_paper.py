@@ -37,8 +37,9 @@ def main():
         pooled, _ = np.histogram(vals[ok], bins=bins)
         per = np.array([np.histogram(vals[(rnd == r) & ok], bins=bins)[0] for r in range(rounds)]) * rounds
         centers = (bins[:-1] + bins[1:]) / 2
-        ax.bar(centers, pooled, width=bins[1] - bins[0], color="#1f77b4", alpha=0.55,
-               label=f"all pairs, {rounds} subsamples pooled")
+        # one filled outline instead of 60 bars: in vector output adjacent bars leave hairline seams
+        ax.stairs(pooled, bins, fill=True, color="#1f77b4", alpha=0.55, lw=0,
+                  label=f"all pairs, {rounds} subsamples pooled")
         if rounds > 1:
             ax.fill_between(centers, per.min(0), per.max(0), step="mid", color="#1f77b4", alpha=0.25,
                             lw=0, label="range over subsamples")
@@ -56,14 +57,17 @@ def main():
                rf"$\delta$ = {a.edit_frac:g}", overflow=int(np.isnan(ef).sum()))
     ok = ~np.isnan(ef)
     ax = axes[2]
-    hb = ax.hexbin(jac[ok], ef[ok], gridsize=45, extent=(0, 1, 0, a.cap), bins="log", cmap="viridis", mincnt=1)
-    fig.colorbar(hb, ax=ax, label="Read pairs (log scale)")
+    hb = ax.hexbin(jac[ok], ef[ok], gridsize=45, extent=(0, 1, 0, a.cap), bins="log", cmap="viridis", mincnt=1,
+                   edgecolors="face", linewidths=0.3)  # edges in the cell color close hairline seams in vector output
+    cb = fig.colorbar(hb, ax=ax, label="Read pairs (log scale)")
+    cb.solids.set_rasterized(False)  # matplotlib rasterizes many-level colorbars; keep the figure fully vector
+    cb.solids.set_edgecolor("face")
     ax.axvline(a.jaccard, color="#d62728", ls="--", lw=1)
     ax.axhline(a.edit_frac, color="#d62728", ls="--", lw=1)
     ax.set_xlabel("Sketch Jaccard similarity"); ax.set_ylabel("Edit distance / length of longer read")
     ax.set_xlim(0, 1); ax.set_ylim(0, a.cap)
     fig.tight_layout()
-    for ext in ("png", "pdf"):
+    for ext in ("png", "pdf", "svg"):
         fig.savefig(f"{a.out}.{ext}", dpi=200)
 
 

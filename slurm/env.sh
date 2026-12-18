@@ -24,11 +24,15 @@ NCBI_EMAIL="${NCBI_EMAIL:-}"                         # TELSVirus queries NCBI an
 MODULES="${MODULES-conda gcc/14}"                    # loaded when an environment-modules system exists
 ARCHIVE_DIR="${ARCHIVE_DIR:-}"                       # optional: <dir>/data/<name>.tar.gz archives of $DATA_DIR folders
                                                      # (HiPerGator: /orange/boucher/cclark9/blue_archive)
-# FastDup: our fork (github.com/charlesrclark1243/FastDup, commit dc7249a = v1.0.0 + the BamWrap::length() overflow
-# fix, upstream PR zzhofict/FastDup#6; v1.0.0 hangs, crashes or corrupts reads on records over 32 KB, i.e. reads
-# longer than ~20 kb). Built by hand into $WORKSPACE/FastDup-fork/bin (CMake 4.1 is not available here).
+# FastDup 1.0.1 (github.com/zzhofict/FastDup tag v1.0.1, 62bb1de), the first release with our BamWrap::length()
+# overflow fix (PR zzhofict/FastDup#6; v1.0.0 hangs, crashes or corrupts reads on records over 32 KB, i.e. reads
+# longer than ~20 kb). Built by hand into $WORKSPACE/FastDup-1.0.1/bin with the system GCC 11.5 (CMake 4.1 is not
+# available here; see its BUILD_INFO.txt). The published results were made with our fork (commit dc7249a =
+# v1.0.0 + the fix, $WORKSPACE/FastDup-fork/bin), which marks the same reads (slurm/common/fastdup_101_check.sh).
 if [ -z "${FASTDUP_BIN:-}" ]; then
-    if [ -x "$WORKSPACE/FastDup-fork/bin/fastdup" ]; then FASTDUP_BIN="$WORKSPACE/FastDup-fork/bin/fastdup"; else FASTDUP_BIN=fastdup; fi
+    if [ -x "$WORKSPACE/FastDup-1.0.1/bin/fastdup" ]; then FASTDUP_BIN="$WORKSPACE/FastDup-1.0.1/bin/fastdup"
+    elif [ -x "$WORKSPACE/FastDup-fork/bin/fastdup" ]; then FASTDUP_BIN="$WORKSPACE/FastDup-fork/bin/fastdup"
+    else FASTDUP_BIN=fastdup; fi
 fi
 export DUPLO_REPO WORKSPACE DATA_DIR TELSVIRUS_REPO DUPLO_ENV BENCH_ENV NCBI_EMAIL ARCHIVE_DIR FASTDUP_BIN
 

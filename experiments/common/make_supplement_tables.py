@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Build every data table of the supplementary file (Additional file 1) from the result files,
-and write each one between its markers in the paper's supplementary.tex (--tex; default
-$PAPER_DIR/supplementary.tex, PAPER_DIR defaulting to the manuscript's Overleaf clone next to this
-repository, ../6907c2b0a70a4aa1298490c7):
+"""Build every supplementary data table from the result files, write each one between its markers in
+the paper's additional-file-2.tex (--tex; default $PAPER_DIR/additional-file-2.tex, PAPER_DIR
+defaulting to the manuscript's Overleaf clone next to this repository, ../6907c2b0a70a4aa1298490c7),
+then publish every table of that file as Additional file 2 (Genome Biology's convention: tables as
+XLSX, not in the PDF supplement): Additional_file_2.xlsx, one sheet per table with the caption's first
+sentence as its title and the rest as its description, plus additional-file-2/ (one TSV per table,
+manifest.tsv, notes.txt) that experiments/common/export_xlsx.py can turn back into the same workbook.
 
     % AUTO-BEGIN <name>
     ...replaced on every run...
@@ -14,27 +17,24 @@ missing is left as it was and reported, so a partial rerun cannot blank a table.
     python3 experiments/common/make_supplement_tables.py            # rewrite the blocks
     python3 experiments/common/make_supplement_tables.py --check    # report differences only
     python3 experiments/common/make_supplement_tables.py --only table-s31   # one block
+    python3 experiments/common/make_supplement_tables.py --only none        # only re-export the XLSX
 
-Sources (paths relative to the directory holding Duplo/ and Duplo-ablations/):
-  benchmark      Duplo/results/heldout/s{2026,2027,2028}/full_1m/{loose,moderate,strict}/SCORES.tsv
-  coordinate     Duplo/results/heldout/s*/markdup_hostref/SCORES_hostref.tsv (viral panel + host,
-                 the complete reference of the paper; full_1m/*/SCORES.tsv holds a viral-only run
-                 of the same markers, which the paper does not report)
-  degradation    Duplo-ablations/results/degraded_reference/Synth_heldout_s*/{DEGRADED,PANELS}.tsv
-  bound          Duplo-ablations/results/sequence_ceiling/Synth_heldout_s*/ceiling.tsv
-  ablations      Duplo-ablations/results/{ablations/Synth_heldout_s2026,ablations_s2027,ablations_s2028}/ABLATIONS.tsv
-  false pairs    Duplo-ablations/results/diagnosis/s*_moderate.tsv (+ s2026_moderate_related080.tsv)
-  consensus      Duplo-ablations/results/consensus_accuracy_v2/per_cluster.tsv (headline scoring)
-                 Duplo-ablations/results/consensus_accuracy_v3/per_cluster.tsv (cropped-target rescoring)
-  serum reads    Duplo/results/read_metrics_split/read_metrics.tsv (reads aligned to MN073106.1;
-                 slurm/serum/read_metrics.sh)
-  real consensus Duplo/results/consensus_vs_members_ed/{*_per_cluster.tsv,*_summary.tsv} (Equation 2 identity;
-                 slurm/serum/consensus_vs_members_ed.sh)
-  serum          Duplo/results/experiments/titrations/uncapped/uncapped.tsv (every arm, no depth cap;
-                 slurm/serum/titrations_uncapped.sh);
-                 Duplo/results/picard_singleref/start_saturation/start_saturation.tsv
-  fixed ref      Duplo/results/haplotypes_fixedref/stability_full.tsv (fixedref_stability.py on the
-                 full-output arms of slurm/haplotypes/rvhaplo_fixedref_full.sh)
+Blocks in the paper (2026-12-18) and their sources (D = this repository's results/, A = the ablations
+worktree's results/); the other blocks belong to tables no longer in the paper:
+  table-s2b/s3b/s4b  Tables S1-S3, enrich-viral-1/2/3: D/heldout/s*/crop0/full_1m (Duplo, TELSVirus at
+                     crop length 0), full_1m/*/SCORES.tsv (other methods), dupclass/SCORES_dupclass_{complete,
+                     reduced}.tsv (duplicate classification, complete and reduced viral database),
+                     markdup_hostref/SCORES_hostref.tsv, D/clumpify_groups/ and D/dedupe_sh/SCORES.tsv
+  table-s11          Table S4: D/experiments/titrations/uncapped/uncapped.tsv (slurm/serum/titrations_uncapped.sh)
+  table-s14          Table S5: D/consensus_accuracy_v2_crop0/per_cluster.tsv (slurm/synthetic/crop0_consensus_accuracy.sh)
+  table-s16          Table S6: D/read_metrics_split/ and D/read_metrics_fastdup/read_metrics.tsv (slurm/serum/read_metrics.sh)
+  table-s17          Table S7: D/consensus_vs_members_ed/ (slurm/serum/consensus_vs_members_ed.sh)
+  table-s30          Table S8: D/experiments/titrations/quality_filter/quality_filter.tsv (slurm/serum/quality_filter.sh)
+  table-s29          Table S10: D/mixed_strands/s*/crop0/SCORES_dupclass.tsv and D/heldout/s*/dupclass/ (mixed_strands*.sh)
+  table-s28          Table S11: D/experiments/oral/species/detection_support/detection_support.tsv (slurm/oral/species.sh)
+  table-edit-frac    Table S12: D/tuning_rerun_2026-12-11/<dataset>/pairs.tsv (slurm/tuning/edit_frac_table.sh)
+Table S9 (oral accessions) is written by hand. Scopes: "viral" reads come from the viral database and
+"background" reads from the host genome.
 """
 import argparse
 import os
@@ -57,14 +57,17 @@ def M(sub):
     return own if os.path.exists(own) else os.path.join(A, sub)
 # The manuscript is edited in its Overleaf git clone, beside this repository (paper/hpg/ is retired).
 PAPER = os.environ.get("PAPER_DIR", os.path.join(os.path.dirname(D), "6907c2b0a70a4aa1298490c7"))
-TEX = os.path.join(PAPER, "supplementary.tex")
+# The tables are Additional file 2 (XLSX, Genome Biology's convention): typeset in additional-file-2.tex,
+# which the PDF supplement (supplementary.tex, Additional file 1) does not include.
+TEX = os.path.join(PAPER, "additional-file-2.tex")
+WORKBOOK_TITLE = "Additional file 2: Supplementary Tables S1–S12 for “Duplo: Reference-Free Deduplication for Long Reads”"
 LIBS = [("s2026", 1), ("s2027", 2), ("s2028", 3)]
 ACCS = ["acc090", "acc095", "acc099"]
 ACC_HDR = r"0.9 & 0.95 & 0.99"   # dataset suffixes (enrich-viral-N-0.9 ...); no "accuracy" (R13, 2026-12-03)
 ACC_LABEL = {"acc090": "0.9", "acc095": "0.95", "acc099": "0.99"}
 NAMES = {  # SCORES method -> label, in table order
     "Duplo": r"\textbf{\ours}", "TLS-BLAT": "TELSVirus",
-    "picard": "Picard MarkDuplicates", "samtools": "SAMtools markdup", "FastDup": "FastDup",
+    "picard": "MarkDuplicates", "samtools": "markdup", "FastDup": "FastDup",   # R9 (2026-12-03): short names
     "pbmarkdup": r"pbmarkdup", "FASTX": "FASTX Collapser", "CD-HIT-DUP": "CD-HIT-DUP",
     "seqkit": r"seqkit rmdup", "Clumpify": "BBTools Clumpify", "Dedupe": "BBTools Dedupe", "TrieDedup": "TrieDedup",
     "dupaway": "Fastq-dupaway",
@@ -72,7 +75,7 @@ NAMES = {  # SCORES method -> label, in table order
 COORD = ["picard", "samtools", "FastDup"]
 EXACT = ["FASTX", "CD-HIT-DUP", "seqkit", "Clumpify", "Dedupe", "TrieDedup", "dupaway"]
 TUNABLE = ["Duplo", "TLS-BLAT", "CD-HIT-DUP", "Clumpify", "dupaway"]
-SCOPE = {"overall": "all reads", "viral": "on-target (viral) reads", "background": "off-target (host) reads"}
+SCOPE = {"overall": "all reads", "viral": "viral reads", "background": "host reads"}
 
 
 def num(v, nd=3):
@@ -200,13 +203,24 @@ def prf_rows(s, scope, level, methods, labels=None, bold_best=True):
     return "\n".join(out)
 
 
+REDUCED_LABEL = {m: NAMES[m] + ", reduced viral database" for m in COORD}
+
+
+def reduced(lib):
+    """MarkDuplicates, markdup, and FastDup on the viral database without the dataset's source genomes
+    (score_dup_class.sh, 2026-12-01: SCORES_dupclass_reduced.tsv), in the read_* / pair_* columns."""
+    d = read_scores(f"{D}/results/heldout/{lib}/dupclass/SCORES_dupclass_reduced.tsv")
+    return d.rename(columns={f"dup_{c}": f"read_{c}" for c in ("P", "R", "F1")})
+
+
 def table_full(lib, n, scope):
-    s = scores(lib, "moderate")
+    s, r = scores(lib, "moderate"), reduced(lib)
     methods = list(NAMES)
     body = [PRF_HEAD, r"\midrule", r"\multicolumn{10}{l}{\textit{Duplicate classification}} \\", r"\midrule",
-            prf_rows(s, scope, "read", methods), r"\midrule",
-            r"\multicolumn{10}{l}{\textit{Pairwise classification}} \\", r"\midrule",
-            prf_rows(s, scope, "pair", methods), r"\bottomrule"]
+            prf_rows(s, scope, "read", methods), prf_rows(r, scope, "read", COORD, REDUCED_LABEL, bold_best=False),
+            r"\midrule", r"\multicolumn{10}{l}{\textit{Pairwise classification}} \\", r"\midrule",
+            prf_rows(s, scope, "pair", methods), prf_rows(r, scope, "pair", COORD, REDUCED_LABEL, bold_best=False),
+            r"\bottomrule"]
     return tabx(body, 9)
 
 
@@ -355,7 +369,8 @@ def table_ablations():
 
 # --------------------------------------------------------------------------- table S11
 TOOLS_SERUM = [("pre_dedup", "Before"), ("duplo", r"\ours"), ("blat", "TELSVirus"),
-               ("picard", "Picard"), ("samtools", "SAMtools")]
+               ("picard", "MarkDuplicates"), ("samtools", "markdup")]
+# pbmarkdup equals Before and is not shown; FastDup has no uncapped values. The caption says both.
 REP = {"apr03": 1, "apr07": 2, "apr15": 3}
 
 
@@ -369,7 +384,7 @@ def table_serum():
     head = " & ".join(rf"\multicolumn{{2}}{{c}}{{{lab}}}" for _, lab in TOOLS_SERUM)
     rule = " ".join(rf"\cmidrule(lr){{{2+2*i}-{3+2*i}}}" for i in range(len(TOOLS_SERUM)))
     rows = [r"\toprule", rf"& {head} \\", rule,
-            r"\textbf{Dataset} & " + " & ".join(["GF & Depth"] * len(TOOLS_SERUM)) + r" \\"]
+            r"\textbf{Dataset} & " + " & ".join(["Coverage & Depth"] * len(TOOLS_SERUM)) + r" \\"]
     for s in ("apr03", "apr07", "apr15"):
         rows += [r"\midrule"]
         for bc in sorted(m[m.Sample == s].Titration.unique()):
@@ -447,7 +462,7 @@ def table_consensus_sizes():
     rows = [r"\toprule",
             r"& & \multicolumn{3}{c}{\textbf{Median identity}} & \multicolumn{3}{c}{\textbf{Consensus vs.\ best read (\%)}} \\",
             r"\cmidrule(lr){3-5} \cmidrule(lr){6-8}",
-            r"\textbf{Datasets} & \textbf{Size} & \textbf{Consensus} & \textbf{Random read} & \textbf{Groups} & \textbf{Higher} & \textbf{Equal} & \textbf{Lower} \\"]
+            r"\textbf{Datasets} & \textbf{Size} & \textbf{Consensus} & \textbf{Drawn read} & \textbf{Groups} & \textbf{Higher} & \textbf{Equal} & \textbf{Lower} \\"]
     p = v2[v2.cls == "pure"]
     for a in ACCS:
         rows.append(r"\midrule")
@@ -709,13 +724,13 @@ def table_sensitivity():
 
 
 def table_quality_filter():
-    """Serum depth and genome fraction with samtools mpileup's base-quality filter at its default
+    """Serum depth and genome coverage with samtools mpileup's base-quality filter at its default
     (min-BQ 13, as in Tables S11 and S19) and off (min-BQ 0), from serum_quality_filter.sh
     (2026-10-17). Duplo against Picard MarkDuplicates at every dilution point."""
     t = pd.read_csv(f"{D}/results/experiments/titrations/quality_filter/quality_filter.tsv", sep="\t")
     reps = (("apr03", "1"), ("apr07", "2"), ("apr15", "3"))
     rows = [r"\toprule",
-            r"& \multicolumn{2}{c}{\textbf{Depth ratio, capped}} & \multicolumn{2}{c}{\textbf{Depth ratio, uncapped}} & \multicolumn{2}{c}{\textbf{Genome fraction, Q0 (\%)}} \\",
+            r"& \multicolumn{2}{c}{\textbf{Depth ratio, capped}} & \multicolumn{2}{c}{\textbf{Depth ratio, uncapped}} & \multicolumn{2}{c}{\textbf{Genome coverage, Q0 (\%)}} \\",
             r"\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}",
             r"\textbf{Dataset} & Q13 & Q0 & Q13 & Q0 & \ours & MarkDuplicates \\", r"\midrule"]
     def val(rep, bc, arm, cap, q, col):
@@ -1063,7 +1078,7 @@ def table_mixed_strands():
     # clumpify_groups.sh), so that every method is reported on all 18 datasets.
     other = [("FASTX", r"\shortstack{FASTX\\Collapser}"), ("CD-HIT-DUP", r"\shortstack{CD-HIT-\\DUP}"),
              ("seqkit", r"\shortstack{seqkit\\rmdup}"), ("Clumpify", "Clumpify"), ("Dedupe", "Dedupe"),
-             ("TrieDedup", r"\shortstack{Trie-\\Dedup}"), ("dupaway", r"\shortstack{Fastq-\\dupaway}")]
+             ("TrieDedup", "TrieDedup"), ("dupaway", r"\shortstack{Fastq-\\dupaway}")]
     cg = pd.read_csv(f"{D}/results/clumpify_groups/SCORES.tsv", sep="\t")
     cg = cg[(cg.scope == "viral") & (cg.setting == "moderate")]
     dd = pd.read_csv(f"{D}/results/dedupe_sh/SCORES.tsv", sep="\t")
@@ -1152,6 +1167,234 @@ SIZE_RANGES = [("2", 2, 2), ("3-5", 3, 5), ("6-20", 6, 20), (">20", 21, 10**9)]
 # --------------------------------------------------------------------------- driver
 SOURCES = {"s2026": 1736, "s2027": 80, "s2028": 217}  # viral source genomes (genomes or segments) per library (PANELS / datagen)
 
+EDIT_FRAC_RUNS = ["serum_apr03_bc05", "serum_apr07_bc04", "serum_apr15_bc01", "serum_apr15_bc05",
+                  "oral_SRR28475801", "oral_SRR28475838", "oral_SRR28475958", "oral_SRR28475894",
+                  "oral_SRR28475956"]
+
+
+def _edit_frac_name(run):
+    kind, rest = run.split("_", 1)
+    if kind == "serum":
+        sample, bc = rest.split("_")
+        return dname(sample, bc)
+    order = sorted(os.path.basename(f).replace("_trimmed.fastq.gz", "")
+                   for f in os.listdir(f"{D}/results/oral_samples") if f.endswith("_trimmed.fastq.gz"))
+    return f"oral-fluids-{order.index(rest) + 1}"
+
+
+def table_edit_frac():
+    """Edit fraction between pairs of reads in the nine datasets of slurm/tuning/check.sh (formerly
+    Supplementary Figure S2): pairs.tsv of tuning/similarity_distribution.py with the delta = 0.175 tuning
+    settings, regenerated 2026-12-11 (job 55288985) into results/tuning_rerun_2026-12-11/ because the
+    original pairs.tsv files were deleted; their summary.txt files in results/tuning/ are the check."""
+    base = f"{D}/results/tuning_rerun_2026-12-11"
+    edges = np.round(np.arange(0, 0.5001, 0.025), 3)
+    qs = [1, 5, 10, 25, 50]
+    top = [r"\toprule",
+           r"& & & \multicolumn{" + str(len(qs)) + r"}{c}{\textbf{Edit-fraction percentile}} \\",
+           r"\cmidrule(lr){4-" + str(3 + len(qs)) + "}",
+           r"\textbf{Dataset} & \textbf{Pairs} & \textbf{Above 0.50} & " + " & ".join({1: "1st", 2: "2nd", 3: "3rd"}.get(q, f"{q}th") for q in qs) + r" \\",
+           r"\midrule"]
+    hist = {}
+    for run in EDIT_FRAC_RUNS:
+        e = pd.read_csv(f"{base}/{run}/pairs.tsv", sep="\t", usecols=["edit_frac"], na_values="NA").edit_frac
+        within = e.dropna().to_numpy()
+        hist[run] = np.histogram(within, edges)[0]
+        top.append(f"{_edit_frac_name(run)} & {len(e):,} & {int(e.isna().sum()):,} & ".replace(",", "{,}")
+                   + " & ".join(f"{v:.3f}" for v in np.percentile(within, qs)) + r" \\")
+    top.append(r"\bottomrule")
+    names = [_edit_frac_name(r) for r in EDIT_FRAC_RUNS]
+    bottom = [r"\toprule",
+              r"& \multicolumn{" + str(len(names)) + r"}{c}{\textbf{Pairs in the bin}} \\",
+              r"\cmidrule(lr){2-" + str(1 + len(names)) + "}",
+              r"\textbf{Edit fraction} & " + " & ".join(names) + r" \\", r"\midrule"]
+    for k in range(len(edges) - 1):
+        bottom.append(f"{edges[k]:.3f}--{edges[k + 1]:.3f} & "
+                      + " & ".join(f"{int(hist[r][k]):,}".replace(",", "{,}") for r in EDIT_FRAC_RUNS) + r" \\")
+    bottom.append(r"\bottomrule")
+    return ("\\begin{tabular}{l rr " + "r" * len(qs) + "}\n" + "\n".join(top) + "\n\\end{tabular}\n\n\\vspace{8pt}\n\n"
+            + "\\begin{tabular}{l " + "r" * len(names) + "}\n" + "\n".join(bottom) + "\n\\end{tabular}")
+
+
+# --------------------------------------------------------------------------- XLSX (Additional file 2)
+# The tables are typeset in <clone>/additional-file-2.tex (captions there, bodies between the AUTO
+# markers above) and published as one workbook: --xlsx converts every table environment to rows of
+# text, writes them as TSV files with a manifest (--data-dir), and builds the workbook with
+# export_xlsx.py.
+
+def _arg(text, i):
+    """(content, index after) of the brace group starting at text[i] == '{'."""
+    assert text[i] == "{", text[i:i + 30]
+    depth = 0
+    for j in range(i, len(text)):
+        if text[j] == "{" and (j == 0 or text[j - 1] != "\\"):
+            depth += 1
+        elif text[j] == "}" and text[j - 1] != "\\":
+            depth -= 1
+            if depth == 0:
+                return text[i + 1:j], j + 1
+    raise ValueError("unbalanced braces: " + text[i:i + 60])
+
+
+def _replace_cmd(text, cmd, fn, nargs=1):
+    """Replace every \\cmd{a1}...{an} with fn(a1, ..., an), innermost-safe by rescanning."""
+    pat = re.compile(r"\\" + cmd + r"(?![A-Za-z])\s*")
+    while True:
+        m = pat.search(text)
+        if not m:
+            return text
+        i, args = m.end(), []
+        for _ in range(nargs):
+            while text[i] == " ":
+                i += 1
+            a, i = _arg(text, i)
+            args.append(a)
+        text = text[:m.start()] + fn(*args) + text[i:]
+
+
+MATH = [(r"F_\{?1\}?", "F1"), (r"\\varphi_\{\\text\{end\}\}", "φ_end"), (r"\\times", "×"), (r"\\geq", "≥"),
+        (r"\\leq", "≤"), (r"\\pm", "±"), (r"\\delta", "δ"), (r"\\varphi", "φ"), (r"\\mu", "μ"),
+        (r"\\sigma", "σ"), (r"\\text\{([^{}]*)\}", r"\1"), (r"\^\{([^{}]*)\}", r"^\1"), (r"_\{([^{}]*)\}", r"_\1")]
+
+
+def latex_text(t, cell=False):
+    """Plain text of a LaTeX fragment; in a table cell (cell=True) a bold cell becomes **text**."""
+    t = t.replace("{,}", ",").replace(r"\ours", "Duplo").replace(r"\space", " ")
+    t = re.sub(r"\$([^$]*)\$", lambda m: _math(m.group(1)), t)
+    t = _replace_cmd(t, "shortstack", lambda a: re.sub(r"-\s*\\\\\s*", "-", a).replace(r"\\", " "))
+    t = _replace_cmd(t, "hspace", lambda a: "")
+    t = re.sub(r"\\(allowbreak|centering|raggedright|arraybackslash)\b", "", t)
+    for c in ("textit", "emph", "texttt", "textup", "textsc", "mbox", "url", "textrm"):
+        t = _replace_cmd(t, c, lambda a: a)
+    whole_bold = cell and re.fullmatch(r"\s*\\textbf\{.*\}\s*", t, re.S) and _arg(t.strip(), 7)[1] == len(t.strip())
+    t = _replace_cmd(t, "textbf", lambda a: a)
+    t = (t.replace(r"\%", "%").replace(r"\&", "&").replace(r"\_", "_").replace(r"\#", "#")
+         .replace("``", "“").replace("''", "”").replace("---", "—").replace("--", "–")
+         .replace(r"\ ", " ").replace("~", " ").replace(r"\,", " "))
+    t = re.sub(r"(?<!\\)[{}]", "", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return f"**{t}**" if whole_bold and t else t
+
+
+def _math(m):
+    for a, b in MATH:
+        m = re.sub(a, b, m)
+    return m.replace("\\", "").replace("{", "").replace("}", "")
+
+
+def caption_text(t):
+    """A caption for the workbook: references into the PDF supplement name Additional file 1."""
+    t = re.sub(r"Supplementary (Notes?|Figures?)~", r"Additional file 1: \1 ", t)
+    t = t.replace("(Supplementary Methods)", "(Additional file 1: Supplementary Methods)")
+    t = re.sub(r"Supplementary (Tables?)~", r"\1 ", t)
+    return latex_text(t)
+
+
+def tabular_rows(body):
+    """(rows, header_rows) of one tabular body: rows above the first \\midrule are headers."""
+    body = re.sub(r"\\(toprule|bottomrule)\b", "", body)
+    body = re.sub(r"\\cmidrule(\([^)]*\))?\{[^}]*\}", "", body)
+    body = _replace_cmd(body, "shortstack", lambda a: re.sub(r"-\s*\\\\\s*", "-", a).replace(r"\\", " "))
+    rows, header, in_header = [], set(), True
+    for chunk in re.split(r"\\\\", body):
+        if r"\midrule" in chunk:
+            in_header = False
+            chunk = chunk.replace(r"\midrule", "")
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        cells = []
+        for c in re.split(r"(?<!\\)&", chunk):
+            c = c.strip()
+            m = re.match(r"\\multicolumn\s*\{(\d+)\}", c)
+            if m:
+                _, i = _arg(c, c.index("{", m.end()))           # column spec
+                text, _ = _arg(c, i)
+                cells += [latex_text(text, cell=True)] + [""] * (int(m.group(1)) - 1)
+            else:
+                cells.append(latex_text(c, cell=True))
+        rows.append(cells)
+        if in_header:
+            header.add(len(rows))
+    return rows, header
+
+
+def _unstack(rows, header):
+    """A list typeset in k-column blocks side by side (Dataset | Accession | Dataset | ...) back to one block."""
+    if header != {1}:
+        return rows, header
+    h = rows[0]
+    for k in (2, 3):
+        if len(h) > k and len(h) % k == 0 and h == h[:k] * (len(h) // k):
+            out = [h[:k]]
+            for b in range(len(h) // k):
+                out += [r[b * k:(b + 1) * k] for r in rows[1:] if any(x for x in r[b * k:(b + 1) * k])]
+            return out, {1}
+    return rows, header
+
+
+def _strip_comments(tex):
+    return "\n".join(re.sub(r"(?<!\\)%.*$", "", ln) for ln in tex.split("\n"))
+
+
+def tex_tables(tex):
+    """Every table environment of a .tex file: dicts with sheet, title, caption, rows, header_rows."""
+    tex = _strip_comments(tex)
+    out = []
+    for env in re.finditer(r"\\begin\{(table\*?)\}(.*?)\\end\{\1\}", tex, re.S):
+        e = env.group(2)
+        m = re.search(r"\\stab\s*\{([^}]*)\}", e)
+        if not m:
+            continue
+        number = m.group(1)
+        caption = caption_text(_arg(e, m.end())[0])
+        rows, header = [], set()
+        for tab in re.finditer(r"\\begin\{(tabularx?)\}(.*?)\\end\{\1\}", e, re.S):
+            t, i = tab.group(2), 0
+            for _ in range(2 if tab.group(1) == "tabularx" else 1):   # width, column spec
+                i = _arg(t, t.index("{", i))[1]
+            r, h = _unstack(*tabular_rows(t[i:]))
+            if rows:
+                rows.append([])                                        # blank row between panels
+            header |= {x + len(rows) for x in h}
+            rows += r
+        # title = the caption's first sentence, legend = the rest (Genome Biology's title + description)
+        parts = re.split(r"(?<=[a-z0-9)])\.\s+(?=[A-Z])", caption, maxsplit=1)
+        title, legend = parts[0].rstrip("."), (parts[1] if len(parts) > 1 else "")
+        out.append({"sheet": f"Table {number}", "title": f"Table {number}. {title}.",
+                    "caption": legend.strip(), "rows": rows, "header_rows": header})
+    return out
+
+
+def tex_notes(tex):
+    """Paragraphs before the first table environment, as plain text (the notes on the contents sheet)."""
+    head = _strip_comments(tex).split(r"\begin{table", 1)[0]
+    head = re.sub(r"\\(section|subsection)\*?\{[^}]*\}|\\addcontentsline\{[^}]*\}\{[^}]*\}\{[^}]*\}|\\clearpage", "", head)
+    return [caption_text(p) for p in re.split(r"\n\s*\n", head) if latex_text(p)]
+
+
+def export(tex_path, data_dir, xlsx, workbook_title):
+    import csv
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from export_xlsx import write_workbook
+    tex = open(tex_path).read()
+    tables, notes = tex_tables(tex), tex_notes(tex)
+    if data_dir:
+        os.makedirs(data_dir, exist_ok=True)
+        with open(os.path.join(data_dir, "manifest.tsv"), "w", newline="") as mf:
+            w = csv.writer(mf, delimiter="\t", lineterminator="\n")
+            w.writerow(["file", "sheet", "title", "caption", "header_rows"])
+            for t in tables:
+                f = t["sheet"].replace(" ", "_") + ".tsv"
+                with open(os.path.join(data_dir, f), "w", newline="") as fh:
+                    csv.writer(fh, delimiter="\t", lineterminator="\n").writerows(t["rows"])
+                w.writerow([f, t["sheet"], t["title"], t["caption"], ",".join(map(str, sorted(t["header_rows"])))])
+        open(os.path.join(data_dir, "notes.txt"), "w").write("\n\n".join(notes) + "\n")
+    if xlsx:
+        write_workbook(xlsx, tables, workbook_title, notes)
+    print(f"exported {len(tables)} tables" + (f" to {xlsx}" if xlsx else "") + (f" and {data_dir}/" if data_dir else ""))
+
+
 BLOCKS = {
     "table-s1": table_s1,
     **{f"table-s{1 + n}{c}": (lambda lib=lib, sc=sc: table_full(lib, None, sc))
@@ -1181,6 +1424,7 @@ BLOCKS = {
     "table-s31": table_haplotypes_full,
     "table-s32": table_hiv7,
     "table-s33": table_minor_rvhaplo,
+    "table-edit-frac": table_edit_frac,   # Table S12 (formerly Supplementary Figure S2)
 }
 
 
@@ -1189,6 +1433,11 @@ def main():
     ap.add_argument("--tex", default=TEX)
     ap.add_argument("--check", action="store_true", help="report which blocks would change; write nothing")
     ap.add_argument("--only", help="comma-separated block names (e.g. table-s31); default every block")
+    ap.add_argument("--xlsx", help="after rewriting the blocks, write every table of --tex to this workbook "
+                    "(default: Additional_file_2.xlsx beside --tex; 'none' to skip)")
+    ap.add_argument("--data-dir", help="also write each table as TSV with manifest.tsv and notes.txt "
+                    "(default: additional-file-2/ beside --tex; 'none' to skip)")
+    ap.add_argument("--workbook-title", default=WORKBOOK_TITLE)
     a = ap.parse_args()
     if not os.path.isfile(a.tex):
         sys.exit(f"no {a.tex}: give --tex <Overleaf clone>/supplementary.tex or set PAPER_DIR")
@@ -1216,6 +1465,12 @@ def main():
     print(("would change: " if a.check else "rewrote: ") + (", ".join(changed) or "nothing"))
     if missing:
         print("left unchanged: " + "; ".join(missing), file=sys.stderr)
+    if not a.check:
+        here = os.path.dirname(os.path.abspath(a.tex))
+        xlsx = None if a.xlsx == "none" else (a.xlsx or os.path.join(here, "Additional_file_2.xlsx"))
+        ddir = None if a.data_dir == "none" else (a.data_dir or os.path.join(here, "additional-file-2"))
+        if xlsx or ddir:
+            export(a.tex, ddir, xlsx, a.workbook_title)
 
 
 if __name__ == "__main__":

@@ -12,15 +12,21 @@
 # like every other simulated analysis; otherwise identical to consensus_accuracy.sh v2. With crop 0 and no
 # barcodes in simulated reads, Duplo's trimmed reads are the input reads, so the library's dedup.fq.gz is
 # used. Libraries not in $DATA_DIR are extracted from $ARCHIVE_DIR to node-local disk.
-# Output: results/consensus_accuracy_v2_crop0/ (per_cluster.tsv, summary.tsv, summary_pooled.tsv)
-#   ARCHIVE_DIR=<dir> sbatch -A <account> --qos <qos> --mail-user=<you> slurm/synthetic/crop0_consensus_accuracy.sh
+# v3 (added 2026-12-11) is the conservative rescoring of the same sampled clusters (consensus_accuracy_v3.py),
+# here with --crop-target 0, since crop-0 reads are not cropped. The length check (v2 only) compares consensus
+# length with the parent at the same crop (--crop 0; its default, 37, is the old crop).
+# Output: results/consensus_accuracy_<v2|v3>_crop0/ (per_cluster.tsv, summary.tsv, summary_pooled.tsv; v2 also
+# length_check.tsv)
+#   ARCHIVE_DIR=<dir> sbatch -A <account> --qos <qos> --mail-user=<you> slurm/synthetic/crop0_consensus_accuracy.sh [v2|v3]
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 source "$DUPLO_REPO/slurm/synthetic/common.sh"
 activate "$BENCH_ENV"
 cd "$DUPLO_REPO"
-PY=experiments/consensus_accuracy/consensus_accuracy_v2.py
-OUT=results/consensus_accuracy_v2_crop0
+V=${1:-v2}
+case "$V" in v2) EXTRA=() ;; v3) EXTRA=(--crop-target 0) ;; *) die "version must be v2 or v3" ;; esac
+PY=experiments/consensus_accuracy/consensus_accuracy_$V.py
+OUT=results/consensus_accuracy_${V}_crop0
 TMP=${SLURM_TMPDIR:-${TMPDIR:-/tmp}}
 mkdir -p "$OUT"
 log "script $PY (blob $(git hash-object "$PY")), spoa $(spoa --version)"
@@ -39,13 +45,13 @@ for s in 2026 2027 2028; do
         python3 "$PY" run --library "s$s" --accuracy "$acc" \
             --clusters "$D/${acc}_clusters.json" --reads "$L/$acc/dedup.fq.gz" \
             --truth "$L/$acc/truth.tsv" --founders "$L/founders.fa" \
-            --n 20000 --threads "${SLURM_CPUS_PER_TASK:-16}" --spoa spoa --tmpdir "$TMP" --out "$OUT/cells" \
+            --n 20000 --threads "${SLURM_CPUS_PER_TASK:-16}" --spoa spoa --tmpdir "$TMP" --out "$OUT/cells" "${EXTRA[@]}" \
             || die "s$s $acc failed"
     done
     cp "$L/founders.fa" "$OUT/founders_s$s.fa"
 done
 python3 "$PY" summarize --out "$OUT" "$OUT"/cells/*.per_cluster.tsv | tee "$OUT/summary_printed.txt"
-python3 experiments/consensus_accuracy/consensus_length_check.py --per-cluster "$OUT/per_cluster.tsv" \
+[ "$V" = v2 ] && { python3 experiments/consensus_accuracy/consensus_length_check.py --per-cluster "$OUT/per_cluster.tsv" \
     --founders "s2026=$OUT/founders_s2026.fa" --founders "s2027=$OUT/founders_s2027.fa" \
-    --founders "s2028=$OUT/founders_s2028.fa" --out "$OUT/length_check.tsv"
+    --founders "s2028=$OUT/founders_s2028.fa" --crop 0 --out "$OUT/length_check.tsv" || die "length check failed"; }
 log done

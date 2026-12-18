@@ -42,9 +42,10 @@ class SourmashRunner {
 public:
     SourmashRunner(int kmer_size, int target_kmers, double jaccard_threshold);
 
-    // Run dashing2: sketch + exhaustive pairwise in a single invocation (FullSetSketch)
-    bool run_dashing2(const std::string& fasta_path, const std::string& output_path,
-                      int threads) const;
+    // Run dashing2: sketch + exhaustive pairwise in a single invocation (FullSetSketch).
+    // Returns the std::system status (0 = success); dashing2's stderr goes to <output_path>.err.
+    int run_dashing2(const std::string& fasta_path, const std::string& output_path,
+                     int threads) const;
 
 private:
     int kmer_size_;

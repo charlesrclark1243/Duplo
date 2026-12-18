@@ -19,14 +19,9 @@ BENCHDIR = f"{OUTDIR}/snakemake_benchmarks"
 # One sample per SUBDIRECTORY of READS; concat_parts concatenates its contents.
 SAMPLES = [f for f in os.listdir(READS) if not f.startswith(".")]
 
-RUN_VISUALIZATION = config.get("run_visualization", False)
-
 ALL_INPUT = [
     expand(f"{OUTDIR}/{{sample}}_dedup.fastq.gz", sample=SAMPLES),
     expand(f"{OUTDIR}/{{sample}}_dup_reads.fastq.gz", sample=SAMPLES),
-    expand(f"{OUTDIR}/{{sample}}_clustering_cleanup.done", sample=SAMPLES)
-    if RUN_VISUALIZATION
-    else [],
 ]
 
 
@@ -41,11 +36,6 @@ include: "rules/deduplicate.smk"
 # Must follow deduplicate.smk: it uses CPP_BIN_DIR, MAX_BIN_SIZE, K_REPS, CLUSTER_THREADS,
 # anchor_jobs, ... which are defined there.
 include: "rules/anchor_split.smk"
-
-
-if RUN_VISUALIZATION:
-
-    include: "rules/visualize_clustering.smk"
 
 
 onsuccess:
