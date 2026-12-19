@@ -28,7 +28,7 @@ activate "$BENCH_ENV"
 PN=experiments/common/paper_numbers.py
 [ -s "$PN" ] || die "missing $PN"
 
-ALL=(serum-spearman catchall-bins prrsv-refset fig4-outliers table-s9 search-cost
+ALL=(serum-spearman prrsv-refset table-s9
      telsvirus-names gradient-viral-share ablation-group-counts note-s10-composition
      telsvirus-table2)
 : > "$O/summary.txt"

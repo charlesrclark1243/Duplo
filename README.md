@@ -117,6 +117,10 @@ For each sample, in `<output><run_id>/`:
 | `{sample}_clusters.json` | the duplicate clusters, mapping each cluster ID to its member read IDs; the key `-1` holds reads with no duplicate |
 | `{sample}_trimmed.fastq.gz` | the reads after barcode trimming and chimera splitting, before deduplication |
 | `{sample}_trimmed.log` | trimming statistics, including the number of chimeric reads split |
+| `{sample}_length_bins.json` | the length bins reads were grouped into before comparison, including `non_hq_discarded`, the size of the catch-all bin |
+| `{sample}_length_bins.log` | the length-binning log; its `non_hq_discarded: N reads` line reports the same count |
+
+Bins holding a single read are pooled into one catch-all bin so that no read is dropped. Duplo reports its size itself, so no extra script is needed to recover it: read the `non_hq_discarded` entry of `{sample}_length_bins.json`, or the `non_hq_discarded: N reads` line of `{sample}_length_bins.log`. A run that formed no catch-all bin writes no such line, which means zero. Take the minimum and maximum of those per-sample values to get the range across a set of datasets.
 
 Consensus reads are named `{representative_id}_cons{cluster_size}`, so each one records how many reads it replaced. Their quality string is a single value, the mean base quality of the cluster's reads capped at Q40, repeated along the read. Per-rule logs are in `snakemake_logs/` and runtime benchmarks in `snakemake_benchmarks/`.
 
