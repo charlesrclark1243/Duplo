@@ -15,6 +15,18 @@
 # Then slurm/common/duplo_only_nt_allhits.sh ranks the hits (Table 3).
 # Output: results/duplo_only/oral/nt_blast/chunk<NNN>.tsv
 #   sbatch slurm/common/duplo_only_nt_blast.sh
+#
+# Jobs behind the published numbers (recorded 2026-12-19, from the scheduler's accounting records
+# before they are purged). Methods describes this search's cost as "the summed wall time of its 56
+# jobs, each of up to 10,000 queries on a 32-core node"; those 56 COMPLETED tasks, one node each,
+# were run as two arrays:
+#   job 49863265, 55 tasks, 32 cores, hpg-default: 509.3 node-hours
+#   job 50681842,  1 task,  32 cores, hpg-default:  11.3 node-hours  (the remaining chunk, rerun)
+#   total: 56 tasks, 520.6 node-hours
+# Note the paper does not state this total anywhere: Methods says the cost is reported, but the only
+# node-hour figures in the text (46 and 357) are the 25-dataset consensus-vs-raw comparison of
+# slurm/common/raw_member_nt_blast.sh, which is a different search. Flagged 2026-12-19.
+# If the oral rerun changes Duplo's groups, this search is redone and these figures are replaced.
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"

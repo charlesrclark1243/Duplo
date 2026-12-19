@@ -6,9 +6,7 @@ manuscript has a committed producer. Paths are arguments with the published defa
 commands work unchanged on the outputs of a later rerun.
 
   paper_numbers.py serum-spearman      Results, Methods: rho of percentage deduplicated vs dilution step
-  paper_numbers.py catchall-bins       Methods: reads left in the catch-all length bin
   paper_numbers.py prrsv-refset        Methods: the PRRSV reference set's size and composition
-  paper_numbers.py fig4-outliers       Supplementary Methods: sampled groups below the plotted range
   paper_numbers.py table-s9            Additional file 2, Table S9: the oral dataset names
 
 Run them all through slurm/common/paper_numbers.sh, which writes one report.
@@ -84,43 +82,6 @@ def serum_spearman(a):
             print(f"{arm:<16}{len(xs):>4}  {spearman(xs, ys):>7.4f}   {len(used)} datasets")
 
 
-def catchall_bins(a):
-    """Methods, length binning: how many reads the catch-all bin was left holding. The authoritative
-    count is the non_hq_discarded entry of <sample>_length_bins.json; the trimmer's 'Discarded reads'
-    log line carries the same number and is used when the JSON was cleaned up after the run."""
-    def from_json(p):
-        d = json.load(open(p))
-        v = d.get("non_hq_discarded")
-        if v is None and isinstance(d, dict):
-            for k in d:
-                if isinstance(d[k], dict) and "non_hq_discarded" in d[k]:
-                    v = d[k]["non_hq_discarded"]
-                    break
-        return len(v) if isinstance(v, list) else (0 if v is None else int(v))
-
-    def from_log(p):
-        with open(p, errors="ignore") as fh:
-            for line in fh:
-                m = re.search(r"Discarded reads:\s*(\d+)", line)
-                if m:
-                    return int(m.group(1))
-        return None
-
-    for label, pattern in a.globs:
-        counts, src = [], ""
-        js = sorted(glob.glob(pattern.replace("_length_bins.log", "_length_bins.json")))
-        if js:
-            counts, src = [from_json(p) for p in js], "length_bins.json"
-        else:
-            counts = [n for n in (from_log(p) for p in sorted(glob.glob(pattern))) if n is not None]
-            src = "length_bins.log"
-        if counts:
-            print(f"{label:<28} {len(counts):>4} runs   catch-all held {min(counts)}-{max(counts)} reads  ({src})")
-        else:
-            print(f"{label:<28} NO INPUT: neither length_bins.json nor .log at {pattern}")
-            print(f"{'':<28}        (intermediates were cleaned up; a rerun recreates them)")
-
-
 def prrsv_refset(a):
     """Methods, serum dilution series: the PRRSV reference set the reference-based methods aligned
     to. Counts the sequences, their length range, and the three groups it is built from."""
@@ -152,25 +113,6 @@ def prrsv_refset(a):
     print(f"MVDL-PRRSV genomes:         {len(mvdl):,}")
 
 
-def fig4_outliers(a):
-    """Supplementary Methods: sampled groups whose consensus or read identity falls below the axis
-    range of main-text Figure 4, which the figure therefore does not show."""
-    n = low = 0
-    with open(a.per_cluster) as fh:
-        for r in csv.DictReader(fh, delimiter="\t"):
-            if r.get("scope") != a.scope:
-                continue
-            n += 1
-            vals = [r.get("consensus_identity_fqorder"), r.get("mean_member_identity")]
-            try:
-                if any(v not in (None, "", "NA") and float(v) < a.floor for v in vals):
-                    low += 1
-            except ValueError:
-                pass
-    print(f"scope {a.scope}: {n:,} sampled groups; {low} below {a.floor} on either axis "
-          f"(not shown in Figure 4)")
-
-
 def table_s9(a):
     """Additional file 2, Table S9: the oral fluid datasets, numbered in order of SRA accession."""
     accs = sorted({os.path.basename(p).split("_clusters.json")[0]
@@ -180,31 +122,6 @@ def table_s9(a):
     for i, acc in enumerate(accs, 1):
         print(f"oral-fluids-{i}\t{acc}")
     print(f"# {len(accs)} datasets", file=sys.stderr)
-
-
-def search_cost(a):
-    """Results and Discussion: the compute the two core_nt searches cost. Node-hours are the summed
-    wall time of the completed array tasks, read from the scheduler's accounting records."""
-    import subprocess
-    for label, jid in a.jobs:
-        out = subprocess.run(["sacct", "-j", jid, "-X", "-n", "-P", "-o", "Elapsed,State"],
-                             capture_output=True, text=True).stdout
-        tot = n = 0
-        for line in out.strip().split("\n"):
-            if not line or "|" not in line:
-                continue
-            el, st = line.split("|")[:2]
-            if st != "COMPLETED":
-                continue
-            days, _, rest = el.rpartition("-") if "-" in el else ("0", "", el)
-            h, m, sec = (rest.split(":") + ["0", "0"])[:3]
-            tot += int(days) * 24 + int(h) + int(m) / 60 + float(sec) / 3600
-            n += 1
-        if n:
-            print(f"{label:<34} job {jid}: {n:>3} tasks, {tot:7.1f} node-hours")
-        else:
-            print(f"{label:<34} job {jid}: NO INPUT (not in the scheduler's accounting any more)")
-    print("  (ratio quoted in the Discussion: consensus / raw reads)")
 
 
 def telsvirus_names(a):
@@ -391,29 +308,14 @@ def main():
                             f"{D}/results/read_metrics_fastdup/read_metrics.tsv"])
     p.set_defaults(fn=serum_spearman)
 
-    p = sub.add_parser("catchall-bins")
-    p.add_argument("--globs", nargs="+", default=None)
-    p.set_defaults(fn=catchall_bins)
-
     p = sub.add_parser("prrsv-refset")
     p.add_argument("--fasta", default=f"{D}/resources/all_prrsv.genomes.fna")
     p.add_argument("--panel", default=f"{D}/resources/allvirusgenomes_poly-a_removed_hand_edit.fasta")
     p.set_defaults(fn=prrsv_refset)
 
-    p = sub.add_parser("fig4-outliers")
-    p.add_argument("--per-cluster", dest="per_cluster",
-                   default=f"{D}/results/consensus_accuracy_v2_crop0/per_cluster.tsv")
-    p.add_argument("--scope", default="on-target")
-    p.add_argument("--floor", type=float, default=0.7)
-    p.set_defaults(fn=fig4_outliers)
-
     p = sub.add_parser("table-s9")
     p.add_argument("--oral-dir", dest="oral_dir", default=f"{D}/results/oral_samples")
     p.set_defaults(fn=table_s9)
-
-    p = sub.add_parser("search-cost")
-    p.add_argument("--jobs", nargs="+", default=None)
-    p.set_defaults(fn=search_cost)
 
     p = sub.add_parser("telsvirus-names")
     p.add_argument("--species-map", dest="species_map",
@@ -457,19 +359,9 @@ def main():
     p.set_defaults(fn=note_s10_composition)
 
     a = ap.parse_args()
-    if a.cmd == "search-cost" and not a.jobs:
-        a.jobs = [("consensus sequences (56 chunks)", "51600984"), ("raw member reads", "51600983")]
-    elif a.cmd == "search-cost":
-        a.jobs = [(j, j) for j in a.jobs]
     if a.cmd == "gradient-viral-share" and not a.chain_dirs:
         dd = os.environ.get("DATA_DIR", os.path.dirname(D) + "/data")
         a.chain_dirs = [f"{dd}/Synth_heldout_s2026_chain", f"{dd}/Synth_heldout_s2026_chain_ext"]
-    if a.cmd == "catchall-bins" and not a.globs:
-        a.globs = [("enrich-viral (simulated)", f"{D}/results/heldout/s*/crop0/full_1m_duplo/*/acc0*_length_bins.log"),
-                   ("dilution series", f"{D}/results/titrations/*/bc*_length_bins.log"),
-                   ("oral fluid", f"{D}/results/oral_samples/*_length_bins.log")]
-    elif a.cmd == "catchall-bins":
-        a.globs = [(g, g) for g in a.globs]
     a.fn(a)
 
 

@@ -86,8 +86,14 @@ def draw_gradient(axes, data, sm):
 
 def draw_consensus(axes, df):
     lo, hi = 0.7, 1.0
+    # The caption of this figure states how many sampled groups fall outside the plotted range, so
+    # the count is reported here, from the same `lo` that sets the axes: a copy of the threshold
+    # kept anywhere else would silently disagree whenever the range is changed.
+    hidden = 0
     for ci, (ax, acc) in enumerate(zip(axes, ACCS)):
         sub = df[df["accuracy"] == acc]
+        hidden += ((sub["consensus_identity_fqorder"] < lo)
+                   | (sub["mean_member_identity"] < lo)).sum()
         ax.plot([lo, hi], [lo, hi], color=INK2, lw=0.9, ls="--", zorder=1)
         for b in SIZE_BINS:
             s = sub[sub["size_bin"] == b]
@@ -100,6 +106,7 @@ def draw_consensus(axes, df):
             ax.set_ylabel("Consensus identity to fragment")
         ax.grid(color=GRID, lw=0.6)
         ax.spines[["top", "right"]].set_visible(False)
+    print(f"sampled {len(df):,} groups; {hidden} sampled points lie below {lo} and are not shown")
     return [Line2D([], [], ls="none", marker="o", ms=5, color=SIZE_COL[b], label=SIZE_LAB[b]) for b in SIZE_BINS]
 
 
