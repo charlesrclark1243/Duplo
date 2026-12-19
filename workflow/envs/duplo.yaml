@@ -25,7 +25,9 @@ dependencies:
   - snakemake >=9.25.2,<10
 
   # --- external tools invoked by the workflow ---
-  - dashing2 >=2.1.20,<3   # sketch prefilter for read similarity clustering
+  # dashing2 (the sketch prefilter) is not installed here: `make -C cpp` builds the Duplo fork of
+  # dashing2 2.1.20 from the cpp/vendor/dashing2 submodule into cpp/bin (see cpp/Makefile), because
+  # 2.1.20 as distributed can silently drop rows of its similarity matrix.
   - spoa >=4.1.5,<5        # partial-order alignment for consensus
   - parallel >=20260722    # GNU parallel, per-bin dispatch
 

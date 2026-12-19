@@ -34,14 +34,16 @@ Duplo instead groups reads by length and sequence similarity, confirms that grou
 Duplo is a Snakemake workflow that drives a set of C++ binaries. Clone the repository, create the conda environment, and build the binaries inside it:
 
 ```bash
-git clone https://github.com/charlesrclark1243/Duplo.git
+git clone --recursive https://github.com/charlesrclark1243/Duplo.git
 cd Duplo
 conda env create -f workflow/envs/duplo.yaml
 conda activate duplo
 make -C cpp
 ```
 
-The environment provides Snakemake, the external tools Duplo calls (dashing2, SPOA, GNU parallel), the libraries the binaries link against (igraph, libleidenalg, zlib) and the compiler (GCC 14.2.0 or later), so no system compiler is needed. The binaries are written to `cpp/bin/`. They are built for any x86-64 CPU with SSE4.2, so binaries built on one node of a cluster also run on its other nodes; `make -C cpp ARCH=native` builds for the build machine's CPU instead.
+The environment provides Snakemake, the external tools Duplo calls (SPOA, GNU parallel), the libraries the binaries link against (igraph, libleidenalg, zlib) and the compiler (GCC 14.2.0 or later), so no system compiler is needed. The binaries are written to `cpp/bin/`.
+
+`make -C cpp` also builds dashing2, the sketch prefilter of the similarity step, from the `cpp/vendor/dashing2` submodule: [our fork](https://github.com/charlesrclark1243/dashing2) of dashing2 2.1.20 (tag `v2.1.20-duplo.2`) with two upstream fixes for matrix rows that 2.1.20 can silently drop when run multithreaded ([dnbaker/dashing2](https://github.com/dnbaker/dashing2) commits `0dd3a4e` and `6ef538c`, released in 2.1.21) and libBigWig at the commit 2.1.21 uses, which builds with GCC 14. Duplo runs this copy, `cpp/bin/dashing2`, and stops if it is missing or is not the fork; a dashing2 installed elsewhere is not used. If you cloned without `--recursive`, run `git submodule update --init --recursive` before `make -C cpp`. On clusters whose network times out on GitHub, rerun that command; it resumes the submodules it has not finished. They are built for any x86-64 CPU with SSE4.2, so binaries built on one node of a cluster also run on its other nodes; `make -C cpp ARCH=native` builds for the build machine's CPU instead.
 
 `workflow/envs/duplo.yaml` accepts any version from the tested one up to the next major release. To reproduce the published results exactly, create the environment from the lock file instead (Linux x86-64), which pins every package to the version used for the paper:
 

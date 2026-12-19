@@ -23,6 +23,12 @@ INC_DIR := include
 BIN_DIR := bin
 OBJ_DIR := obj
 VENDOR_DIR := vendor
+# dashing2, the sketch prefilter of similarity clustering: the git submodule vendor/dashing2, the
+# Duplo fork of dashing2 2.1.20 (tag v2.1.20-duplo.2) with the two upstream fixes for matrix rows
+# that 2.1.20 can silently drop (dnbaker/dashing2 0dd3a4e and 6ef538c). Built here with the same
+# -march as Duplo and installed as bin/dashing2, which the workflow calls instead of any dashing2
+# on PATH. After cloning: git submodule update --init --recursive
+DASHING2_DIR := $(VENDOR_DIR)/dashing2
 
 # Include paths
 INCLUDES := -I$(INC_DIR) -I$(VENDOR_DIR) -I$(CONDA_INC)
@@ -53,9 +59,9 @@ TARGETS := duplo_trim duplo_extract_metadata duplo_length_cluster \
            duplo_extract_consensus_inputs duplo_build_consensus \
            duplo_list_json_ids
 
-.PHONY: all clean dirs check-deps
+.PHONY: all clean dirs check-deps dashing2
 
-all: dirs check-deps $(TARGETS)
+all: dirs check-deps $(TARGETS) dashing2
 
 dirs:
 	@mkdir -p $(BIN_DIR) $(OBJ_DIR)/common $(OBJ_DIR)/vendor
@@ -65,6 +71,11 @@ check-deps:
 		echo "Error: zlib.h not found at $(CONDA_INC)/zlib.h"; \
 		echo "Please activate conda environment: conda activate duplo"; \
 		echo "Or install zlib: apt install zlib1g-dev"; \
+		exit 1; \
+	fi
+	@if [ ! -f "$(DASHING2_DIR)/Makefile" ] || [ ! -f "$(DASHING2_DIR)/bonsai/hll/include/sketch/hash.h" ]; then \
+		echo "Error: the dashing2 submodule ($(DASHING2_DIR)) is missing or incomplete."; \
+		echo "Run: git submodule update --init --recursive"; \
 		exit 1; \
 	fi
 
@@ -114,8 +125,20 @@ duplo_assemble_final_clusters: $(SRC_DIR)/assemble_final_clusters.cpp $(COMMON_O
 duplo_check_convergence: $(SRC_DIR)/check_convergence.cpp $(COMMON_OBJS)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) $^ -o $(BIN_DIR)/$@ $(LDFLAGS)
 
+# dashing2 from the submodule. Its own Makefile is used unchanged; only the CPU target, compiler and
+# zlib location are passed in. (libBigWig's build edits libBigWig/Makefile in place, so the submodule
+# shows as modified after a build; `make clean` restores it.)
+dashing2: dirs
+	CPATH="$(CONDA_INC)$${CPATH:+:$$CPATH}" LIBRARY_PATH="$(CONDA_LIB)$${LIBRARY_PATH:+:$$LIBRARY_PATH}" \
+	$(MAKE) -C $(DASHING2_DIR) dashing2 CXX="$(CXX)" TARGET_FLAG=-march=$(ARCH) \
+		LIB="-L$(CONDA_LIB) -lz -Wl,-rpath,$(CONDA_LIB)"
+	cp $(DASHING2_DIR)/dashing2 $(BIN_DIR)/dashing2
+
 clean:
 	rm -rf $(BIN_DIR)/* $(OBJ_DIR)/*
+	-$(MAKE) -C $(DASHING2_DIR) clean
+	-$(MAKE) -C $(DASHING2_DIR)/libBigWig clean
+	-git -C $(DASHING2_DIR)/libBigWig checkout -- Makefile 2>/dev/null
 
 # Debug build
 debug: CXXFLAGS := -std=c++17 -g -O0 -Wall -Wextra -fopenmp -DDEBUG
