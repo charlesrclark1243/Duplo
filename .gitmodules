@@ -1,0 +1,3 @@
+[submodule "cpp/vendor/dashing2"]
+	path = cpp/vendor/dashing2
+	url = https://github.com/charlesrclark1243/dashing2.git

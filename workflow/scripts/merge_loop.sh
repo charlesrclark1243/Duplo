@@ -66,6 +66,22 @@ if [ -n "${LEIDEN_RESOLUTION:-}" ]; then OPT_ARGS="$OPT_ARGS --leiden-resolution
 export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
+# dashing2 is the copy built into ${CPP_BIN} by `make -C cpp` (the Duplo fork of dashing2 2.1.20 with
+# the upstream fixes for silently dropped matrix rows; cpp/Makefile), never a dashing2 found on PATH:
+# duplo_similarity_cluster calls `dashing2`, so ${CPP_BIN} goes first on PATH, and the run stops if
+# that copy is not the fork.
+CPP_BIN_ABS=$(cd "${CPP_BIN}" && pwd) || { echo "ERROR: cannot resolve --cpp-bin ${CPP_BIN}" >&2; exit 1; }
+export PATH="${CPP_BIN_ABS}:${PATH}"
+# `dashing2 --version` prints its version and usage and exits 1, so its status is ignored here (under
+# set -e/pipefail it would end the script silently); the check below decides.
+D2_VERSION=$("${CPP_BIN_ABS}/dashing2" --version 2>&1 | grep -o 'version v[^ ]*' | head -1 || true)
+case "${D2_VERSION}" in
+    "version v2.1.20-duplo."*) ;;
+    *) echo "ERROR: ${CPP_BIN_ABS}/dashing2 is not the Duplo fork of dashing2 (got '${D2_VERSION:-nothing}');" \
+            "run: git submodule update --init --recursive && make -C cpp" >&2; exit 1 ;;
+esac
+echo "dashing2: ${CPP_BIN_ABS}/dashing2 ${D2_VERSION}"
+
 # --- Check if there are any parents to merge ---
 N_PARENTS=$("${CPP_BIN}/duplo_list_json_ids" --json "${ITER0_SPLIT}" --count-keys)
 

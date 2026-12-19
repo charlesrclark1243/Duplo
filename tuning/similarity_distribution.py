@@ -26,7 +26,7 @@ distributions only; reading a threshold off them is left to the user -- see READ
 
   python3 similarity_distribution.py reads.fq.gz --rounds 5 --size 1000 --seed 0 --outdir out/
 """
-import argparse, gzip, os, random, shutil, subprocess, sys, tempfile
+import argparse, gzip, os, random, subprocess, sys, tempfile
 from multiprocessing import Pool
 
 import numpy as np
@@ -34,6 +34,10 @@ import numpy as np
 KMER = 15          # Duplo's seq_kmer_size default
 SKETCH = 1024      # Duplo's TARGET_KMERS (workflow/rules/deduplicate.smk)
 D2_SEED = 42       # the seed Duplo passes to dashing2
+# dashing2 is the copy `make -C cpp` builds into cpp/bin (the Duplo fork of 2.1.20 with the upstream
+# fixes for silently dropped matrix rows), as in the workflow; DASHING2=<path> overrides it.
+DASHING2 = os.environ.get("DASHING2") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "cpp", "bin", "dashing2")
 
 
 # ---- sampling ----------------------------------------------------------------------------------
@@ -82,7 +86,7 @@ def dashing2_jaccard(reads, threads, workdir):
     with open(fa, "w") as f:
         for i, (_, s) in enumerate(reads):
             f.write(f">s{i}\n{s}\n")
-    cmd = ["dashing2", "sketch", "--parse-by-seq", "--full", "--seed", str(D2_SEED),
+    cmd = [DASHING2, "sketch", "--parse-by-seq", "--full", "--seed", str(D2_SEED),
            "-k", str(KMER), "-S", str(SKETCH), "-p", str(threads), "--cmpout", out, fa]
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     jac = {}
@@ -211,8 +215,12 @@ def main():
     ap.add_argument("--outdir", "-o", required=True)
     args = ap.parse_args()
 
-    if shutil.which("dashing2") is None:
-        raise SystemExit("dashing2 not on PATH (it ships in the duplo / duplo-bench envs)")
+    if not os.access(DASHING2, os.X_OK):
+        raise SystemExit(f"no dashing2 at {DASHING2}: run `git submodule update --init --recursive && "
+                         "make -C cpp`, or set DASHING2")
+    ver = subprocess.run([DASHING2, "--version"], capture_output=True, text=True)
+    if "v2.1.20-duplo." not in ver.stdout + ver.stderr:
+        raise SystemExit(f"{DASHING2} is not the Duplo fork of dashing2 (v2.1.20-duplo.*)")
     try:
         import edlib  # noqa: F401
     except ImportError:
