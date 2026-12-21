@@ -50,9 +50,9 @@ how their reproducibility is checked.
 - **Serum and oral reads** (BioProject PRJNA1087754), one subdirectory per sample, in `resources/apr03`,
   `resources/apr07`, `resources/apr15` and `resources/oral_samples` of both this repository and the
   TELSVirus checkout.
-- **References** in `resources/`: `MN073106.1.fna`, `all_prrsv.genomes.fna`, `strain_db.tsv`,
-  `allvirusgenomes_poly-a_removed_hand_edit.fasta`, and `hosts/Sus_Scrofa_ref_genome.fna.gz`
-  (GCF_000003025.6, Sscrofa11.1).
+- **References** in `resources/`: `all_prrsv.genomes.fna` (included), `allvirusgenomes_poly-a_removed_hand_edit.fasta`
+  and `strain_db.tsv` (from TELSVirus, via Git LFS), `MN073106.1.fna`, and `hosts/Sus_Scrofa_ref_genome.fna.gz`
+  (GCF_000003025.6, Sscrofa11.1). `resources/README.md` describes each file and how to get it.
 
 ## Simulated datasets (`synthetic/`)
 
