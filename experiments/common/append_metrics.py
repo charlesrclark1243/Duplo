@@ -7,7 +7,7 @@ exist. This emits that slice immediately: one row per titration point, carrying 
 families side by side.
 
   * on-target read counts, from the tool's on_target_<tool>.tsv
-  * Table 2 coverage metrics, from the per-point *_viral_targets.log files
+  * the coverage metrics of Table 2 of the TELSVirus paper, from the per-point *_viral_targets.log files
 
 Coverage metrics are scored on the accession --pin-arm selected for that titration point, not on
 each arm's own best. On a panel of near-identical genomes the top candidates are separated by

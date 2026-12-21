@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Coordinate-based grouping by BOTH fragment ends of the actual alignment.
 
-Reviewer question (2026-10): the oracle (oracle_coord.py, Supplementary Table S22) shows that grouping
+Reviewer question (2026-10): the oracle (oracle_coord.py, Supplementary Note S4) shows that grouping
 by both TRUE fragment ends is far more precise than grouping by the 5' end alone. Would grouping by
 both ends of the ACTUAL alignment, which needs no new tool, do as well? Three groupings of the primary
 alignments in one BAM, each scored on on-target reads exactly as the benchmark scores the
 coordinate-based tools (score_full_1m.read_level / pair_level):
 
   5prime     reference, strand and clipping-adjusted 5' position: the key Picard MarkDuplicates and
-             SAMtools markdup use for single-end reads (a check: it should reproduce Table S2b-S4b)
+             SAMtools markdup use for single-end reads (a check: it should reproduce Tables S1-S3)
   both_exact reference, strand, and both clipping-adjusted ends
   both_w5    reference and strand, with both ends within 5 bp, grouped greedily as the serum
-             fragment-end classes are (read_metrics.distinct_ends, main-text Section 5.5)
+             fragment-end classes are (read_metrics.distinct_ends)
   both_w5_anystrand  the same without the strand (added 2026-10-14 for the mixed-strand test)
 
 Unaligned reads, and reads outside any group, are kept as themselves. Appends one row per grouping to
@@ -97,7 +97,7 @@ def main():
     a = ap.parse_args()
 
     fam, ftype = load_truth(a.truth)
-    keep = lambda r: ftype.get(r) == "TELSEQ"          # noqa: E731  on-target reads, as Table S2b-S4b
+    keep = lambda r: ftype.get(r) == "TELSEQ"          # noqa: E731  on-target reads, as Tables S1-S3
     size = sizes(fam, keep)
     recs = read_alignments(a.bam)
     groupings = {

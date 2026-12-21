@@ -7,7 +7,7 @@
 #SBATCH --time=12:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# One held-out synthetic library (paper Section 5.3, Supplementary Note S10): RAmpSim capture from the
+# One held-out synthetic library (Methods, Synthetic datasets; Supplementary Note S10): RAmpSim capture from the
 # TELSVirus panel and the Sus scrofa host, PCR, and PBSIM3 at 90, 95 and 99% accuracy.
 # experiments/synthetic/datagen/fetch_inputs.sh must have placed and md5-verified the inputs first.
 # RAmpSim's fragment sampling cannot be seeded, so a rerun gives a different library; the libraries

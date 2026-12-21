@@ -8,7 +8,7 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Crop ablation on the parent-similarity gradient, TELSVirus arm (main-text Figure 3 with crop_len=0 for
+# Crop ablation on the parent-similarity gradient, TELSVirus arm (Supplementary Figure S2 with crop_len=0 for
 # both Duplo and TELSVirus). crop0_gradient.sh reran Duplo alone with crop_len=0; this reruns TLS-BLAT (the
 # TELSVirus pipeline, as in the gradient's RUNLIST_<setting>.tsv) on every cell with each cell's own BLAT
 # config (configs/<setting>/sweep_blat_<label>.yaml) and crop_len=0 the only change, then rescores each

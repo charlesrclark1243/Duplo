@@ -7,7 +7,7 @@
 #SBATCH --time=7-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# One parameter at a time (Supplementary Note S8, Table S26): Duplo on held-out library 1 (seed 2026,
+# One parameter at a time (Supplementary Note S8): Duplo on held-out library 1 (seed 2026,
 # the library with the most near-identical parents) at all three accuracies, with a single parameter
 # changed and everything else at the moderate setting. The sweep picks the parameter:
 #   delta       seq_edit_frac 0.20, 0.25, 0.35, 0.40

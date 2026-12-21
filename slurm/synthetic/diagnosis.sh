@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Origin of Duplo's false pairs at the default setting, before and after the endpoint filter
-# (Supplementary Note S6, Table S12): every library with its own parent-identity matrix and its own
+# (Supplementary Note S6): every library with its own parent-identity matrix and its own
 # moderate Duplo output, plus library 1 with a second split at 80% genome identity (--related 0.80).
 # A failed run is recorded and the next one still runs. Needs ani.sh and full1m.sh for each seed.
 # Output: results/diagnosis/<name>.tsv.

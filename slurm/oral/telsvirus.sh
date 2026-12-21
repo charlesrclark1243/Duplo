@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # TELSVirus (commit e7a93dd with experiments/synthetic/blat_clusters_json.patch applied) on the 144
-# oral fluid samples, at its defaults, through its deduplication step (paper Section 5.6). The oral
+# oral fluid samples, at its defaults, through its deduplication step (Methods, Virus detection and viral composition). The oral
 # analysis reads its deduplicated reads from $TELSVIRUS_REPO/results/oral_samples/. Snakemake keeps
 # finished steps, so a job that runs out of time continues where it stopped when submitted again.
 # Needs NCBI_EMAIL and TELSVirus's resources/oral_samples (the oral reads).

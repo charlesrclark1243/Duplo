@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Coordinate-based markers on every gradient cell aligned to the complete reference (viral panel +
-# host), then the gradient is rescored and redrawn with these rows (Figure 3). Needs gradient.sh and
+# host), then the gradient is rescored and redrawn with these rows (Supplementary Figure S2). Needs gradient.sh and
 # hostref_full.sh 2026 (which builds the index).
 #   sbatch slurm/synthetic/hostref_gradient.sh
 set -uo pipefail

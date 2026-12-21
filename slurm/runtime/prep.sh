@@ -7,7 +7,7 @@
 #SBATCH --time=06:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Runtime and memory benchmark, step 1 (paper Sections 2.6 and 5.7): the two largest serum libraries
+# Runtime and memory benchmark, step 1 (main-text Results and Methods, Runtime and memory): the two largest serum libraries
 # by raw size (replicate 3 bc01 SRR28475787 and bc02 SRR28475872) concatenated into one raw file,
 # then seeded subsamples of exactly 2^7 to 2^21 reads (seed 1), one subdirectory per sample as Duplo
 # and TELSVirus expect. Output: results/runtime_bench/reads/k{07..21}/bench/bench.fastq.gz.

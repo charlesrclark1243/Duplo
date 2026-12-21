@@ -7,7 +7,7 @@
 #SBATCH --time=7-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Parent-similarity gradient on held-out library 1 (seed 2026; paper Section 2.2.2, Figure 3,
+# Parent-similarity gradient on held-out library 1 (seed 2026; Supplementary Figure S2,
 # Supplementary Note S2): 100-parent subsamples built by the banded chain walk at 14 floors
 # (mean - 2.5 sd to mean + 4 sd), ten seeds each, every method at every setting.
 # score_gradient.py reads Duplo's and TELSVirus's gradient outputs from fixed locations, so anything

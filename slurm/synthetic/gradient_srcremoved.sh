@@ -7,7 +7,7 @@
 #SBATCH --time=04:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# The "sources removed" line of Figure 3: the coordinate-based markers on every gradient cell,
+# The "sources removed" line of Supplementary Figure S2: the coordinate-based markers on every gradient cell,
 # aligned to library 1's viral panel without its source sequences (degraded-reference tier "exact")
 # plus the host, the condition of Figure 2's sources-removed bars. Cells are mirrored into $M with
 # their reads and truth symlinked, so nothing under the original cells is written.

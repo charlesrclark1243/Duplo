@@ -151,7 +151,7 @@ def scores(lib, setting):
     if setting == "moderate":
         h = read_scores(f"{D}/results/heldout/{lib}/markdup_hostref/SCORES_hostref.tsv")
         s = pd.concat([s[~s.method.isin(COORD)], h])
-        # Tables S1-S4: duplicate classification (slurm/synthetic/score_dup_class.sh, 2026-12-01)
+        # Tables S1-S3: duplicate classification (slurm/synthetic/score_dup_class.sh, 2026-12-01)
         s = dupclass(s, f"{D}/results/heldout/{lib}/dupclass/SCORES_dupclass_complete.tsv")
         s = clumpify(s.reset_index(drop=True), lib, setting)
         s = dedupe(s, lib, setting)
@@ -345,7 +345,7 @@ def table_consensus_real():
 
 def table_quality_filter():
     """Serum depth and genome coverage with samtools mpileup's base-quality filter at its default
-    (min-BQ 13, as in Tables S11 and S19) and off (min-BQ 0), from serum_quality_filter.sh
+    (min-BQ 13, as in Table S4 and main-text Figure 3) and off (min-BQ 0), from serum_quality_filter.sh
     (2026-10-17). Duplo against Picard MarkDuplicates at every dilution point."""
     t = pd.read_csv(f"{D}/results/experiments/titrations/quality_filter/quality_filter.tsv", sep="\t")
     reps = (("apr03", "1"), ("apr07", "2"), ("apr15", "3"))
@@ -401,7 +401,7 @@ def table_detection_support():
 
 
 def table_mixed_strands():
-    """Reads from both strands on all three held-out virus sets (rebuilt 2026-12-03 for main-text Section 2.2,
+    """Reads from both strands on all three held-out virus sets (rebuilt 2026-12-03 for the main-text Results on simulated data,
     comment C006): enrich-viral-1..3 as simulated (every read on the forward strand of its fragment) and
     enrich-viral-4..6, the same datasets with half of their reads reverse-complemented (mix_strands.py;
     crop0_mixed_strands.sh for seed 2026, mixed_strands_seed.sh for 2027 and 2028). Viral reads, default

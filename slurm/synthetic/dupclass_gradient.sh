@@ -36,7 +36,7 @@ for G in "$@"; do
     done
     CH=$W/Synth_heldout_s2026_$G; SR=$W/Synth_heldout_s2026_${G}_srcremoved
     Fk=$W/fakerepo; mkdir -p "$Fk/results"; ln -sfn "$C0" "$Fk/results/rampsim_synth"
-    # SETTINGS (added 2026-12-05 for Supplementary Figures S1-S6): loose and strict as well; the tools without a
+    # SETTINGS (added 2026-12-05; the paper reports only the default): loose and strict as well; the tools without a
     # setting are scored identically under every setting, and plot_gradient_grids.py takes them from moderate.
     for ST in ${SETTINGS:-moderate}; do
         python3 "$SYN/score_gradient.py" --out-root "$CH" --repo "$Fk" --blat-results "$TELSVIRUS_REPO/results/rampsim_synth" \

@@ -191,7 +191,7 @@ rm -f "$WORK.viruses_sorted.bam" "$WORK.viruses_sorted.bam.bai"
 # ---------------------------------------------------------------------------------------------
 log "$PREFIX: pileup"
 # One pileup pass feeds two consumers: the accession/depth pairs find_viral_targets.py expects,
-# and a per-position track for coverage profiles (Figure 4 of the paper plots genome position
+# and a per-position track for coverage profiles (Figure 4 of the TELSVirus paper plots genome position
 # against depth). Splitting it here avoids a second alignment just to get positions back.
 samtools mpileup -d "$PILEUP_MAX_DEPTH" --output-QNAME "$WORK.sftclp.bam" \
     | awk -v dt="$WORK.depth_all.tsv" 'BEGIN{OFS="\t"}

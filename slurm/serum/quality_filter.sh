@@ -9,11 +9,11 @@
 #SBATCH --error=logs/%x_%j.err
 # samtools mpileup drops bases below Phred 13 by default, which removes
 # about 30% of the bases of raw R9 reads, while a Duplo consensus carries its cluster's mean quality.
-# Does the filter make the depth and genome-fraction comparison of Figure 5 and Supplementary Tables
-# S11/S19 uneven? For every arm and dilution point, the reads named in its scoring provenance file
+# Does the filter make the depth and genome-fraction comparison of main-text Figure 3 and Supplementary
+# Table S4 uneven? For every arm and dilution point, the reads named in its scoring provenance file
 # (results/experiments/titrations/targets/<rep>/<arm>_<bc>.provenance) are aligned to MN073106.1,
 # soft-clip filtered at 1.0, and piled up exactly as viral_targets.sh does, with the depth cap on
-# (-d 8000, Table S19) and off (-d 0, Table S11) and the base-quality filter at its default (Q13,
+# (-d 8000, Figure 3) and off (-d 0, Table S4) and the base-quality filter at its default (Q13,
 # which must reproduce the published values) and off (Q0). One core; nothing existing is touched.
 #   sbatch slurm/serum/quality_filter.sh
 set -uo pipefail

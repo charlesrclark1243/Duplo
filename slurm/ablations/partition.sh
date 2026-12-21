@@ -7,7 +7,7 @@
 #SBATCH --time=4-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Partitioning ablations (Supplementary Note S7, Table S10) on one held-out library at the moderate
+# Partitioning ablations (Supplementary Note S7) on one held-out library at the moderate
 # setting: baseline (single linkage on the read graph, Leiden-CPM on the anchor graph), seq_leiden
 # (Leiden-CPM on the read graph) and anchor_cc (single linkage on the anchor graph), at all three
 # accuracies. Submit from this branch's checkout, whose binaries take --partition. The baseline

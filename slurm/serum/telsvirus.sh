@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # TELSVirus (commit e7a93dd with experiments/synthetic/blat_clusters_json.patch applied) on one serum
-# replicate, at its defaults, through its deduplication step only (paper Section 5.5). Its
+# replicate, at its defaults, through its deduplication step only (Methods, Serum dilution series). Its
 # deduplicated and trimmed reads and cluster JSONs are then copied into Duplo's results tree, where
 # every downstream serum step reads them: results/titrations/tls/<rep1|rep2|rep3>/.
 # Needs NCBI_EMAIL (TELSVirus requires one) and TELSVirus's resources/apr03 etc. (the serum reads).

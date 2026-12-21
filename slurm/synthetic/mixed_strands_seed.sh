@@ -7,7 +7,7 @@
 #SBATCH --time=4-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Reads from both strands (Supplementary Table S28) on held-out datasets 2 and 3 (seeds 2027, 2028), added
+# Reads from both strands (Supplementary Table S10) on held-out datasets 2 and 3 (seeds 2027, 2028), added
 # 2026-12-01 so that the strand test covers all three datasets. Dataset 1 (seed 2026) was done by
 # mixed_strands.sh, mixed_strands_tels_pbmd.sh and crop0_mixed_strands.sh; this repeats their steps for one
 # other seed, with the settings of their final (crop 0) versions:

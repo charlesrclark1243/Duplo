@@ -7,8 +7,8 @@ binaries (`make -C cpp`). Everything in `slurm/README.md` applies (settings, log
 
 | Order | Script | Produces |
 |---|---|---|
-| 1 | `partition.sh <seed>` (2026, 2027, 2028) | partitioning ablations (Supplementary Note S7, Table S10); the baseline reproduces the main benchmark |
-| 2 | `sensitivity.sh <delta\|delta_low\|endpoint\|bins_reps>` | one parameter at a time on library 1 (Note S8, Table S26) |
+| 1 | `partition.sh <seed>` (2026, 2027, 2028) | partitioning ablations (Supplementary Note S7); the baseline reproduces the main benchmark |
+| 2 | `sensitivity.sh <delta\|delta_low\|endpoint\|bins_reps>` | one parameter at a time on library 1 (Note S8) |
 | 2 | `orientation.sh` | comparing reads in both orientations; needs the main branch's `slurm/synthetic/mixed_strands.sh` results (`MAIN_REPO`, default `../Duplo`) |
 
 `sensitivity.sh` (except `bins_reps`, which runs its own baseline) and `orientation.sh` link the default
