@@ -111,7 +111,7 @@ def draw_consensus(axes, df):
 
 
 def fig_b_only(df, out):
-    """Consensus row alone (main-text Figure 3 from 2026-12-02): one panel per sequencing accuracy."""
+    """Consensus row alone (main-text Figure 4): one panel per sequencing accuracy."""
     fig = plt.figure(figsize=(7.0, 2.85))
     gs = fig.add_gridspec(2, 3, height_ratios=[1, 0.13], hspace=0.55, wspace=0.16)
     axes = [fig.add_subplot(gs[0, c]) for c in range(3)]
@@ -151,7 +151,7 @@ def main():
     ap.add_argument("--scores", nargs="+", help="gradient score files (panels A)")
     ap.add_argument("--per-cluster", help="consensus per_cluster.tsv (panel B)")
     ap.add_argument("--panel", choices=["AB", "A", "B"], default="AB",
-                    help="AB: the compound figure; B: consensus row alone (main-text Figure 3 since 2026-12-02); "
+                    help="AB: the compound figure; B: consensus row alone (main-text Figure 4); "
                          "A: similarity-subset rows alone (supplement since 2026-12-02)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()

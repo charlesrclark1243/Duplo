@@ -7,7 +7,7 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Runtime and memory benchmark, step 2 (paper Section 5.7, Supplementary Figure S9): one tool over
+# Runtime and memory benchmark, step 2 (Methods, Runtime and memory; main-text Figure 6): one tool over
 # every subsample of prep.sh (2^7 to 2^21 reads, smallest first), with the settings of the serum runs:
 #   duplo      Duplo, serum config (config/titrations/apr15.yaml, seq_edit_frac 0.175)
 #   telsvirus  TELSVirus through deduplication, its serum config (config/telsvirus/titrations/apr15.yaml)

@@ -7,7 +7,7 @@
 #SBATCH --time=3-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Every serum arm through the same downstream chain (paper Section 5.5): Picard MarkDuplicates,
+# Every serum arm through the same downstream chain (Methods, Serum dilution series): Picard MarkDuplicates,
 # SAMtools markdup and pbmarkdup on Duplo's preprocessed reads, then host removal, alignment to the
 # PRRSV panel, and genome fraction and mean depth of MN073106.1 with TELSVirus's target scoring
 # (soft-clip cutoff 1.0, samtools mpileup's default depth cap of 8,000). Results are cached per

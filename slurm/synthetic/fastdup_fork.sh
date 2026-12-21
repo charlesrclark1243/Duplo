@@ -14,10 +14,10 @@
 # are compared with each other and with the stored list, and the fork's list replaces the stored one (the
 # original is kept as <acc>.fastdup_dups.v1.0.0.txt). Simulated reads are at most 4.7 kb, far below the
 # 32 KB records that trigger the bug, so the sets are expected to be identical.
-#   markdup_hostref   complete reference (viral database + host): Figure 2, Tables S2-S4   (archive)
+#   markdup_hostref   complete reference (viral database + host): Figure 2, Tables S1-S3   (archive)
 #   markdup_trimmed   the same, on reads trimmed as Duplo trims them                      (archive)
-#   mixed_strands     half of the reads reverse-complemented: Table S28                     (on disk)
-#   reduced (exact)   viral database without the source genomes, + host: Figure 2, S2-S4  (rebuilt as
+#   mixed_strands     half of the reads reverse-complemented: Table S10                     (on disk)
+#   reduced (exact)   viral database without the source genomes, + host: Figure 2, S1-S3  (rebuilt as
 #                     score_dup_class.sh rebuilds it; realigned, so v1.0.0 and the fork are compared on the new
 #                     alignment and the stored lists in Duplo-ablations are left as they are)
 # Output: results/fastdup_fork/s<seed>.tsv (set, accuracy, v1.0.0, fork, original, identical?)

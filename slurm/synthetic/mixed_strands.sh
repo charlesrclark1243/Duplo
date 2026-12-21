@@ -7,7 +7,7 @@
 #SBATCH --time=3-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Reads from both strands (Supplementary Note S4, Table S29). Every synthetic read lies on the forward
+# Reads from both strands (Supplementary Note S4, Table S10). Every synthetic read lies on the forward
 # strand of its source; here a seeded random half of held-out library 1's reads is
 # reverse-complemented (names and truth unchanged), then Duplo (moderate) and Picard MarkDuplicates,
 # SAMtools markdup and FastDup on the complete reference are scored, and the both-ends grouping is

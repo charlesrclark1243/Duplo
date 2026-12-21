@@ -7,9 +7,9 @@
 #SBATCH --time=0-08:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Serum-series target stats (Table 2 of the paper) rescored at the TELSVirus pipeline's default
+# Serum-series target stats (main-text Figure 3) rescored at the TELSVirus pipeline's default
 # soft-clip cutoff of 0.5 instead of the 1.00 the paper's run used (slurm/serum/titrations.sh). Checks
-# what the cutoff does to Table 2, in particular to the replicate 2 bc09 jackpot (~57% soft-clipped).
+# what the cutoff does to them (Supplementary Note S9), in particular to the replicate 2 bc09 jackpot (~57% soft-clipped).
 # Same reads (each arm's .provenance), panel MN073106.1, cap 8000, no host removal; only the cutoff
 # differs. Writes sftclp05_vs_10.tsv: per arm and point, mean depth and genome fraction at both.
 #   sbatch slurm/serum/titrations_sftclp05.sh

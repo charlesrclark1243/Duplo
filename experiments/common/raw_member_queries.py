@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Raw-read control for the core_nt search of Duplo's off-panel clusters (main-text Section 2.4.1).
+"""Raw-read control for the core_nt search of Duplo's off-panel clusters (main-text Results, viruses absent from the viral database).
 
 Duplo's consensus sequences of the all-unaligned clusters (duplo_only_panel_blast.py extract:
 results/duplo_only/oral/panel_blast/clusters.tsv and queries/) were searched against core_nt

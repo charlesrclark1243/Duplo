@@ -7,7 +7,7 @@
 #SBATCH --time=24:00:00
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
-# Raw-read control for the core_nt search of Duplo's off-panel clusters (main-text Section 2.4.1;
+# Raw-read control for the core_nt search of Duplo's off-panel clusters (main-text Results, viruses absent from the viral database;
 # plan: results/duplo_only/oral/raw_blast/PLAN.md). Searches query chunks with exactly the command of
 # slurm/common/duplo_only_nt_blast.sh, one array task per chunk:
 #   raw member reads (experiments/common/raw_member_queries.py extract), 46 chunks:

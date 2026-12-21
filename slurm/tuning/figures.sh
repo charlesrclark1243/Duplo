@@ -7,13 +7,13 @@
 #SBATCH --time=03:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Supplementary tuning figures (paper Section 5.2.5):
-# (1) Figure S7: the library that set delta = 0.175 (serum replicate 1, bc01), with the settings of
+# Supplementary tuning figures (Additional file 1: Figure S1):
+# (1) Figure S1: the library that set delta = 0.175 (serum replicate 1, bc01), with the settings of
 #     check.sh: 5 rounds x 5,000 reads, seed 0, Jaccard 0.10, edit fraction 0.175, length tolerance
 #     0.05, edit cap 0.50;
-# (2) Figure S8: a 3 x 3 grid of the pooled edit-fraction histograms of the nine libraries of
+# (2) not in the paper (Table S12 gives its numbers): a 3 x 3 grid of the pooled edit-fraction histograms of the nine libraries of
 #     check.sh, from their saved pairs.tsv. Run check.sh first.
-# (3) Figure S7 as drawn in the paper: (1) re-drawn from its pairs.tsv with descriptive axis labels.
+# (3) Figure S1 as drawn in the paper: (1) re-drawn from its pairs.tsv with descriptive axis labels.
 # Output: results/tuning/serum_apr03_bc01/, results/tuning/edit_frac_panels.{png,pdf},
 # results/tuning/tuning_serum_rep1_bc01.{png,pdf}.
 #   sbatch slurm/tuning/figures.sh

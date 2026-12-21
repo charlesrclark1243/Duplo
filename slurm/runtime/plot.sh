@@ -7,7 +7,7 @@
 #SBATCH --time=00:15:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Runtime and memory figure, all five tools (Supplementary Figure S9), once every bench.sh job has
+# Runtime and memory figure, all five tools (main-text Figure 6), once every bench.sh job has
 # finished. Output: results/runtime_bench/runtime_bench.{pdf,png}.
 #   sbatch slurm/runtime/plot.sh
 set -uo pipefail

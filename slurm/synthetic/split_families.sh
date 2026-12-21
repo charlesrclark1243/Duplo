@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # How often a true duplicate family is spread over several output sequences, for Duplo at the
-# default setting and for the coordinate-based grouping (Supplementary Table S24).
+# default setting and for the coordinate-based grouping (Supplementary Note S6).
 # Output: results/split_families/split_families.tsv.
 #   sbatch slurm/synthetic/split_families.sh
 set -uo pipefail

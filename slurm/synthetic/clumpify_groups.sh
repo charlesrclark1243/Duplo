@@ -9,7 +9,7 @@
 #SBATCH --error=logs/%x_%j.err
 # Clumpify on the simulated datasets with its own groups recovered, so that it can be scored for duplicate
 # classification and pairwise classification (added 2026-12-07). Commands and settings of the main benchmark
-# (markduplicates=t; subs 4/2/0 = loose/moderate/strict, Supplementary Table S21) plus printduplicates=t, a
+# (markduplicates=t; subs 4/2/0 = loose/moderate/strict; Supplementary Note S4 uses the default) plus printduplicates=t, a
 # Clumpify option that prints both reads of every match it makes, and threads=1 so matches cannot interleave.
 # experiments/synthetic/baselines/adapters.py --pairs turns the matches into groups and checks them; the reads
 # marked as duplicates must equal those of the earlier runs (…_clumpify_dups.txt), or the row says DIFF.

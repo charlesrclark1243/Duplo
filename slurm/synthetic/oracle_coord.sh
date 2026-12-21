@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Oracle coordinate-based grouping from the truth table (true source and fragment start; and start
-# and end), three held-out libraries x accuracies (Supplementary Table S22).
+# and end), three held-out libraries x accuracies (Supplementary Note S4).
 # Output: results/oracle_coord/oracle_scores.tsv.
 #   sbatch slurm/synthetic/oracle_coord.sh
 set -uo pipefail

@@ -7,7 +7,7 @@
 #SBATCH --time=7-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Every oral arm through the same downstream chain (paper Section 5.6, Table 2): Picard MarkDuplicates,
+# Every oral arm through the same downstream chain (Methods, Virus detection and viral composition; Table 2): Picard MarkDuplicates,
 # SAMtools markdup and pbmarkdup on Duplo's preprocessed reads, then host removal, alignment to the
 # full viral panel and per-target statistics for every arm; then each arm's relative-abundance
 # profile, by virus through the TELSVirus accession-to-virus table. Results are cached per sample.
