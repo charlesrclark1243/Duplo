@@ -57,7 +57,7 @@ The overrides are ablation-only config keys, deliberately absent from `config/co
 
 They reach `duplo_similarity_cluster --partition`, in both the first per-bin pass and every merge
 iteration. At the defaults no flag is passed, and output is byte-identical to the pipeline's
-(verified against the frozen commit `e460b3b`, with and without forced bin splitting). Each
+(verified against the frozen commit `750481e`, with and without forced bin splitting). Each
 per-bin log names the partitioner it used (`Partition: ...`), so a run can be audited.
 
 # Reference degradation
