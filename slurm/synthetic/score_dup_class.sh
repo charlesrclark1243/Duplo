@@ -20,7 +20,7 @@
 #             aligned with markdup.sh (minimap2 -ax map-ont, samtools sort).
 # Pairwise P/R/F1 are recomputed from the same groups; they must equal the published pair_F1
 # (SCORES_tls.tsv, SCORES.tsv, SCORES_hostref.tsv, scores_exact.tsv), which checks every input.
-# Both-ends groupings (both_ends_coord.py; Supplementary Tables S25, S28) on the same BAMs, as both_ends.sh.
+# Both-ends groupings (both_ends_coord.py; Supplementary Note S4) on the same BAMs, as both_ends.sh.
 # Output: results/heldout/s<seed>/dupclass/{SCORES_dupclass_{complete,reduced},both_ends_dupclass}.tsv
 #   ARCHIVE_DIR=<dir> sbatch slurm/synthetic/score_dup_class.sh 2026
 set -uo pipefail

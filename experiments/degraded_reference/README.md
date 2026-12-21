@@ -35,4 +35,4 @@ Outputs, in `results/degraded_reference/<library>/`:
 - `DEGRADED.txt`: the combined table, one row per block (Picard shown; the three markers share
   the pair-level partition).
 
-Paper Section 5.4.3 and Supplementary Tables S8-S9. The SLURM job is `slurm/synthetic/degraded_reference.sh`.
+Additional file 1: Supplementary Methods (Reference degradation), main-text Figure 2 and Supplementary Tables S1-S3. The SLURM job is `slurm/synthetic/degraded_reference.sh`.

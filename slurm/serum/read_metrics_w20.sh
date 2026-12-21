@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Distinct fragment ends with a 20-bp window added (0, 5, 10, 20), for the arms the paper compares:
-# input, Duplo, Picard, and the three size-matched random subsamples (Supplementary Note S9). Checks
+# input, Duplo, Picard, and the three size-matched random subsamples (not in the current manuscript). Checks
 # whether Picard's lead in end classes at the most concentrated points shrinks as the window widens
 # (end wander in large families). Same commands as slurm/serum/read_metrics.sh, with --windows added.
 # Output: results/read_metrics_w20/.

@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Does a larger bin cap M collapse the replicate 2 bc09 PCR jackpot further, and at what cost
-# (Discussion; Supplementary Note S9)? At the default M = 40,000 the 370,312-copy family was left as
+# (Supplementary Note S9)? At the default M = 40,000 the 370,312-copy family was left as
 # 10,035 reads (2,371 consensus sequences, 7,664 unclustered). Duplo runs on that one library with the
 # serum settings (config/titrations/apr07.yaml, the threads of duplo.sh) and seq_max_bin_size = M;
 # everything else unchanged. Wall time and peak memory come from the scheduler (one job per M), the

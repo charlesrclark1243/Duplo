@@ -8,8 +8,8 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Picard MarkDuplicates, SAMtools markdup and FastDup on one held-out library aligned to the complete
-# reference (viral panel + host; paper Section 5.4.2), the coordinate-based rows of Figure 2 and
-# Supplementary Tables S1-S7. Output: results/heldout/s<seed>/markdup_hostref/SCORES_hostref.tsv.
+# reference (viral panel + host; Supplementary Methods, Running the methods), the coordinate-based rows of Figure 2 and
+# Supplementary Tables S1-S3. Output: results/heldout/s<seed>/markdup_hostref/SCORES_hostref.tsv.
 #   sbatch slurm/synthetic/hostref_full.sh 2026      # also 2027, 2028
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"

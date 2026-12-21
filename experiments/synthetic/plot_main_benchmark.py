@@ -29,7 +29,7 @@ BLUE, ORANGE, AQUA, YELLOW = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
 # Each coordinate-based tool is drawn separately (2026-11-17); solid = complete reference, hatched =
 # source genomes removed. Coord_full / Coord_removed are Picard MarkDuplicates.
 ORANGE2, ORANGE3 = "#6250d6", "#008300"   # SAMtools = categorical slot 7 (violet), FastDup = slot 6 (green)
-METHODS = [   # colours as in Figure 3 (plot_gradient_simple.py)
+METHODS = [   # colours as in Supplementary Figure S2 (plot_gradient_simple.py)
     ("Duplo",            "Duplo (no reference)",                          BLUE,      None,   "white"),
     ("Coord_full",       "Picard MarkDuplicates, complete reference",     "#e34948", None,   "white"),
     ("SAMtools_full",    "SAMtools markdup, complete reference",          "#e87ba4", None,   "white"),
@@ -45,7 +45,7 @@ BOTH_ENDS = [
     ("Both_removed", "Picard, both ends, source genomes removed",    "#e6dcf5", "\\\\\\\\", "#7b4fc9"),
 ]
 ROWS = [("read", "Duplicate classification $F_1$-score"),
-        ("pair", "Pairwise classification $F_1$-score")]   # terms of main-text Section 2.1 (2026-12-02)
+        ("pair", "Pairwise classification $F_1$-score")]   # terms of the main-text Results overview (2026-12-02)
 
 
 def load(path):
@@ -73,11 +73,11 @@ def load_both_ends(path, d):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=os.path.join(HERE, "..", "..", "results", "heldout",
-                                                   "main_benchmark_ontarget_f1_dupclass.tsv"))  # crop-0 Duplo/TELSVirus rows: the values of Figure 2 and Supplementary Tables S2-S4
+                                                   "main_benchmark_ontarget_f1_dupclass.tsv"))  # crop-0 Duplo/TELSVirus rows: the values of Figure 2 and Supplementary Tables S1-S3
     ap.add_argument("--out", default="main_benchmark")
     ap.add_argument("--both-ends", help="both_ends.tsv: add Picard grouping by both ends")
-    ap.add_argument("--dot", action="store_true", help="dot/dumbbell layout matching main-text Figure 3")
-    ap.add_argument("--bar", action="store_true", help="bar layout matching main-text Figure 3")
+    ap.add_argument("--dot", action="store_true", help="dot/dumbbell layout matching Supplementary Figure S2")
+    ap.add_argument("--bar", action="store_true", help="bar layout matching Supplementary Figure S2")
     args = ap.parse_args()
     if args.dot:
         return main_dot(args)
@@ -146,8 +146,8 @@ def main():
         print("wrote", f"{args.out}.{ext}")
 
 
-# --dot (2026-11-17, dataviz-skill version, matching main-text Figure 3): a dot plot instead of 9-bar groups.
-# Same four validated hues (blue / red / aqua / yellow, all-pairs) and marker shapes as Figure 3. Each
+# --dot (2026-11-17, dataviz-skill version, matching Supplementary Figure S2): a dot plot instead of 9-bar groups.
+# Same four validated hues (blue / red / aqua / yellow, all-pairs) and marker shapes as Supplementary Figure S2. Each
 # coordinate-based tool is a dumbbell: filled marker = complete reference, open marker = source genomes
 # removed, joined by a thin line, so the drop when the source genomes are removed is the visible change.
 DOT_TOOLS = [  # key complete, key removed (or None), label, colour, marker
@@ -240,9 +240,9 @@ def main_dot(args):
         print("wrote", f"{args.out}.{ext}")
 
 
-# --bar (2026-11-17, dataviz-skill version of the bar chart, matching main-text Figure 3): same four hues;
+# --bar (2026-11-17, dataviz-skill version of the bar chart, matching Supplementary Figure S2): same four hues;
 # each coordinate-based tool is a pair of adjacent bars, solid = complete reference, light tint of the same
-# red = source genomes removed; a marker on each red bar (Figure 3's shapes) tells the three tools apart.
+# red = source genomes removed; a marker on each red bar (Supplementary Figure S2's shapes) tells the three tools apart.
 # Marks: narrow bars, a surface gap between neighbours (no borders), rounded data end, square baseline.
 BAR_SERIES = [  # key, colour, marker on top (None = no marker), legend label (None = not listed)
     ("Duplo", "#2a78d6", None, "Duplo"),

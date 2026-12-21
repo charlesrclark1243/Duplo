@@ -7,7 +7,7 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Reference degradation (paper Section 5.4.3, Supplementary Tables S8-S9): the coordinate-based tools
+# Reference degradation (Supplementary Methods, Reference degradation; main-text Figure 2, Supplementary Tables S1-S3): the coordinate-based tools
 # rerun on each held-out library with its source sequences, then increasingly distant relatives,
 # removed from the viral panel; the host genome stays complete. See experiments/degraded_reference/.
 # Output: results/degraded_reference/Synth_heldout_s<seed>/ (DEGRADED.tsv, PANELS.tsv, panels/).

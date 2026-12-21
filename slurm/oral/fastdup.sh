@@ -14,7 +14,7 @@
 #      would build) into the fastdup work directory, so FastDup marks exactly the alignment Picard marked
 #   3. slurm/oral/rel_abundances.sh (now with fastdup): every other arm is cached per sample and only
 #      merged again; fastdup is marked, then host removal, viral alignment, target statistics
-#   4. slurm/oral/species.sh with the existing species table (offline): Table 2 rows and Table S27
+#   4. slurm/oral/species.sh with the existing species table (offline): Table 2 rows and Table S11
 #   5. checks that every non-FastDup row of the rebuilt tables equals its backup
 #   sbatch slurm/oral/fastdup.sh
 set -uo pipefail

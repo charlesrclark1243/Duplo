@@ -7,8 +7,8 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Duplo on one replicate of the PRRSV serum dilution series (paper Section 5.5), with the settings of
-# config/titrations/<rep>.yaml (seq_edit_frac 0.175, set by the tuning of Section 5.2.5).
+# Duplo on one replicate of the PRRSV serum dilution series (Methods, Serum dilution series), with the settings of
+# config/titrations/<rep>.yaml (seq_edit_frac 0.175, set by the tuning of Additional file 1: Figure S1).
 # Output: results/titrations/<rep>/<bc>_{dedup,trimmed}.fastq.gz, <bc>_clusters.json.
 #   sbatch slurm/serum/duplo.sh apr03      # replicate 1 (also apr07 = 2, apr15 = 3)
 set -uo pipefail

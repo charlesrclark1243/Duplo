@@ -3,7 +3,7 @@
 
 Grouped bars, one group per dilution point and one column per replicate series, in the colors of
 main-text Figure 2:
-  (a) share of the reads aligned to MN073106.1 that each tool removed (Supplementary Table S16);
+  (a) share of the reads aligned to MN073106.1 that each tool removed (Supplementary Table S6);
   (b) mean depth of MN073106.1 before deduplication and after each tool, capped as in the TELSVirus
       pipeline (linear scale, so the gap between tools reads at its true size; user, 2026-10-28);
   (c) genome fraction of MN073106.1 before deduplication and after each tool.
@@ -11,7 +11,7 @@ Picard MarkDuplicates, SAMtools markdup and FastDup are drawn side by side (2026
 pbmarkdup is drawn too (2026-12-12; every experiment shows the same methods), although it deduplicated almost nothing
 (13 reads at one point), so its bars match the input's. Points with a depth of 25x or less before
 deduplication, excluded from the text's comparisons, are shaded. Exact values: Supplementary
-Tables S16 and S19.
+Tables S6 and S4 (the latter without the depth cap).
 
   plot_serum_summary.py --metrics results/experiments/titrations/metrics_long.tsv \
       --reads results/read_metrics/read_metrics.tsv results/read_metrics_fastdup/read_metrics.tsv --out <Overleaf clone>/figures/serum_summary

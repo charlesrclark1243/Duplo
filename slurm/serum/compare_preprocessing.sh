@@ -7,7 +7,7 @@
 #SBATCH --time=12:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Do Duplo's and TELSVirus's preprocessing return the same serum reads (Methods, Section 5.5)? Every
+# Do Duplo's and TELSVirus's preprocessing return the same serum reads (Methods, Serum dilution series)? Every
 # other serum arm starts from Duplo's trimmed reads (results/titrations/<rep>/<bc>_trimmed.fastq.gz),
 # TELSVirus from its own (results/titrations/tls/<rep>/<bc>_trimmed.fastq.gz, copied there by
 # telsvirus.sh); experiments/titrations/compare_preprocessing.py compares them point by point.

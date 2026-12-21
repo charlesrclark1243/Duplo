@@ -7,18 +7,18 @@
 #SBATCH --time=06:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Oral results with viruses counted as NCBI species (paper Sections 2.3 and 5.4, Table 2, Supplementary
-# Table S27). The TELSVirus accession-to-virus table names one species several ways (influenza A under
+# Oral results with viruses counted as NCBI species (main-text Results on real data; Methods, Virus detection and viral composition; Table 2, Supplementary
+# Table S11). The TELSVirus accession-to-virus table names one species several ways (influenza A under
 # 24 names), so the paper counts NCBI species instead:
 #   1. experiments/common/ncbi_species_map.py maps each accession of the table to its NCBI species
 #      (E-utilities; every response is cached in $MAP/cache, so a rerun with that cache is offline and
 #      identical). SPECIES_DB=<accession<TAB>species table> skips this step and uses that table.
 #   2. abundance_profiles.py regroups the oral alignments of rel_abundances.sh by species (no alignment
 #      is rerun), and plot_detection_vs_removal.py writes the rows of Table 2.
-#   3. detection_support.sh on the same table: detections under stricter criteria (Table S27).
+#   3. detection_support.sh on the same table: detections under stricter criteria (Table S11).
 # Run after slurm/oral/rel_abundances.sh. Needs network access for step 1 unless the cache is complete.
 # Output: results/experiments/oral/species_map/ and results/experiments/oral/species/
-#   (oral_detection_vs_removal_table.tsv = Table 2, detection_support/detection_support.tsv = Table S27).
+#   (oral_detection_vs_removal_table.tsv = Table 2, detection_support/detection_support.tsv = Table S11).
 #   sbatch slurm/oral/species.sh
 set -euo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"

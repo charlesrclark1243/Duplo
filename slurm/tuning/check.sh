@@ -7,7 +7,7 @@
 #SBATCH --time=04:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Threshold-tuning distributions (paper Section 5.2.5, Supplementary Figure S8) on four serum libraries
+# Threshold-tuning distributions (Additional file 2: Table S12) on four serum libraries
 # other than the one used to set delta (replicate 1 bc01) and five oral samples, picked with
 # random.Random(2026) from Duplo's trimmed reads, with the settings of the delta = 0.175 tuning:
 # 5 rounds x 5,000 reads, seed 0, Jaccard 0.10, edit fraction 0.175, length tolerance 0.05, edit cap

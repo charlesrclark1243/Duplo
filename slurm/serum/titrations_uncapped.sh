@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Genome fraction and mean depth of MN073106.1 without samtools mpileup's depth cap (-d 0), for every
-# arm of the serum series (Supplementary Table S11). slurm/serum/titrations.sh scores the same reads
+# arm of the serum series (Supplementary Table S4). slurm/serum/titrations.sh scores the same reads
 # with the default cap of 8,000; this reruns its target scoring on the reads each arm's provenance
 # file names, changing only the cap (panel MN073106.1, soft-clip cutoff 1.00, no host removal).
 # A point already scored is skipped, so a rerun only adds what is missing.

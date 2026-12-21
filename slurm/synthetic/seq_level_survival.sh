@@ -7,7 +7,7 @@
 #SBATCH --time=08:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Parent survival at the sequence level (Supplementary Table S23): parents at least 0.998 and at
+# Parent survival at the sequence level (not in the current manuscript): parents at least 0.998 and at
 # least 0.99 identical joined into classes. Reads results/rare_parent/*_parents.tsv, so run
 # rare_parent_survival.sh first. Output: results/rare_parent/seq_level.tsv.
 #   sbatch slurm/synthetic/seq_level_survival.sh

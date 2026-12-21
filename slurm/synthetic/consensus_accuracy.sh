@@ -7,7 +7,7 @@
 #SBATCH --time=12:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Consensus accuracy (paper Section 5.4.7, Figure 4, Supplementary Note S5, Tables S14-S15): for
+# Consensus accuracy (Supplementary Methods, Consensus sequence identity; main-text Figure 4, Supplementary Note S5, Table S5): for
 # 20,000 of Duplo's moderate clusters per library and accuracy, the SPOA consensus and single member
 # reads against the true parent, then pooled. v2 is the main scoring (infix alignment to the whole
 # parent) and also checks consensus length; v3 is the conservative rescoring against the parent

@@ -7,9 +7,9 @@
 #SBATCH --time=4-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Main benchmark on one held-out library (paper Section 2.2.1, Figure 2, Supplementary Tables
-# S1-S7): every method at the loose, moderate and strict settings of experiments/synthetic/settings.tsv
-# (Table S21), scored at read and pair level. Duplo and TELSVirus write to setting directories that
+# Main benchmark on one held-out library (main-text Results on simulated data, Figure 2, Supplementary Tables
+# S1-S3): every method at the loose, moderate and strict settings of experiments/synthetic/settings.tsv
+# (the paper reports the default), scored at read and pair level. Duplo and TELSVirus write to setting directories that
 # do not name the library, so they are moved aside before (anything left over) and after (this
 # library's outputs) the run. Output: results/heldout/s<seed>/{full_1m,full_1m_duplo,full_1m_blat}/.
 # TELSVirus runs on the synthetic reads, which carry no barcodes; it needs the patched checkout

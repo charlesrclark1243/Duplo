@@ -7,7 +7,7 @@
 #SBATCH --time=7-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Reads from both strands, TELSVirus and pbmarkdup (Supplementary Note S4, Table S29): the strand-mixed
+# Reads from both strands, TELSVirus and pbmarkdup (Supplementary Note S4, Table S10): the strand-mixed
 # reads of mixed_strands.sh at the moderate setting, with the commands and settings of run_full_1m.sh
 # Steps 3 and 4. TELSVirus writes to its own run ID under TELSVirus/results/strand_mixed_blat/, never
 # the shared full_1m_blat directories. TELSVirus concatenates every file in a sample's folder, so it

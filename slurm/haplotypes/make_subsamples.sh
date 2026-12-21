@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Random subsamples of the input serum reads, each the size of Duplo's output at that dilution point
-# (seeds 1-3), the "just subsample it" control of paper Section 2.3 (read metrics, Table S18).
+# (seeds 1-3), the "just subsample it" control (read metrics; not in the current manuscript).
 # Output mirrors Duplo's layout: results/titrations_subsample/seed<s>/<rep>/<bc>_dedup.fastq.gz and
 # counts.tsv. Barcodes run in parallel, one per core; a finished output is skipped on resubmission.
 # Run after slurm/serum/duplo.sh.

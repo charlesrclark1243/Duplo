@@ -16,7 +16,7 @@
 #   results/heldout/s<seed>/crop0/full_1m/moderate/SCORES_tls.{tsv,txt}  rescored whole (Duplo rows unchanged;
 #                                                                        pair columns of Tables S1-S3)
 #   results/mixed_strands/s<seed>/crop0/SCORES_dupclass.tsv            TLS-BLAT rows (Table S10, both strands)
-# The similarity subsets (Note S2, Figure S3) are rescored by dupclass_gradient.sh, whose scorer has the
+# The similarity subsets (Note S2, Figure S2) are rescored by dupclass_gradient.sh, whose scorer has the
 # same fix. Then: build_main_benchmark_table.py --dupclass, plot_main_benchmark.py, make_supplement_tables.py.
 #   sbatch slurm/synthetic/rescore_tls.sh [seed ...]
 set -uo pipefail

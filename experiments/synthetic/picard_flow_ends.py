@@ -9,7 +9,7 @@ FLOW_UNPAIRED_END_UNCERTAINTY as position tolerances; slurm/synthetic/picard_flo
 5 bp, the tolerance of both_ends_coord.py's both_w5 grouping, and with both at 0 (exact ends).
 Picard writes its duplicate-set tags (DS/DI) only for read pairs, so its groups cannot be read back
 and only read-level scores are available from its flags. To carry over the pair-level scores of
-Supplementary Table S25, this also compares the reads Picard flagged with the reads
+Supplementary Note S4, this also compares the reads Picard flagged with the reads
 both_ends_coord.py marks on the same input alignment: exact ends against both_exact, and 5 bp
 against both_w5. On a test alignment (2026-10-26), default Picard flagged exactly the reads of the
 5' key, exact-ends flow mode exactly those of both_exact, and the 5 bp variant 0.90 of both_w5's
@@ -57,7 +57,7 @@ def main():
     a = ap.parse_args()
 
     fam, ftype = load_truth(a.truth)
-    keep = lambda r: ftype.get(r) == "TELSEQ"          # noqa: E731  on-target reads, as Tables S2-S4
+    keep = lambda r: ftype.get(r) == "TELSEQ"          # noqa: E731  on-target reads, as Tables S1-S3
     size = sizes(fam, keep)
     recs = read_alignments(a.input)
     marked = {

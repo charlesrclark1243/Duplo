@@ -7,7 +7,7 @@
 #SBATCH --time=12:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Coordinate-based grouping by both ends of the actual alignment (Supplementary Note S4, Table S25),
+# Coordinate-based grouping by both ends of the actual alignment (Supplementary Note S4),
 # on the three held-out libraries at all accuracies, with (a) the complete reference (the BAMs of
 # hostref_full.sh) and (b) the sources-removed reference (panel_exact of degraded_reference.sh plus
 # the host), realigned here into scratch space and deleted after.

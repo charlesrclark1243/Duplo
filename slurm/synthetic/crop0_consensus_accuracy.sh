@@ -8,7 +8,7 @@
 #SBATCH --time=1-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Simulated consensus accuracy (Figure 3B, Table S14) on Duplo's crop_len=0 clusters (crop0_full1m.sh),
+# Simulated consensus accuracy (main-text Figure 4, Supplementary Table S5) on Duplo's crop_len=0 clusters (crop0_full1m.sh),
 # like every other simulated analysis; otherwise identical to consensus_accuracy.sh v2. With crop 0 and no
 # barcodes in simulated reads, Duplo's trimmed reads are the input reads, so the library's dedup.fq.gz is
 # used. Libraries not in $DATA_DIR are extracted from $ARCHIVE_DIR to node-local disk.
