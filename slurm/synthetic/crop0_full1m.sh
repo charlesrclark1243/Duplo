@@ -10,7 +10,7 @@
 #SBATCH --error=logs/%x_%j.err
 # Crop ablation on the main benchmark: Duplo alone on one held-out library (1M reads x 3
 # accuracies) at the loose, moderate and strict settings of settings.tsv, exactly as Step 2 of
-# run_full_1m.sh except crop_len=0 (needs the trimmer of commit 327e28b). Libraries not in $DATA_DIR are
+# run_full_1m.sh except crop_len=0 (needs the trimmer of commit 9dc995f). Libraries not in $DATA_DIR are
 # extracted from $ARCHIVE_DIR to node-local disk. Duplo's intermediates stay on node-local disk; kept:
 #   results/heldout/s<seed>/crop0/full_1m_duplo/fullbench_<setting>/<acc>_{clusters.json,trimmed.log,duplo.log}
 #   results/heldout/s<seed>/crop0/full_1m/<setting>/SCORES.{tsv,txt}   (Duplo rows, score_full_1m.py)
