@@ -53,21 +53,20 @@ output format are untouched.
 ### The `--default-strain` change
 
 Upstream, `parse_row` does `strains[row[0]]` with no fallback, so any panel sequence missing from
-the strain database raises `KeyError` on the first pileup row. That is not hypothetical: the
-PRRSV-only reference used for the serum titrations (`only_prrsv.uniq.fna`, supplied by the
-TELSVirus authors as the reference for that analysis) names its 415 sequences `MVDL-PRRSv-N`,
-none of which appear in `strain_db.tsv`. The copy here adds the conditional the authors
+the strain database raises `KeyError` on the first pileup row. That is not hypothetical: the 404
+MVDL-PRRSv genomes of the serum analysis's PRRSV reference set (`resources/all_prrsv.genomes.fna`,
+see `resources/README.md`) are not in `strain_db.tsv`. The copy here adds the conditional the authors
 suggested, plus a `--default-strain` flag to control the fallback.
 
 The fallback is a real choice rather than a formality, because the strain name is
 `get_viral_targets`' grouping key:
 
 - **`--default-strain NAME` given** — every unmatched sequence joins one group, so the panel is
-  treated as one virus and the >80% survivors collapse to a single selected target. This is what
-  the titrations use, with `NAME = "Porcine reproductive and respiratory syndrome virus"`: all
-  415 references are PRRSV, so the selected target is the best-covered PRRSV genome. Necessary
-  because near-identical references split the reads — a single titration point puts 14 of the
-  415 over 80%.
+  treated as one virus and the >80% survivors collapse to a single selected target. Use it for a
+  single-virus reference, e.g. `NAME = "Porcine reproductive and respiratory syndrome virus"` for a
+  PRRSV-only set: the selected target is then the best-covered PRRSV genome, which matters because
+  near-identical references split the reads. The paper's serum statistics do not depend on it: depth
+  and genome coverage are computed on MN073106.1 directly (`--target-stats --targets-panel`).
 - **omitted** — each unmatched sequence is its own group and every survivor is reported
   separately. Correct for a panel of unrelated genomes with no strain database.
 
@@ -80,7 +79,7 @@ Titration point, PRRSV-only reference:
 ```bash
 experiments/common/viral_targets.sh \
   --reads      results/titrations/apr03/bc01_dedup.fastq.gz \
-  --viral-genomes /path/to/only_prrsv.uniq.fna \
+  --viral-genomes resources/all_prrsv.genomes.fna \
   --strain-db     /path/to/strain_db.tsv \
   --default-strain "Porcine reproductive and respiratory syndrome virus" \
   --outdir results/titrations/targets --prefix duplo_apr03_bc01 --threads 12
@@ -138,7 +137,7 @@ plus the pre-dedup reads, and then builds two outputs:
 experiments/titrations/run_titrations.sh \
   --duplo-dir results/titrations/apr03 --duplo-dir results/titrations/apr07 \
   --host-genome host.fna.gz \
-  --viral-genomes /path/to/only_prrsv.uniq.fna \
+  --viral-genomes resources/all_prrsv.genomes.fna \
   --strain-db    /path/to/strain_db.tsv \
   --target-stats \
   --targets-default-strain "Porcine reproductive and respiratory syndrome virus" \

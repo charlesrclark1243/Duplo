@@ -12,7 +12,7 @@
 # near-identical panel accessions, Picard removes more reads here than on the panel.
 # Input: the same trimmed reads Picard got (results/titrations/<apr>/<bc>_trimmed.fastq.gz).
 # Same minimap2 call as slurm/serum/read_metrics.sh (map-ont, --secondary=no), so the counts compare with
-# results/read_metrics/read_metrics.tsv (reads_aligned of pre_dedup / duplo / picard).
+# results/read_metrics_split/read_metrics.tsv (reads_aligned of pre_dedup / duplo / picard).
 # Output: results/picard_singleref/summary.tsv: primary reads on MN073106.1 before and after.
 #   sbatch slurm/serum/picard_singleref.sh
 set -uo pipefail

@@ -1,11 +1,13 @@
 # Reference files
 
-The reproduction scripts in `slurm/` expect their reference files in this folder. Two of them are included in the repository; the others come from TELSVirus and NCBI.
+The reproduction scripts in `slurm/` expect their reference files in this folder. Four of them are included in the repository; the others come from TELSVirus and NCBI.
 
 | File | Source | Used for |
 |---|---|---|
 | `all_prrsv.genomes.fna` | included | PRRSV reference set of the serum analysis |
 | `sequences.tsv` | included | source, length and identical copies of each sequence in `all_prrsv.genomes.fna` |
+| `strain_db.species.tsv` | included, built from NCBI | NCBI species of each accession of the viral database (oral analysis, Table 2); NCBI has since withdrawn MF143192.1, so it can no longer be rebuilt exactly |
+| `species_map.tsv` | included, built from NCBI | the same mapping with NCBI accession versions and taxonomy ids (Table 3); written by the same run of `ncbi_species_map.py` |
 | `allvirusgenomes_poly-a_removed_hand_edit.fasta` | TELSVirus | viral database |
 | `strain_db.tsv` | TELSVirus | strain names of the viral database |
 | `MN073106.1.fna` | NCBI | PRRSV target of the serum analysis |

@@ -54,5 +54,5 @@ n37=$(grep -l 'Base crop length is 37' "$TELSVIRUS_REPO/$BLAT_OUT/$RUN_ID"/*_tri
 log "scoring"
 python3 "$SYN/score_full_1m.py" --dataset "$M/dataset" --markdup-dir "$M/markdup" \
     --duplo-dir "$OUT/duplo/mixed" --blat-dir "$TELSVIRUS_REPO/$BLAT_OUT/$RUN_ID" --baselines-dir "$M/baselines" \
-    --tsv "$OUT/SCORES.tsv" | tee "$OUT/SCORES.txt"
+    --tsv "$OUT/SCORES.tsv" | tee "$OUT/SCORES.txt" || die "score_full_1m.py failed"
 log done

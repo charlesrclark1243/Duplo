@@ -2,7 +2,7 @@
 """Serum dilution series at a glance: the main-text figure that replaces the old Table 2.
 
 Grouped bars, one group per dilution point and one column per replicate series, in the colors of
-main-text Figure 2:
+main-text Figure 3:
   (a) share of the reads aligned to MN073106.1 that each tool removed (Supplementary Table S6);
   (b) mean depth of MN073106.1 before deduplication and after each tool, capped as in the TELSVirus
       pipeline (linear scale, so the gap between tools reads at its true size; user, 2026-10-28);
@@ -14,7 +14,7 @@ deduplication, excluded from the text's comparisons, are shaded. Exact values: S
 Tables S6 and S4 (the latter without the depth cap).
 
   plot_serum_summary.py --metrics results/experiments/titrations/metrics_long.tsv \
-      --reads results/read_metrics/read_metrics.tsv results/read_metrics_fastdup/read_metrics.tsv --out <Overleaf clone>/figures/serum_summary
+      --reads results/read_metrics_split/read_metrics.tsv results/read_metrics_fastdup/read_metrics.tsv --out <Overleaf clone>/figures/serum_summary
 """
 import argparse
 import csv

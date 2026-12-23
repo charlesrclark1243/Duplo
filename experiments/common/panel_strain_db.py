@@ -25,7 +25,7 @@ those are four grouping keys and the fragmentation is back. Each rule below coll
 to one canonical name.
 
 Usage:
-    panel_strain_db.py --panel all_prrsv.uniq.fna --outfile all_prrsv.uniq.strain_db.tsv
+    panel_strain_db.py --panel resources/all_prrsv.genomes.fna --outfile all_prrsv.genomes.strain_db.tsv
 """
 import argparse
 import re

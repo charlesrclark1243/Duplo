@@ -14,6 +14,9 @@ def read(path):
         return reader.fieldnames, list(reader)
 
 def merge(target, relative, arm_column, arm):
+    if not target.exists():     # results/read_metrics/ (no consensus split) is not written by the current jobs
+        print(f'{target}: not present, skipped')
+        return
     header, old = read(target)
     rows = []
     for rep in REPS:
