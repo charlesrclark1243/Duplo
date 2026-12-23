@@ -12,7 +12,7 @@
 # is searched against the TELSVirus viral panel with blastn -task dc-megablast (discontiguous seeds, for
 # hits that are not near-identical: a porcine astrovirus 4 cluster sits at 82% to the nearest panel
 # genome, and minimap2 map-ont did not align its reads), then summarized.
-# Run "duplo_only_panel_blast.py extract" first (writes the query chunks).
+# Run "duplo_only_panel_blast.py extract" first (writes the query chunks), and slurm/oral/species.sh (the species map).
 # Output: results/duplo_only/oral/panel_blast/blast/chunk<NNN>.tsv, panel_hits.tsv, summary.txt
 #   sbatch slurm/common/duplo_only_panel_blast.sh
 set -uo pipefail
@@ -36,5 +36,5 @@ for q in "$O"/queries/chunk*.fasta; do
     log "$(basename "$q"): $(cut -f1 "$out" | sort -u | wc -l) of $(grep -c '>' "$q") queries with a panel hit"
 done
 activate "$BENCH_ENV"
-python experiments/common/duplo_only_panel_blast.py summarize | tee "$O/summary.txt"
+python experiments/common/duplo_only_panel_blast.py summarize | tee "$O/summary.txt" || die "summarize failed (run oral/species.sh first: it writes the species map)"
 log done

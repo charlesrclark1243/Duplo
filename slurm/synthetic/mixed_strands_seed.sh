@@ -114,7 +114,7 @@ log "scoring"
 python3 "$SYN/score_full_1m.py" --dataset "$M/dataset" --markdup-dir "$M/markdup" \
     --duplo-dir "$OUT/duplo/mixed" --blat-dir "$TELSVIRUS_REPO/$BLAT_OUT/$RUN_ID" --baselines-dir "$M/baselines" \
     --exclude fastx,cdhitdup,seqkit,clumpify,triededup,dupaway \
-    --tsv "$OUT/SCORES.tsv" | tee "$OUT/SCORES.txt"
+    --tsv "$OUT/SCORES.tsv" | tee "$OUT/SCORES.txt" || die "score_full_1m.py failed"
 python3 "$SYN/score_dup_class.py" --dataset "$M/dataset" --duplo-dir "$OUT/duplo/mixed" \
     --blat-dir "$TELSVIRUS_REPO/$BLAT_OUT/$RUN_ID" --baselines-dir "$M/baselines" --bam-dir "$M/markdup" \
     --tsv "$OUT/SCORES_dupclass.tsv" || die "duplicate classification scoring failed"

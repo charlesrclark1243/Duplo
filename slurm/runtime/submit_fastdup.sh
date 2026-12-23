@@ -2,6 +2,7 @@
 # FastDup in the nested runtime benchmark (added 2026-12-03, after submit_nested.sh had run): one bench.sh job
 # per seed and size group, with the settings and time limits of the Picard MarkDuplicates jobs. The subsamples
 # already exist (prep_nested.sh), so there is no dependency. Job ids are appended to jobs.tsv.
+# submit_nested.sh has included FastDup since 2026-12-03: do not run this after it.
 #   bash slurm/runtime/submit_fastdup.sh        (from the repository root)
 set -euo pipefail
 cd "${DUPLO_REPO:-$(pwd)}"

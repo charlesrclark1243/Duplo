@@ -3,8 +3,11 @@ run_id: "rep3"
 output: "results/serum_titrations/"
 host_organism: "Sus Scrofa"
 host_genome: "resources/hosts/Sus_Scrofa_ref_genome.fna.gz"
-viral_genomes: "resources/test/only_prrsv.uniq.fna"
-strain_db: "resources/test/all_prrsv.uniq.strain_db.tsv"
+# viral_genomes and strain_db are used only after deduplication, which the paper does not run (the jobs stop at
+# --until deduplicate); Snakemake still needs the files to exist. The original runs named a PRRSV-only set that
+# is not public; the TELSVirus panel gives the same deduplicated reads.
+viral_genomes: "resources/test/allvirusgenomes_poly-a_removed_hand_edit.fasta"
+strain_db: "resources/test/strain_db.tsv"
 barcodes: "resources/test/RapidBarcode.fasta"
 reads: "resources/apr15"
 similarity_threshold: 0.90

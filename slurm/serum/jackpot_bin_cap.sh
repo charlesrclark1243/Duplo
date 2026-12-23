@@ -36,6 +36,6 @@ echo -e "M\t$M\twall_s\t$(( $(date +%s) - t0 ))\texit\t$rc" | tee "$OUT/run.tsv"
 [ $rc -eq 0 ] || die "Duplo failed (see $OUT/snakemake.log)"
 activate "$BENCH_ENV"
 minimap2 -ax map-ont --secondary=no -t "$T" resources/MN073106.1.fna "$OUT/run/bc09_dedup.fastq.gz" 2>/dev/null \
-    | python3 experiments/titrations/jackpot_family_count.py --label "M$M" | tee "$OUT/family.tsv"
-zcat "$OUT/run/bc09_dedup.fastq.gz" | awk 'END{print "output reads", NR/4}' | tee -a "$OUT/family.tsv"
+    | python3 experiments/titrations/jackpot_family_count.py --label "M$M" | tee "$OUT/family.tsv" || die "jackpot_family_count.py failed"
+zcat "$OUT/run/bc09_dedup.fastq.gz" | awk 'END{print "output reads", NR/4}' | tee -a "$OUT/family.tsv" || die "output read count failed"
 log "done"

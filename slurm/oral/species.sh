@@ -12,11 +12,15 @@
 # 24 names), so the paper counts NCBI species instead:
 #   1. experiments/common/ncbi_species_map.py maps each accession of the table to its NCBI species
 #      (E-utilities; every response is cached in $MAP/cache, so a rerun with that cache is offline and
-#      identical). SPECIES_DB=<accession<TAB>species table> skips this step and uses that table.
+#      identical). SPECIES_DB=<accession<TAB>species table> skips this step and uses that table. By
+#      default it is resources/strain_db.species.tsv (with resources/species_map.tsv, copied into $MAP), the
+#      tables the paper used (built 2026-10-27): NCBI
+#      has since withdrawn MF143192.1, so a rebuild stops at its completeness check. SPECIES_DB= (empty)
+#      rebuilds the table.
 #   2. abundance_profiles.py regroups the oral alignments of rel_abundances.sh by species (no alignment
 #      is rerun), and plot_detection_vs_removal.py writes the rows of Table 2.
 #   3. detection_support.sh on the same table: detections under stricter criteria (Table S11).
-# Run after slurm/oral/rel_abundances.sh. Needs network access for step 1 unless the cache is complete.
+# Run after slurm/oral/rel_abundances.sh. A rebuild (step 1) needs network access unless the cache is complete.
 # Output: results/experiments/oral/species_map/ and results/experiments/oral/species/
 #   (oral_detection_vs_removal_table.tsv = Table 2, detection_support/detection_support.tsv = Table S11).
 #   sbatch slurm/oral/species.sh
@@ -29,10 +33,14 @@ MAP=${MAP:-$ORAL/species_map}
 OUT=${OUT:-$ORAL/species}
 mkdir -p "$OUT"
 
-if [[ -z "${SPECIES_DB:-}" ]]; then
+SPECIES_DB=${SPECIES_DB-resources/strain_db.species.tsv}
+if [[ -z "$SPECIES_DB" ]]; then
     python3 experiments/common/ncbi_species_map.py \
         --strain-db "$TELSVIRUS_REPO/resources/test/strain_db.tsv" --out "$MAP" || die "ncbi_species_map.py failed"
     SPECIES_DB=$MAP/strain_db.species.tsv
+elif [[ $SPECIES_DB == resources/strain_db.species.tsv ]]; then
+    # the paper's tables, where the later steps read them (common/duplo_only_nt_allhits.sh needs species_map.tsv)
+    mkdir -p "$MAP"; cp resources/strain_db.species.tsv resources/species_map.tsv "$MAP"/
 fi
 [[ -s "$SPECIES_DB" ]] || die "no species table: $SPECIES_DB"
 log "species table: $SPECIES_DB"

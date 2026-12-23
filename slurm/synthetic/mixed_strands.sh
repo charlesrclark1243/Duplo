@@ -52,7 +52,7 @@ log "scoring"
 python3 "$SYN/score_full_1m.py" --dataset "$OUT/dataset" --markdup-dir "$OUT/markdup" \
     --duplo-dir "$OUT/duplo/mixed" \
     --exclude telsvirus,pbmarkdup,fastx,cdhitdup,seqkit,clumpify,triededup,dupaway \
-    --tsv "$OUT/SCORES.tsv" | tee "$OUT/SCORES.txt"
+    --tsv "$OUT/SCORES.tsv" | tee "$OUT/SCORES.txt" || die "score_full_1m.py failed"
 for acc in acc090 acc095 acc099; do
     python3 "$SYN/both_ends_coord.py" --truth "$DS/$acc/truth.tsv" --bam "$OUT/markdup/$acc.sorted.bam" \
         --label "s$SEED $acc complete_mixed" --tsv "$OUT/both_ends.tsv"

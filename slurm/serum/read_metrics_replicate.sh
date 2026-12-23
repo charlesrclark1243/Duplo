@@ -16,7 +16,9 @@
 # size-matched random subsamples of slurm/haplotypes/make_subsamples.sh; the *_sub arms (ARMS=...) read
 # tool subsamples whose job was removed on 2026-12-18 and are not in the default arm list.
 # Run after slurm/haplotypes/make_subsamples.sh and slurm/serum/titrations.sh.
-#   sbatch slurm/serum/read_metrics.sh
+# Per-replicate variant of read_metrics.sh (one replicate, stops at the first failure). Called by
+# titrations_replicate.sh, which sets TITRATION, OUT and ARMS:
+#   TITRATION=apr03 OUT=<dir> ARMS=telsvirus bash slurm/serum/read_metrics_replicate.sh
 set -euo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO"

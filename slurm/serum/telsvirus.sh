@@ -11,7 +11,8 @@
 # replicate, at its defaults, through its deduplication step only (Methods, Serum dilution series). Its
 # deduplicated and trimmed reads and cluster JSONs are then copied into Duplo's results tree, where
 # every downstream serum step reads them: results/titrations/tls/<rep1|rep2|rep3>/.
-# Needs NCBI_EMAIL (TELSVirus requires one) and TELSVirus's resources/apr03 etc. (the serum reads).
+# Needs NCBI_EMAIL (TELSVirus requires one), TELSVirus's resources/apr03 etc. (the serum reads) and
+# resources/hosts/Sus_Scrofa_ref_genome.fna.gz (the host genome, as in resources/README.md).
 #   NCBI_EMAIL=you@example.org sbatch slurm/serum/telsvirus.sh apr03
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"

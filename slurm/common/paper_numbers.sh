@@ -5,9 +5,6 @@
 #SBATCH --cpus-per-task=2
 #SBATCH --mem=32gb
 #SBATCH --time=04:00:00
-#SBATCH --account=boucher
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=cclark9@ufl.edu
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Recomputes the numbers quoted in the paper that are not produced by any other script -- the ones

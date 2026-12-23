@@ -68,7 +68,7 @@ the TELSVirus probe set, which is not public) must be in place first.
 |---|---|---|
 | 1 | `datagen.sh <seed>` | the held-out dataset: `$DATA_DIR/Synth_heldout_s<seed>/` |
 | 2 | `ani.sh <seed>` | pairwise identity of the DNA fragments' sources |
-| 2 | `full1m.sh <seed>` | every method at every setting (Tables S1-S3) |
+| 2 | `full1m.sh <seed>` | every method at every setting (Tables S1-S3); one seed at a time (shared working directories) |
 | 2 | `hostref_full.sh <seed>` | the reference-based methods with the complete viral database (Figure 2) |
 | 2 | `degraded_reference.sh` | the reference-based methods with the reduced viral database (Figure 2) |
 | 3 | `crop0_full1m.sh`, then `crop0_full1m_tls.sh <seed>` | Duplo and TELSVirus at crop length 0, the runs every simulated result uses |
@@ -108,7 +108,6 @@ Figure 3, Figure 5, Tables S4, S6-S8, Note S9 and the serum part of Methods. Rep
 | 1 | `compare_preprocessing.sh` | Duplo's and TELSVirus's preprocessing on the same reads (Methods) |
 | 2 | `titrations.sh`, `titrations_replicate.sh <rep>` | MarkDuplicates, markdup, pbmarkdup and target scoring of every arm (Figure 3; see `REPLICATE_ANALYSES.md`) |
 | 2 | `../haplotypes/make_subsamples.sh` | uniform subsamples of the input, each the size of Duplo's output (Methods) |
-| 3 | `merge_replicate_analyses.sh`, `telsvirus_uncapped_replicate.sh` | per-point depth and genome coverage of MN073106.1 (Figure 3) |
 | 3 | `titrations_uncapped.sh` | depth without the 8,000-read cap (Table S4) |
 | 3 | `read_metrics.sh`, `read_metrics_replicate.sh` | reads aligned to MN073106.1 before and after each method (Table S6) |
 | 3 | `consensus_vs_members_ed.sh` (array 0-26) | each consensus against its own reads (Figure 5, Table S7) |
@@ -119,6 +118,7 @@ Figure 3, Figure 5, Tables S4, S6-S8, Note S9 and the serum part of Methods. Rep
 | 3 | `jackpot_ends.sh`; `jackpot_bin_cap.sh 40000` | the dilutions-2-9 PCR jackpot: end positions, and the reads Duplo left of it (Note S9; only the default cap of 40,000 is reported) |
 | 3 | `evidence_delta_snv.sh` | edit fraction between copies of one DNA fragment (Notes S8, S9) |
 | 3 | `strain_consensus_accuracy.sh` | sequencing accuracy of the reads against a consensus of each replicate's strain (Note S9) |
+| 4 | `merge_replicate_analyses.sh` (after `read_metrics.sh` and `quality_filter.sh`) | the TELSVirus rows of every replicate merged into those tables; per-point depth and genome coverage of MN073106.1 (Figure 3; `telsvirus_uncapped_replicate.sh` runs inside `titrations_replicate.sh`) |
 
 Scripts with the same order number are independent of each other.
 
@@ -144,18 +144,18 @@ the viral database, searched by consensus against it and against NCBI core_nt. `
 | Order | Script | Produces |
 |---|---|---|
 | 1 | `common/duplo_only_prepare.sh` | the groups' reads per dataset; consensus query chunks |
-| 2 | `common/duplo_only_panel_blast.sh` | dc-megablast against the viral database |
+| 2 | `common/duplo_only_panel_blast.sh` (after `oral/species.sh`) | dc-megablast against the viral database |
 | 2 | `common/duplo_only_nt_blast.sh` (array over the chunks, 0-55 here) | megablast against core_nt |
-| 3 | `common/duplo_only_nt_allhits.sh` | viral whole-genome hits outside the database and their genome coverage (Table 3) |
+| 3 | `common/duplo_only_nt_allhits.sh` (after `oral/species.sh`) | viral whole-genome hits outside the database and their genome coverage (Table 3) |
 | 4 | `common/raw_member_nt_blast.sh` | the same search on the raw reads of 25 datasets' groups (Note S11) |
 | 5 | `oral/raw_vs_consensus_compare.sh` | consensus sequences against their raw reads (Note S11) |
 
 ## Runtime and memory (`runtime/`)
 
-Figure 6: `prep_nested.sh` (once per seed, 2026-2028), then `submit_nested.sh`, which submits `bench.sh`
-for every method and size; `submit_fastdup.sh` adds FastDup; then `plot.sh`. The paper's figure uses
-`plot_runtime_bench.py --nested --max-reads 8388608` (see that script's docstring). `prep.sh` is the
-earlier, non-nested design.
+Figure 6: `submit_nested.sh` submits everything: `prep_nested.sh` once per seed (2026-2028), then `bench.sh`
+for every method and size, FastDup included; then `plot.sh` draws the figure (`plot_runtime_bench.py --nested
+--max-reads 8388608`). `submit_fastdup.sh` only added FastDup to the jobs submitted before 2026-12-03; do not
+run it after `submit_nested.sh`. `prep.sh` is the earlier, non-nested design.
 
 ## Threshold tuning (`tuning/`)
 
@@ -171,12 +171,6 @@ alignment (identical output; Note S3).
 
 The scripts run on the development dataset (`$DATA_DIR/Synth_rampsim_v2`, seed 42), on which Duplo's
 length tolerance and endpoint threshold were chosen. No reported result comes from it; they are kept as
-run, with paths made portable, for transparency. `synth_datagen.sh` refuses to overwrite an existing
+run, with paths made portable, for transparency. The `full_1m_*` jobs write to the same `results/full_1m_duplo/`
+as `synthetic/full1m.sh`: run them one at a time. `synth_datagen.sh` refuses to overwrite an existing
 dataset: RAmpSim cannot be seeded, so a regenerated dataset would differ from the original.
-
-## Scheduled for removal
-
-The haplotype analyses (RVHaplo, removed from the manuscript on 2026-11-13), B-cubed scoring,
-per-accuracy tuning and a few superseded checks are no longer part of the paper. Their scripts are listed
-in `paper/REPO_TRIM_VERIFIED_CUTS_2026-12-18.txt` and are to be removed before the repository is
-released.
