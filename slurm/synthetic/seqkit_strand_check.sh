@@ -5,11 +5,7 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=48gb
 #SBATCH --time=08:00:00
-#SBATCH --partition=hpg-default
 #SBATCH --constraint=rome
-#SBATCH --account=boucher
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=cclark9@ufl.edu
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Supplementary Note S3, "Other methods": seqkit rmdup is run at its default, which compares a read

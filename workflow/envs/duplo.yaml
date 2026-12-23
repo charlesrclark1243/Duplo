@@ -31,7 +31,7 @@ dependencies:
   - spoa >=4.1.5,<5        # partial-order alignment for consensus
   - parallel >=20260722    # GNU parallel, per-bin dispatch
 
-  # --- served the visualization option (removed in f680243); kept to match the pinned environment ---
+  # --- served the visualization option (removed in 7485913); kept to match the pinned environment ---
   - matplotlib >=3.11.1,<4
   - numpy >=2.5.2,<3
   - biopython >=1.88,<2

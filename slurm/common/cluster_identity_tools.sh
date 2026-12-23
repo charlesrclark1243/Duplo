@@ -56,10 +56,10 @@ log "full panel: $(wc -l < "$O/samples.tsv") samples"
 if [ "${ORDER:-}" = reverse ]; then ORD=tac; else ORD=cat; fi
 xargs -P "$P_JOBS" -L 1 bash -c 'one "$0" "$1" "$2"' < <($ORD "$O/samples.tsv" | tr '\t' ' ') >> "$O/marking.log"
 grep -c FAILED "$O/marking.log"
-python experiments/common/cluster_identity.py --summarize "$O"/samples/*/groups.tsv | tee "$O/summary.txt"
+python experiments/common/cluster_identity.py --summarize "$O"/samples/*/groups.tsv | tee "$O/summary.txt" || die "cluster_identity.py --summarize failed"
 # Note S4 totals: one line per sample in marking.log (a sample rerun after a failure appears once)
 grep 'Picard flagged' "$O/marking.log" | sort -u -t: -k1,1 | sed -E \
     's/^([^:]+): Picard flagged ([0-9]+); coordinate groups ([0-9]+), ([0-9]+) reads beyond one per group, ([0-9]+) groups without exactly one unflagged read; SAMtools groups ([0-9]+).*/\1\t\2\t\3\t\4\t\5\t\6/' \
     | awk -F'\t' '{n++; f+=$2; g+=$3; b+=$4; bad+=$5; s+=$6} END{printf "samples %d\nPicard flagged %d\nreconstructed groups %d\nreads beyond one per group %d\ngroups without exactly one unflagged read %d\nSAMtools groups %d\n",n,f,g,b,bad,s}' \
-    | tee "$O/totals.txt"
+    | tee "$O/totals.txt" || die "totals failed"
 log done

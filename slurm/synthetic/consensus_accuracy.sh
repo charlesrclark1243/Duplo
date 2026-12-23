@@ -35,7 +35,7 @@ for s in 2026 2027 2028; do for acc in acc090 acc095 acc099; do
         --n 20000 --threads "${SLURM_CPUS_PER_TASK:-16}" --spoa spoa --tmpdir "$TMP" --out "$OUT/cells" \
         || die "s$s $acc failed"
 done; done
-python3 "$PY" summarize --out "$OUT" "$OUT"/cells/*.per_cluster.tsv | tee "$OUT/summary_printed.txt"
+python3 "$PY" summarize --out "$OUT" "$OUT"/cells/*.per_cluster.tsv | tee "$OUT/summary_printed.txt" || die "summarize failed"
 if [ "$V" = v2 ]; then
     python3 experiments/consensus_accuracy/consensus_length_check.py --per-cluster "$OUT/per_cluster.tsv" \
         --founders "s2026=$(lib 2026)/founders.fa" --founders "s2027=$(lib 2027)/founders.fa" \

@@ -14,20 +14,20 @@
 # config (configs/<setting>/sweep_blat_<label>.yaml) and crop_len=0 the only change, then rescores each
 # setting with score_gradient.py, reading Duplo's crop-0 outputs from crop0_gradient.sh's kept copies and
 # TELSVirus's from this run. The published TELSVirus outputs in $TELSVIRUS_REPO/results/rampsim_synth/ are
-# not touched. The cells (reads, truth, coordinate BAMs) are kept only in $ARCHIVE_DIR's archives, so each gradient's archive is
-# extracted to node-local disk and the BLAT configs' read paths are pointed there. Scoring writes pairwise and
+# not touched. The cells (reads, truth, coordinate BAMs) are read from $DATA_DIR when gradient.sh's and
+# gradient_srcremoved.sh's folders are there with their reads and truth; otherwise (the paper's runs) each gradient's archive in
+# $ARCHIVE_DIR is extracted to node-local disk. The BLAT configs' read paths are pointed at the cells. Scoring writes pairwise and
 # B-cubed rows (score_gradient.py emit_groups). The sources-removed cells are rescored the same way, so the
 # coordinate-based curves without the source genomes also get B-cubed rows. Kept:
 #   results/heldout/s2026/crop0/<gradient>/blat/sweep_blat_<setting>_<label>/acc0??_{duplicates.txt,clusters.json,trimmed.log}
 #   results/heldout/s2026/crop0/<gradient>/gradient_scores_<setting>_crop0_tls.tsv  (Duplo and TELSVirus crop 0)
 #   results/heldout/s2026/crop0/<gradient>/gradient_scores_srcremoved_b3.tsv        (coordinate tools, sources removed)
-# ARCHIVE_DIR (slurm/env.sh) must be set.
+# ARCHIVE_DIR (slurm/env.sh) is needed only when the cells are not in $DATA_DIR.
 #   sbatch slurm/synthetic/crop0_gradient_tls.sh chain chain_ext
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 source "$DUPLO_REPO/slurm/synthetic/common.sh"
 [ $# -ge 1 ] || die "usage: sbatch slurm/synthetic/crop0_gradient_tls.sh chain|chain_ext ..."
-[ -n "$ARCHIVE_DIR" ] || die "ARCHIVE_DIR is not set (slurm/env.sh): the inputs are read from its archives"
 T=${SLURM_CPUS_PER_TASK:-32}; PER=8; PAR=$(( T / PER )); [ "$PAR" -ge 1 ] || PAR=1
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"
 activate "$BENCH_ENV"
@@ -60,12 +60,20 @@ for G in "$@"; do
     OUT=$(res 2026)/crop0/$NAME; BO=$OUT/blat
     [ -d "$OUT" ] || die "no $OUT (run crop0_gradient.sh first)"
     W0=${SLURM_TMPDIR:-${TMPDIR:-/tmp}}/crop0_tls_$G; mkdir -p "$W0"; CFGD=$W0/cfg
-    for A in "$ARCHIVE_DIR/data/Synth_heldout_s2026_$G.tar.gz" "$ARCHIVE_DIR/data/Synth_heldout_s2026_${G}_srcremoved.tar.gz"; do
-        [ -s "$A" ] || die "no archive $A"
-        log "extracting $A"
-        tar -C "$W0" -I pigz -xf "$A" || tar -C "$W0" -xzf "$A" || die "extract failed: $A"
-    done
-    CH=$W0/Synth_heldout_s2026_$G; SR=$W0/Synth_heldout_s2026_${G}_srcremoved
+    CH=$DATA_DIR/Synth_heldout_s2026_$G; SR=$DATA_DIR/Synth_heldout_s2026_${G}_srcremoved
+    # complete cells only: a folder emptied to its archive keeps configs/ and the dups files but not reads/ or truth/
+    if [ -d "$CH/configs" ] && compgen -G "$CH/*/reads" >/dev/null && compgen -G "$SR/*/reads" >/dev/null \
+        && compgen -G "$SR/*/truth" >/dev/null; then
+        log "cells from $DATA_DIR"
+    else
+        [ -n "$ARCHIVE_DIR" ] || die "no $CH or $SR, and ARCHIVE_DIR (slurm/env.sh) is not set"
+        for A in "$ARCHIVE_DIR/data/Synth_heldout_s2026_$G.tar.gz" "$ARCHIVE_DIR/data/Synth_heldout_s2026_${G}_srcremoved.tar.gz"; do
+            [ -s "$A" ] || die "no archive $A"
+            log "extracting $A"
+            tar -C "$W0" -I pigz -xf "$A" || tar -C "$W0" -xzf "$A" || die "extract failed: $A"
+        done
+        CH=$W0/Synth_heldout_s2026_$G; SR=$W0/Synth_heldout_s2026_${G}_srcremoved
+    fi
     [ -d "$CH/configs" ] && ls "$CH"/*/reads >/dev/null 2>&1 || die "extracted cells lack configs or reads"
     log "$G: $(ls "$CH"/*/pos_acc090.hostref.picard.bam 2>/dev/null | wc -l) cells with coordinate BAMs"
     export CH CFGD

@@ -11,7 +11,8 @@
 # oral fluid samples, at its defaults, through its deduplication step (Methods, Virus detection and viral composition). The oral
 # analysis reads its deduplicated reads from $TELSVIRUS_REPO/results/oral_samples/. Snakemake keeps
 # finished steps, so a job that runs out of time continues where it stopped when submitted again.
-# Needs NCBI_EMAIL and TELSVirus's resources/oral_samples (the oral reads).
+# Needs NCBI_EMAIL, TELSVirus's resources/oral_samples (the oral reads) and
+# resources/hosts/Sus_Scrofa_ref_genome.fna.gz (the host genome, as in resources/README.md).
 #   NCBI_EMAIL=you@example.org sbatch slurm/oral/telsvirus.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"

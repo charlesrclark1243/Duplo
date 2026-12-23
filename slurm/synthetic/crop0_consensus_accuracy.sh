@@ -50,7 +50,7 @@ for s in 2026 2027 2028; do
     done
     cp "$L/founders.fa" "$OUT/founders_s$s.fa"
 done
-python3 "$PY" summarize --out "$OUT" "$OUT"/cells/*.per_cluster.tsv | tee "$OUT/summary_printed.txt"
+python3 "$PY" summarize --out "$OUT" "$OUT"/cells/*.per_cluster.tsv | tee "$OUT/summary_printed.txt" || die "summarize failed"
 [ "$V" = v2 ] && { python3 experiments/consensus_accuracy/consensus_length_check.py --per-cluster "$OUT/per_cluster.tsv" \
     --founders "s2026=$OUT/founders_s2026.fa" --founders "s2027=$OUT/founders_s2027.fa" \
     --founders "s2028=$OUT/founders_s2028.fa" --crop 0 --out "$OUT/length_check.tsv" || die "length check failed"; }

@@ -67,5 +67,5 @@ done
 log "scoring"
 python3 "$SYN/score_full_1m.py" --dataset "$OUT/dataset" --markdup-dir "$OUT/markdup" \
     --duplo-dir "$OUT/duplo/mixed" --blat-dir "$TELSVIRUS_REPO/$BLAT_OUT/$RUN_ID" --baselines-dir "$OUT/baselines" \
-    --tsv "$OUT/SCORES_tels_pbmd_v2.tsv" | tee "$OUT/SCORES_tels_pbmd_v2.txt"
+    --tsv "$OUT/SCORES_tels_pbmd_v2.tsv" | tee "$OUT/SCORES_tels_pbmd_v2.txt" || die "score_full_1m.py failed"
 log done
