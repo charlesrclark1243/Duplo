@@ -4,6 +4,7 @@ title: "Duplo: Reference-Free Deduplication for Long Reads"
 type: software
 version: "1.0.2-fix"
 date-released: 2026-12-25
+doi: 10.5281/zenodo.25642775
 authors:
   - family-names: Clark
     given-names: Charles R.
