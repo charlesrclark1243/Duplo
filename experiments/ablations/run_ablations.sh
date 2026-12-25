@@ -2,8 +2,8 @@
 # =============================================================================
 # Partitioner ablations for Duplo's two clustering stages.
 #
-# The pipeline partitions the read-similarity graph with single-linkage connected components and
-# the endpoint-anchor graph with Leiden-CPM. Each ablation swaps ONE of them and changes nothing
+# The pipeline partitions the similarity graph with single-linkage connected components and
+# the anchor graph with Leiden-CPM (Supplementary Note S7). Each ablation swaps ONE of them and changes nothing
 # else -- same edges, same edge floor, same size caps, same merge loop:
 #
 #   baseline     reads: connected components   anchors: Leiden-CPM          (the pipeline)
@@ -129,7 +129,7 @@ for v in "${VLIST[@]}"; do
         fi
         log "$v $a"
         # shellcheck disable=SC2046
-        # Use exactly the CPUs SLURM allocated (2026-12-11): --cores overrides the profile's fixed count,
+        # Use exactly the CPUs SLURM allocated: --cores overrides the profile's fixed count,
         # so a 32-CPU job is not oversubscribed by the hpc profile's 64.
         snakemake --profile "workflow/profiles/$PROFILE" ${SLURM_CPUS_PER_TASK:+--cores "$SLURM_CPUS_PER_TASK"} --nolock --config \
             reads="$OUTDIR/reads" output="$OUTDIR/duplo/" run_id="$v" \

@@ -8,8 +8,8 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Partitioning ablations (Supplementary Note S7) on one held-out library at the moderate
-# setting: baseline (single linkage on the read graph, Leiden-CPM on the anchor graph), seq_leiden
-# (Leiden-CPM on the read graph) and anchor_cc (single linkage on the anchor graph), at all three
+# setting: baseline (single linkage on the similarity graph, Leiden-CPM on the anchor graph), seq_leiden
+# (Leiden-CPM on the similarity graph) and anchor_cc (single linkage on the anchor graph), at all three
 # accuracies. Submit from this branch's checkout, whose binaries take --partition. The baseline
 # should reproduce the moderate Duplo rows of the main benchmark (slurm/synthetic/full1m.sh).
 # Output: results/ablations/Synth_heldout_s2026 for seed 2026, results/ablations_s<seed> otherwise
@@ -22,7 +22,7 @@ cd "$DUPLO_REPO"
 activate "$BENCH_ENV"
 LIB=$DATA_DIR/Synth_heldout_s$SEED
 case "$SEED" in 2026) OUT=$DUPLO_REPO/results/ablations/Synth_heldout_s2026 ;; *) OUT=$DUPLO_REPO/results/ablations_s$SEED ;; esac
-# Crop-0 rerun (2026-12-11): CROP_LEN=0 ABL_OUT_ROOT=results/ablations_crop0 writes to $ABL_OUT_ROOT/s<seed>.
+# Crop-0 rerun (the paper's): CROP_LEN=0 ABL_OUT_ROOT=results/ablations_crop0 writes to $ABL_OUT_ROOT/s<seed>.
 [ -n "${ABL_OUT_ROOT:-}" ] && OUT=$DUPLO_REPO/$ABL_OUT_ROOT/s$SEED
 log "crop_len=${CROP_LEN:-37} out=$OUT"
 log "ablations HEAD: $(git rev-parse HEAD); cpp/workflow clean: $(git diff --quiet HEAD -- cpp workflow && echo yes || echo NO)"

@@ -56,7 +56,7 @@ if [ "${BOTH_ORIENTATIONS:-false}" = "true" ]; then OPT_ARGS="$OPT_ARGS --both-o
 # Suppress the OpenBLAS thread pool.
 #
 # duplo_similarity_cluster links igraph, which links libblas -> OpenBLAS (the pthread build).
-# OpenBLAS spawns N-1 threads in its LIBRARY INITIALISER, before main() runs, whether or not it
+# OpenBLAS spawns N-1 threads in its LIBRARY INITIALIZER, before main() runs, whether or not it
 # is ever called -- measured: `--help` alone clones 15 threads at OMP_NUM_THREADS=16, and a
 # trivial `int main(){return 0;}` linked against libblas alone reproduces it exactly, while the
 # same binary without BLAS clones 0. Snakemake exports OMP_NUM_THREADS equal to the RULE's
@@ -68,7 +68,7 @@ if [ "${BOTH_ORIENTATIONS:-false}" = "true" ]; then OPT_ARGS="$OPT_ARGS --both-o
 # num_threads(--threads) clause and therefore ignores both variables. Verified env=1 with
 # --threads=4 gives exactly 4 threads. Duplo never calls BLAS; igraph needs it only for
 # eigenvector/ARPACK routines, and Leiden-CPM -- the only igraph entry point used here -- does
-# not. See openblas_thread_investigation.txt.
+# not.
 export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
@@ -157,7 +157,7 @@ while [ "$ITER" -lt "$MAX_ITERATIONS" ]; do
             --k-reps ${K_REPS} \
             > ${LOG_DIR}/{}_merge_select_reps_iter${ITER}.log 2>&1"
 
-    # Run convergence check (same command as the old Snakemake rule)
+    # Run convergence check
     STATUS_FILE="${OUTDIR}/${SAMPLE}_merge_convergence_iter${ITER}.txt"
     NEXT_SPLIT="${OUTDIR}/${SAMPLE}_merge_convergence_iter${ITER}_next_split.json"
 

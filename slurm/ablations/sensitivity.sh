@@ -7,14 +7,14 @@
 #SBATCH --time=7-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# One parameter at a time (Supplementary Note S8): Duplo on held-out library 1 (seed 2026,
+# One parameter at a time (Supplementary Note S8): Duplo on held-out library 1 (enrich-viral-1,
 # the library with the most near-identical parents) at all three accuracies, with a single parameter
 # changed and everything else at the moderate setting. The sweep picks the parameter:
 #   delta       seq_edit_frac 0.20, 0.25, 0.35, 0.40
 #   delta_low   seq_edit_frac 0.15, 0.175
 #   endpoint    endpoint_ani_threshold 0.60, 0.65, 0.75, 0.80
-#   bins_reps   seq_max_bin_size 20,000 and 80,000; k_reps 4 and 16 (k_reps is an option of this
-#               branch only); runs its own baseline first so run times are comparable, then counts
+#   bins_reps   seq_max_bin_size 20,000 and 80,000; k_reps 4 and 16 (not in the paper; k_reps is an
+#               option of this branch only); runs its own baseline first so run times are comparable, then counts
 #               split duplicate families for every run
 # The other sweeps link the default (moderate) clusters of slurm/ablations/partition.sh 2026, which
 # must have run. Output: results/sensitivity/<sweep>_s2026/ (SCORES.tsv, timing.tsv).
@@ -27,7 +27,7 @@ activate "$BENCH_ENV"
 LIB=$DATA_DIR/Synth_heldout_s2026
 OUT=$DUPLO_REPO/results/sensitivity/${SWEEP}_s2026
 BASE=(--baseline-from "$DUPLO_REPO/results/ablations/Synth_heldout_s2026/duplo/baseline")
-# Crop-0 rerun (2026-12-11): CROP_LEN=0 SENS_OUT_ROOT=results/sensitivity_crop0 ABL_BASELINE=results/ablations_crop0/s2026/duplo/baseline
+# Crop-0 rerun (the paper's): CROP_LEN=0 SENS_OUT_ROOT=results/sensitivity_crop0 ABL_BASELINE=results/ablations_crop0/s2026/duplo/baseline
 [ -n "${SENS_OUT_ROOT:-}" ] && OUT=$DUPLO_REPO/$SENS_OUT_ROOT/${SWEEP}_s2026
 [ -n "${ABL_BASELINE:-}" ] && BASE=(--baseline-from "$DUPLO_REPO/$ABL_BASELINE")
 log "crop_len=${CROP_LEN:-37} out=$OUT baseline=${BASE[*]}"

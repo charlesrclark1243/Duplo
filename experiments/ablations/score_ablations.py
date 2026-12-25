@@ -7,7 +7,9 @@ ablation numbers are directly comparable with the main tables. Also reports clus
 statistics, because the two partitioners differ first of all in how large they let clusters grow:
 single linkage can chain, Leiden-CPM can fragment.
 
-The printed table shows each variant's change relative to the baseline.
+The printed table shows each variant's change relative to the baseline. The paper's numbers (Supplementary
+Note S7) are the duplicate and pairwise classification of experiments/synthetic/score_ablations_dupclass.py
+(slurm/synthetic/rescore_ablations_dupclass.sh), which rescores the same runs.
 """
 import argparse
 import os

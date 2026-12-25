@@ -7,10 +7,10 @@
 #SBATCH --time=4-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Whole-read orientation (ablation, 2026-11-17). orientation.sh showed that comparing reads in both
+# Whole-read orientation (ablation; not in the paper). orientation.sh showed that comparing reads in both
 # orientations in similarity clustering (--both-orientations) keeps 80% of the copy pairs of two-strand
 # families together, but the endpoint filter then splits 28% of them, because it orients each read by its
-# 30 bp anchors (Supplementary Note S4). This run adds --orient-whole-read (anchor_orient_whole_read=true):
+# 30 bp anchors. This run adds --orient-whole-read (anchor_orient_whole_read=true):
 # each clustered read is oriented by whole-read edit distance to its cluster's reference read before its
 # anchors are cut. Held-out dataset 1, moderate setting, all three accuracies, crop_len=37 as in
 # orientation.sh. Runs:

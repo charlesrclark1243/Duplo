@@ -38,7 +38,7 @@ double anchor_identity(const std::string& a, const std::string& b) {
     return id;
 }
 
-// Whole-read edit distance (global), for --orient-whole-read. Ablation only (2026-11-17).
+// Whole-read edit distance (global), for --orient-whole-read. Ablation only.
 int whole_read_distance(const std::string& a, const std::string& b) {
     EdlibAlignResult r = edlibAlign(a.c_str(), static_cast<int>(a.size()),
                                     b.c_str(), static_cast<int>(b.size()),
@@ -106,7 +106,8 @@ void load_cluster_sequences(
 // Reads a clusters JSON (the PRE-split clusters) plus the reads, and writes one fixed-length
 // anchor record per cluster member. Those records are then clustered by the ordinary capped
 // split-and-iterate machinery -- the same scripts and binaries similarity clustering uses,
-// differing only in that the anchor pass scores edges with edlib instead of dashing2 Jaccard.
+// differing in that the anchor pass compares every pair in a bin (no dashing2 prefilter) and
+// partitions with Leiden-CPM.
 //
 // This is deliberately a separate entry point rather than a side effect of manifest expansion:
 // the endpoint filter is its own pipeline stage, so it must be able to start from a clusters
@@ -126,7 +127,7 @@ void emit_anchor_records(
     std::unordered_map<std::string, std::string> seqs;
     load_cluster_sequences(clusters, reads_path, needed, seqs);
 
-    // One bin PER CLUSTER -- the exact analogue of length_cluster for the read chain.
+    // One bin PER CLUSTER -- the exact analog of length_cluster for the read chain.
     //
     // This is the whole point of the stage. Reads are pre-grouped by length before any all-pairs
     // work, and split_bins then caps only the bins that are too big. Anchors must be pre-grouped
@@ -134,13 +135,13 @@ void emit_anchor_records(
     // ever SUBDIVIDES a cluster, so comparing anchors from different clusters is work whose
     // result can never be used.
     //
-    // Pooling every anchor into one bin instead (the previous version here) made the cap the only
-    // grouping rule, so every bin was an arbitrary slice of the whole sample: 18.4 billion pairs
-    // instead of 131 million on the 1M acc090 set -- 141x -- and it scattered single clusters
-    // across 16 sub-bins for the merge loop to laboriously reassemble.
+    // Pooling every anchor into one bin instead would make the cap the only grouping rule, so
+    // every bin would be an arbitrary slice of the whole sample: 18.4 billion pairs instead of
+    // 131 million on a 1M-read simulated dataset -- 141x -- with single clusters scattered across
+    // 16 sub-bins for the merge loop to reassemble.
     //
-    // Orientation is decided per cluster against that cluster's first member, exactly as
-    // split_one does, and only flips on real evidence (rev beats fwd AND clears the threshold).
+    // Orientation is decided per cluster against that cluster's first member, and only flips on
+    // real evidence (rev beats fwd AND clears the threshold).
     // A frame-free min(cat, revcomp(cat)) key is NOT equivalent: it is a knife-edge on the first
     // differing base, so two noisy copies of one molecule can land on opposite sides and their
     // records become reverse complements.
@@ -252,9 +253,9 @@ void emit_anchor_records(
 // agreement a per-end AND. The split only ever subdivides an existing cluster, never merges
 // across clusters, so the expensive comparison stays inside the size-capped anchor pipeline.
 //
-// Reads with no usable anchor (too short, mixed trim frame, or absent from a partition) have no
+// Reads with no usable anchor (too short, no sequence, or absent from a partition) have no
 // evidence to judge, so they join their cluster's largest surviving sub-group rather than being
-// stranded as singletons -- the same "retain edges to every member" fallback split_one uses.
+// stranded as singletons.
 // ============================================================================
 void apply_anchor_split(
     const std::string& presplit_path,
@@ -522,7 +523,7 @@ void print_usage(const char* prog) {
               << "\nEndpoint filter modes (start from a clusters JSON, not a manifest):\n"
               << "  Emit:  --presplit FILE --reads FILE --emit-bins-dir DIR --emit-bins-json FILE\n"
               << "         [--anchor-len INT] [--anchor-threshold F] [--emit-exempt FILE]\n"
-              << "         Writes ONE bin per cluster (the length_cluster analogue), so split_bins\n"
+              << "         Writes ONE bin per cluster (the length_cluster analog), so split_bins\n"
               << "         caps only oversized clusters and all-pairs work stays cluster-local.\n"
               << "         Each record is the read's first and last anchor-len bases concatenated.\n"
               << "  --anchor-len INT     Anchor length in bases (default: 30)\n"

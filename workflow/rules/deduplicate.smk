@@ -46,9 +46,8 @@ SEQ_EDIT_FRAC = config.get("seq_edit_frac", 0.30)
 ENDPOINT_MAX_BIN_SIZE = config.get("endpoint_max_bin_size", 10000)
 MAX_MERGE_ITERATIONS = config.get("seq_max_iterations", 10)
 ENDPOINT_MAX_ITERATIONS = config.get("endpoint_max_iterations", 15)
-# 0.70 default, matching config/config.yaml. A config omitting this key used to fall back to
-# 0.5, which on the current binary means a genuine 0.5 -- 30 edits on a 60bp anchor record,
-# dense enough that Leiden stops subdividing and the endpoint filter silently does nothing.
+# 0.70 default, matching config/config.yaml. A much lower floor such as 0.5 (30 edits on a 60bp
+# anchor record) is dense enough that Leiden stops subdividing and the endpoint filter does nothing.
 ENDPOINT_ANI_THRESHOLD = config.get("endpoint_ani_threshold", 0.7)
 
 # --- Ablation only: partitioner overrides ---------------------------------------
@@ -68,7 +67,7 @@ SEQ_PARTITION_FLAG = (
     f"--partition leiden --leiden-resolution {SEQ_LEIDEN_RESOLUTION}"
     if SEQ_PARTITION == "leiden" else ""
 )
-# Ablation only (2026-10-16): compare reads in both orientations in similarity clustering.
+# Ablation only: compare reads in both orientations in similarity clustering.
 if str(config.get("both_orientations", "false")).lower() in ("1", "true", "yes"):
     SEQ_PARTITION_FLAG = (SEQ_PARTITION_FLAG + " --both-orientations").strip()
 ANCHOR_PARTITION_FLAG = "--partition cc" if ANCHOR_PARTITION == "cc" else ""
@@ -77,8 +76,8 @@ ANCHOR_PARTITION_FLAG = "--partition cc" if ANCHOR_PARTITION == "cc" else ""
 MIN_LENGTH_CLUSTER_SIZE = 2      # a bin needs two reads to hold a duplicate pair
 TARGET_KMERS = 1024              # sketch size for the dashing2 prefilter
 OVERLAP_FACTOR = 2               # each read appears in this many merge sub-bins
-K_REPS = int(config.get("k_reps", 8))  # representatives per cluster sent to the merge step (8; a knob only for the 2026-10 sweep)
-CONVERGENCE_TOLERANCE = 0.005    # converge when the rep count moves less than 0.5%
+K_REPS = int(config.get("k_reps", 8))  # representatives per cluster sent to the merge step (8; a knob only for the sensitivity analysis)
+CONVERGENCE_TOLERANCE = 0.005    # converge when the rep count moves by at most 0.5% (or 5 reps)
 ANCHOR_LEN = 30                  # bases taken from each read end
 ANCHOR_RESOLUTION = 0.05         # Leiden-CPM resolution for the endpoint split
 

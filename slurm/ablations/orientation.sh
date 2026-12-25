@@ -27,7 +27,7 @@ HELP=$("$DUPLO_REPO/cpp/bin/duplo_similarity_cluster" --help 2>&1); RC=$?
 grep -q -- "--both-orientations" <<< "$HELP" || {
     echo "binary check failed (exit $RC):" >&2; echo "$HELP" | head -20 >&2
     ldd "$DUPLO_REPO/cpp/bin/duplo_similarity_cluster" >&2; exit 1; }
-# Crop-0 rerun (2026-12-11): sbatch slurm/ablations/orientation.sh <seed>, with CROP_LEN=0
+# Crop-0 rerun (the paper's): sbatch slurm/ablations/orientation.sh <seed>, with CROP_LEN=0
 # ORIENT_OUT_ROOT=results/sensitivity_crop0 MIX_SUB=crop0/ FWD_BASELINE=results/ablations_crop0/s<seed>/duplo/baseline
 SEED="${1:-2026}"
 MIX=$MAIN_REPO/results/mixed_strands/s$SEED

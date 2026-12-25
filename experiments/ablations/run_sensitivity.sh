@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # =============================================================================
-# One-at-a-time parameter runs of Duplo on one held-out library (reviewer response, 2026-10).
+# One-at-a-time parameter runs of Duplo on one held-out library (Supplementary Note S8).
 #
-# Each run is the baseline pipeline (single linkage on the read graph, Leiden-CPM on the anchor
+# Each run is the baseline pipeline (single linkage on the similarity graph, Leiden-CPM on the anchor
 # graph, the moderate setting of experiments/synthetic/settings.tsv) with ONE knob changed:
 #
 #   --run NAME "key=value ..."     repeatable; the keys are Snakemake --config keys, e.g.
