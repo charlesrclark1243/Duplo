@@ -162,6 +162,8 @@ The benchmark code is in `experiments/`, most folders with their own README:
 
 Clark CR, Bravo JE, Noyes NR, Boucher C. *Duplo: Reference-Free Deduplication for Long Reads.* In preparation. Citation metadata are in [`CITATION.cff`](CITATION.cff); the journal reference and DOI will be added on publication.
 
+Duplo is archived at Zenodo under [10.5281/zenodo.25642775](https://doi.org/10.5281/zenodo.25642775), which lists every release (the paper used v1.0.2-fix), and the dashing2 fork it builds under [10.5281/zenodo.25642713](https://doi.org/10.5281/zenodo.25642713).
+
 Duplo builds on the deduplication approach of TELSeq [1] and TELSVirus [2].
 
 ## Acknowledgements
