@@ -7,8 +7,8 @@
 #SBATCH --time=4-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# FastDup on the 144 oral fluid samples (added 2026-12-02, so that the oral results, like the simulated and
-# serum ones, include all three reference-based methods). Nothing else is rerun:
+# FastDup on the 144 oral fluid samples, added to existing oral results so that they, like the simulated and
+# serum ones, include all three reference-based methods. Nothing else is rerun:
 #   1. backs up the oral result tables to results/experiments/oral/before_fastdup_20261202/
 #   2. links Picard MarkDuplicates' sorted BAMs (minimap2 -ax map-ont with @RG, the alignment markdup_fastq
 #      would build) into the fastdup work directory, so FastDup marks exactly the alignment Picard marked

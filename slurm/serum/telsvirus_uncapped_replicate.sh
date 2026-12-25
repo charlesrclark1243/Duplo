@@ -1,6 +1,6 @@
 #!/bin/bash
 # TELSVirus arm of titrations_uncapped.sh (depth without the 8,000-read cap, Table S4) for one replicate,
-# after the barcode fix of 2026-10-17. Called by titrations_replicate.sh; merge_replicate_analyses.sh
+# rerun after the fix to TELSVirus's barcode file. Called by titrations_replicate.sh; merge_replicate_analyses.sh
 # merges the replicates. Output: results/experiments/titrations/uncapped_telsvirus_bcfix/<rep>/.
 #   bash slurm/serum/telsvirus_uncapped_replicate.sh apr03
 set -euo pipefail

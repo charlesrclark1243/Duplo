@@ -1,9 +1,8 @@
 // list_json_ids - print identifiers out of the pipeline's JSON files.
 //
 // The bin-dispatch shell scripts need a plain list of ids on stdout to feed GNU parallel.
-// They previously used inline `python3 -c` for this, which meant an interpreter startup purely
-// to read a file the C++ side already knows how to parse. This exposes the existing
-// json_utils parser as a CLI so the shell glue stays shell and the parsing stays C++.
+// This exposes the json_utils parser as a CLI, so the shell scripts need no Python
+// interpreter to read the pipeline's JSON files.
 //
 //   --field NAME   print each element of the top-level array NAME   (split_bins.json)
 //   --flatten      print every element of every value of a top-level object of arrays
@@ -48,8 +47,7 @@ int main(int argc, char* argv[]) {
         if (mode == "count") {
             std::cout << (j.type() == dedup::JsonValue::Object ? j.as_object().size() : 0) << "\n";
         } else if (mode == "field") {
-            // Absent or non-array field prints nothing: callers treat empty output as "no work",
-            // matching the previous data.get(field, []) behaviour.
+            // Absent or non-array field prints nothing: callers treat empty output as "no work".
             if (j.has(field) && j[field].type() == dedup::JsonValue::Array)
                 for (const auto& v : j[field].as_array()) std::cout << v.as_string() << "\n";
         } else {

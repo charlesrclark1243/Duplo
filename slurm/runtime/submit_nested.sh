@@ -49,7 +49,7 @@ for s in $SEEDS; do sub $s pbmarkdup 23 2-00:00:00 afterok:${PREP[$s]} >/dev/nul
 for s in $SEEDS; do
     sub $s duplo 17_21 2-00:00:00 afterok:${PREP[$s]} >/dev/null
     sub $s telsvirus 17_21 2-00:00:00 afterok:${PREP[$s]} >/dev/null
-    for tool in picard samtools fastdup; do   # fastdup added 2026-12-03 (slurm/runtime/submit_fastdup.sh)
+    for tool in picard samtools fastdup; do   # fastdup as well
         sub $s $tool 24 2-00:00:00 afterok:${PREP[$s]} >/dev/null
         sub $s $tool 23 1-00:00:00 afterok:${PREP[$s]} >/dev/null
         sub $s $tool 22 1-00:00:00 afterok:${PREP[$s]} >/dev/null

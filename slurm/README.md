@@ -80,16 +80,17 @@ the TELSVirus probe set, which is not public) must be in place first.
 | 4 | `crop0_gradient.sh` (then `crop0_gradient_rerun.sh` for failed runs), `crop0_gradient_tls.sh chain chain_ext` | the subsets at crop length 0 |
 | 4 | `clumpify_groups_gradient.sh`, `dedupe_gradient.sh` | Clumpify and Dedupe on the subsets |
 | 5 | `dupclass_gradient.sh chain chain_ext` | duplicate classification on the subsets (Figure S2, Note S2) |
-| 3 | `chain_fullrange.sh`, `gradient_nn_identity.sh` | limits of the similarity walk; nearest-relative identity (Note S2) |
+| 3 | `chain_fullrange.sh`, `gradient_nn_identity.sh` | limits of the chain walk; nearest-relative identity (Note S2) |
 | 3 | `mixed_strands.sh`, `mixed_strands_tels_pbmd.sh`, `crop0_mixed_strands.sh` (seed 2026); `mixed_strands_seed.sh` (2027, 2028); `mixed_strands_exact.sh` | reads from both strands, enrich-viral-4 to 6 (Table S10) |
 | 3 | `picard_flow_ends.sh` (array 0-2), `both_ends.sh` | MarkDuplicates in flow mode, both read ends (Note S4) |
 | 3 | `oracle_coord.sh` | grouping by true positions (Note S4) |
-| 4 | `crop0_consensus_accuracy.sh` | consensus sequence identity (Figure 4, Note S5, Table S5); `consensus_accuracy.sh v2|v3` is the same at the old crop length |
+| 4 | `crop0_consensus_accuracy.sh` | consensus sequence identity (Figure 4, Note S5, Table S5) |
 | 4 | `sequence_ceiling.sh`, `diagnosis.sh` | sequence-only separability and the origin of false pairs (Note S6) |
 | 4 | `rare_parent_survival.sh`, then `seq_level_survival.sh`; `split_families.sh` | fragment survival and split families (Note S6) |
 | 4 | `tied_majority.sh` | fragments represented only through a tied majority (Supplementary Methods) |
 | 4 | `identical_reads.sh` | reads with an identical twin; what exact-sequence collapsing can recover (Note S10) |
 | 4 | `gencore_check.sh` | Gencore on single-end reads of two viral accessions (Note S3) |
+| 4 | `seqkit_strand_check.sh` | seqkit rmdup with and without its forward-strand option: the same duplicates (Note S3) |
 | 4 | `rescore_ablations_dupclass.sh` | duplicate and pairwise classification of the ablation and sensitivity runs of the ablations worktree (Notes S4, S7, S8); nothing is rerun; output in `results/ablations_dupclass/` |
 | - | `binary_check.sh <seed>` | whether the binaries in `cpp/bin` reproduce the published groups and scores (Availability statement) |
 
@@ -107,18 +108,18 @@ Figure 3, Figure 5, Tables S4, S6-S8, Note S9 and the serum part of Methods. Rep
 | 1 | `telsvirus.sh <rep>` | TELSVirus through deduplication |
 | 1 | `compare_preprocessing.sh` | Duplo's and TELSVirus's preprocessing on the same reads (Methods) |
 | 2 | `titrations.sh`, `titrations_replicate.sh <rep>` | MarkDuplicates, markdup, pbmarkdup and target scoring of every arm (Figure 3; see `REPLICATE_ANALYSES.md`) |
-| 2 | `../haplotypes/make_subsamples.sh` | uniform subsamples of the input, each the size of Duplo's output (Methods) |
+| 2 | `../haplotypes/make_subsamples.sh` | uniform subsamples of the input, each the size of Duplo's output (an arm of `read_metrics.sh`; not reported in the paper) |
 | 3 | `titrations_uncapped.sh` | depth without the 8,000-read cap (Table S4) |
-| 3 | `read_metrics.sh`, `read_metrics_replicate.sh` | reads aligned to MN073106.1 before and after each method (Table S6) |
+| 3 | `read_metrics.sh`, `read_metrics_replicate.sh`; `OUT=results/read_metrics_fastdup ARMS=fastdup read_metrics.sh` | reads aligned to MN073106.1 before and after each method (Table S6, Figure 3) |
 | 3 | `consensus_vs_members_ed.sh` (array 0-26) | each consensus against its own reads (Figure 5, Table S7) |
 | 3 | `quality_filter.sh`, `quality_filter_replicate.sh` | the base-quality filter off (Table S8, Note S9) |
 | 3 | `titrations_sftclp05.sh` | target scoring at the soft-clip cutoff 0.5 (Note S9) |
 | 3 | `coverage_gain_check.sh` | where Duplo's genome coverage exceeds the input's (Note S9) |
 | 3 | `picard_singleref.sh`, then `picard_start_saturation.sh` | MarkDuplicates on MN073106.1 alone (Note S9) |
 | 3 | `jackpot_ends.sh`; `jackpot_bin_cap.sh 40000` | the dilutions-2-9 PCR jackpot: end positions, and the reads Duplo left of it (Note S9; only the default cap of 40,000 is reported) |
-| 3 | `evidence_delta_snv.sh` | edit fraction between copies of one DNA fragment (Notes S8, S9) |
+| 3 | `evidence_delta_snv.sh` | edit-distance fraction between copies of one DNA fragment (Notes S8, S9) |
 | 3 | `strain_consensus_accuracy.sh` | sequencing accuracy of the reads against a consensus of each replicate's strain (Note S9) |
-| 4 | `merge_replicate_analyses.sh` (after `read_metrics.sh` and `quality_filter.sh`) | the TELSVirus rows of every replicate merged into those tables; per-point depth and genome coverage of MN073106.1 (Figure 3; `telsvirus_uncapped_replicate.sh` runs inside `titrations_replicate.sh`) |
+| 4 | `merge_replicate_analyses.sh` (after `read_metrics.sh` and `quality_filter.sh`) | the TELSVirus rows of every replicate merged into those tables; per-dataset depth and genome coverage of MN073106.1 (Figure 3; `telsvirus_uncapped_replicate.sh` runs inside `titrations_replicate.sh`) |
 
 Scripts with the same order number are independent of each other.
 
@@ -154,8 +155,41 @@ the viral database, searched by consensus against it and against NCBI core_nt. `
 
 Figure 6: `submit_nested.sh` submits everything: `prep_nested.sh` once per seed (2026-2028), then `bench.sh`
 for every method and size, FastDup included; then `plot.sh` draws the figure (`plot_runtime_bench.py --nested
---max-reads 8388608`). `submit_fastdup.sh` only added FastDup to the jobs submitted before 2026-12-03; do not
-run it after `submit_nested.sh`. `prep.sh` is the earlier, non-nested design.
+--max-reads 8388608`). Set `RUNTIME_PARTITION` to keep every job on one node type (the paper's runs used
+nodes with 32 cores and 200 GB). These two scripts are all Figure 6 needs. The paper's FastDup runs were
+submitted with `submit_fastdup.sh`, written after the other methods' runs had started; `submit_nested.sh` now
+includes FastDup, so do not run `submit_fastdup.sh` after it.
+
+## Figures
+
+Run from the repository root in `$BENCH_ENV`, after the jobs above; `figures/` stands for the paper's
+figure folder. Figure 1 is a diagram, not drawn from results.
+
+| Figure | Command |
+|---|---|
+| 2 | `python3 experiments/synthetic/build_main_benchmark_table.py --dupclass`, then `python3 experiments/synthetic/plot_main_benchmark.py --dot --out figures/main_benchmark` |
+| 3 | `python3 experiments/titrations/plot_serum_summary.py --metrics results/experiments/titrations/metrics_long.tsv --reads results/read_metrics_split/read_metrics.tsv results/read_metrics_fastdup/read_metrics.tsv --out figures/serum_summary` |
+| 4 | `python3 experiments/synthetic/plot_compound_gradient_consensus.py --panel B --per-cluster results/consensus_accuracy_v2_crop0/per_cluster.tsv --out figures/consensus_accuracy` |
+| 5 | `python3 experiments/titrations/plot_serum_consensus.py --per-cluster-dir results/consensus_vs_members_ed --out figures/serum_consensus_vs_members` |
+| 6 | `sbatch slurm/runtime/plot.sh` |
+| S1 | `sbatch slurm/tuning/figures.sh` |
+| S2 | `plot_compound_gradient_consensus.py --panel A`, as in that script's docstring, on the score files of `dupclass_gradient.sh` |
+
+For Figure S2, the files of the reference-based methods with sources removed must first be relabeled, so
+that they are not averaged into the complete-database curves. With `D=results/heldout/s2026/dupclass`:
+
+```bash
+for g in gradient gradient_ext; do
+  sed 's/ (viral+host)\t/ (sources removed)\t/' $D/$g/gradient_scores_srcremoved_dup.tsv \
+    > $D/$g/gradient_scores_srcremoved_dup_relabeled.tsv
+done
+python3 experiments/synthetic/plot_compound_gradient_consensus.py --panel A \
+  --scores $D/gradient/gradient_scores_moderate_crop0_dup.tsv $D/gradient_ext/gradient_scores_moderate_crop0_dup.tsv \
+           $D/gradient/gradient_scores_srcremoved_dup_relabeled.tsv $D/gradient_ext/gradient_scores_srcremoved_dup_relabeled.tsv \
+  --out figures/similarity_subsets_pairwise
+```
+
+The tables of Additional file 2 are built by `experiments/common/make_supplement_tables.py`.
 
 ## Threshold tuning (`tuning/`)
 
@@ -166,6 +200,10 @@ real datasets). Run after the serum and oral Duplo jobs.
 
 `fastdup_101_check.sh`: FastDup 1.0.1 against the fork used for the published results, on every
 alignment (identical output; Note S3).
+
+`paper_numbers.sh`: recomputes, from the results above, the numbers the paper quotes that no other
+job prints (`experiments/common/paper_numbers.py`; each subcommand's docstring names the sentence it
+backs). Run it after everything else.
 
 ## Development dataset (`dev/`)
 

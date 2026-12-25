@@ -4,7 +4,7 @@
 rare_parent_survival.py classes every on-target parent as represented or lost. Two parents with
 identical sequence are distinct molecules, but losing one of them loses no sequence information
 if the other is still represented. Here on-target parents are joined into sequence classes by
-pairwise identity (Equation 1, the uint8 parent identity matrix, rounded to 1/255): identity
+pairwise identity (one minus edit distance over the longer length, the uint8 parent identity matrix, rounded to 1/255): identity
 >= 0.998 (matrix value 255, identical up to rounding) and, separately, >= 0.99 (value >= 253).
 For each class threshold, partition (duplo | coord), library, and accuracy it reports:
   parents, parents lost, classes, classes lost (every member lost), and the share of lost

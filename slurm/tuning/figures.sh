@@ -8,8 +8,8 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Supplementary tuning figures (Additional file 1: Figure S1):
-# (1) Figure S1: the library that set delta = 0.175 (serum replicate 1, bc01), with the settings of
-#     check.sh: 5 rounds x 5,000 reads, seed 0, Jaccard 0.10, edit fraction 0.175, length tolerance
+# (1) Figure S1: the library that set delta = 0.175 (dilutions-1-1: serum replicate 1, bc01), with the settings of
+#     check.sh: 5 rounds x 5,000 reads, seed 0, Jaccard 0.10, edit-distance fraction 0.175, length tolerance
 #     0.05, edit cap 0.50;
 # (2) not in the paper (Table S12 gives its numbers): a 3 x 3 grid of the pooled edit-fraction histograms of the nine libraries of
 #     check.sh, from their saved pairs.tsv. Run check.sh first.

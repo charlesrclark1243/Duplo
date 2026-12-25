@@ -140,11 +140,9 @@ std::vector<EdlibAligner::Result> EdlibAligner::align_pair(
     // edge floor's own edit budget: a pair the threshold would accept must never be rejected
     // before the threshold is applied.
     //
-    // A flat 0.30 was used here for full-length reads, where the ANI floor is high and 30% is
-    // comfortably slack (Nanopore ~5-15% raw error). The endpoint filter breaks that
-    // assumption: it compares 60bp anchor records at a 0.5 floor, i.e. an edit budget of 30,
-    // while the flat cap allowed only 18 -- silently turning a 0.50 threshold into 0.70 and
-    // discarding 36% of legitimate anchor edges. Callers therefore pass (1 - edge_floor).
+    // Callers therefore pass (1 - edge_floor): the dashing2 path passes --edit-frac itself, and
+    // the endpoint filter passes (1 - --ani-threshold), e.g. 18 edits on a 60bp anchor record
+    // at the 0.70 floor.
     size_t max_len_bp = std::max(query_seq.size(), ref_seq.size());
     int max_k = static_cast<int>(max_edit_frac_ * static_cast<double>(max_len_bp));
     if (max_k < 1) max_k = 1;
@@ -212,8 +210,8 @@ std::unordered_map<std::string, int> ConnectedComponentsClusterer::cluster(
 
     // Indel-aware ANI (1 - editDistance/max(len)) is symmetric, so a single row per
     // pair suffices: add an undirected edge whenever it clears the ANI threshold.
-    // Coverage is deprecated — the indel-aware ANI already folds length disparity into
-    // the score, so no separate coverage check or both-directions bookkeeping is needed.
+    // There is no separate coverage check: the indel-aware ANI already folds length disparity
+    // into the score, so no both-directions bookkeeping is needed either.
     std::string line;
     std::getline(file, line);  // Skip header
 
@@ -263,11 +261,9 @@ static std::vector<int> leiden_cpm(int n, const std::vector<std::pair<int,int>>&
 // small densely-connected cliques that single-linkage would chain together through a shared
 // conserved core.
 //
-// This calls the in-process igraph/libleidenalg implementation directly. It previously shelled
-// out to workflow/scripts/leiden_cluster.py, costing a full Python interpreter startup PER BIN:
-// ~0.38 s against ~0.01 s of actual work on a small bin. That was invisible while bins were few
-// and large, but the endpoint filter runs one bin per cluster -- tens of thousands per sample --
-// where the interpreter startup was over 97% of the stage's runtime.
+// This calls the in-process igraph/libleidenalg implementation directly, with no subprocess:
+// the endpoint filter runs one bin per cluster -- tens of thousands per sample -- so any fixed
+// per-bin startup cost would dominate the stage's runtime.
 static std::unordered_map<std::string, int> cluster_via_leiden(
     const std::string& csv_path,
     const std::vector<std::string>& seq_ids,
@@ -275,7 +271,7 @@ static std::unordered_map<std::string, int> cluster_via_leiden(
     double floor,
     double resolution
 ) {
-    (void)intermediate_dir;   // no scratch files needed now that nothing is handed to a subprocess
+    (void)intermediate_dir;   // unused: nothing is handed to a subprocess, so no scratch files
 
     std::unordered_map<std::string, size_t> id_to_idx;
     id_to_idx.reserve(seq_ids.size());
@@ -407,8 +403,8 @@ void SimilarityClusterer::run_single_bin() {
             std::ofstream csv(csv_path);
             csv << "query_id,ref_id,ani\n";
             const double floor = config_.ani_threshold;
-            // Give edlib exactly the floor's edit budget: at floor 0.5 on a 60bp anchor record
-            // that is 30 edits, not the 18 a flat 0.30 cap would allow.
+            // Give edlib exactly the floor's edit budget: (1 - floor) x length, i.e. 18 edits on
+            // a 60bp anchor record at the 0.70 floor.
             EdlibAligner aligner(1.0 - floor);
             size_t kept = 0;
             // Row at a time so memory stays O(n) rather than O(n^2); only pairs that clear the
@@ -462,10 +458,10 @@ void SimilarityClusterer::run_single_bin() {
     // Run dashing2 (FullSetSketch, exhaustive pairwise)
     std::string pairwise_path = config_.intermediate_dir + "/pairwise.tsv";
     SourmashRunner sourmash(config_.kmer_size, config_.target_kmers, config_.jaccard_threshold);
-    // A dashing2 failure used to turn the whole bin into singletons with only a warning, which
-    // silently under-merges (seen 2026-12-14: SIGBUS on one node, 54,223 reads left unmerged).
-    // It is now retried, and a persistent failure is an error that fails the job. The seed is
-    // fixed, so a run that succeeds on a retry gives the same output as one that succeeds at once.
+    // A failed dashing2 run (non-zero exit) is retried, and a persistent failure is an error that
+    // fails the job: treating the bin as all singletons instead would silently under-merge. The
+    // seed is fixed, so a run that succeeds on a retry gives the same output as one that succeeds
+    // at once.
     constexpr int kDashing2Attempts = 3;
     for (int attempt = 1; ; ++attempt) {
         int status = sourmash.run_dashing2(temp_fasta, pairwise_path, config_.threads);
@@ -497,12 +493,12 @@ void SimilarityClusterer::run_single_bin() {
 
     // =========================================================================
     // STREAMING: Parse dashing2 output row by row and write the passing edges
-    // straight to disk. This avoids storing all 14M+ pairs in memory (which was
-    // causing OOM on large bins).
+    // straight to disk, so the full pairwise matrix (millions of pairs on large
+    // bins) is never held in memory.
     //
     // dashing2's Jaccard selects CANDIDATES; edlib then re-scores every candidate it kept and
     // indel-aware ANI is the edge score, gated by --edit-frac. Jaccard is never an edge score
-    // in its own right -- this is the August-11 behaviour, now unconditional.
+    // in its own right.
     // =========================================================================
     std::string csv_path = config_.intermediate_dir + "/metrics_sparse.csv";
     {
@@ -786,10 +782,9 @@ int main(int argc, char* argv[]) {
     //
     // This is NOT what limits this process's thread count, and cannot be. The threads come from
     // OpenBLAS (reached via igraph -> libblas), which builds its pool in the library
-    // INITIALISER -- before main() is entered, so this call runs far too late to affect it. The
+    // INITIALIZER -- before main() is entered, so this call runs far too late to affect it. The
     // callers cap it instead, by exporting OMP_NUM_THREADS=1 and OPENBLAS_NUM_THREADS=1 before
-    // launching this binary (parallel_bin_cluster.sh, merge_loop.sh). See
-    // openblas_thread_investigation.txt for the measurements.
+    // launching this binary (parallel_bin_cluster.sh, merge_loop.sh).
     //
     // What this call does buy: a future parallel region added without an explicit num_threads
     // clause runs at the per-job width rather than inheriting the environment's 1. The one

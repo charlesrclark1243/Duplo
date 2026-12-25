@@ -10,16 +10,16 @@
 #   endpoint filter:       edlib identity over all pairs of anchor records, Leiden-CPM
 #
 #   emit_anchors            -> one anchor record per clustered read, PRE-GROUPED INTO ONE BIN
-#                              PER CLUSTER (the length_cluster analogue)
+#                              PER CLUSTER (the length_cluster analog)
 #     -> anchor_split_bins                                   (cap oversized clusters only)
 #     -> anchor_similarity_cluster_all                       (cluster + select reps)
 #     -> anchor_collect_merge_input -> anchor_merge_loop     (overlap + union-find + converge)
 #     -> anchor_assemble_communities                         (expand reps -> read ids)
 #   apply_anchor_split: intersect the communities with the pre-split clusters
 #
-# This replaced an in-binary split that compared every pair inside a cluster (O(m^2), two edlib
-# calls per pair) on the FINAL merged clusters -- unbounded by construction, since merge_loop
-# deliberately fuses the capped bins back together. It was OOM-killed (exit 137) on real samples.
+# Capping the anchor bins bounds the all-pairs work. Comparing every pair inside each FINAL merged
+# cluster instead would be unbounded, since merge_loop deliberately fuses the capped bins back
+# together, and runs out of memory on real samples.
 #
 # The intersection only ever subdivides an existing cluster; it can never merge across clusters.
 #
@@ -39,7 +39,7 @@
 ANCHOR_DIR = f"{OUTDIR}/{{sample}}_anchor_work"
 
 rule emit_anchors:
-    """Endpoint filter, step 1 -- the analogue of length_cluster.
+    """Endpoint filter, step 1 -- the analog of length_cluster.
 
     Pre-groups the anchor records by the grouping anchors already have: cluster membership.
     Writes one FASTQ per cluster plus a bins JSON, exactly the contract length_cluster hands

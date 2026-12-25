@@ -8,7 +8,7 @@ run_id: "oral_samples"                      # results land in <output><run_id>/
 output: "results/"
 reads: "resources/oral_samples"       # one SUBDIRECTORY per sample; its files are concatenated
 barcodes: "resources/test/RapidBarcode.fasta"
-crop_len: 37                        # bases cropped from each end after barcode detection
+crop_len: 37                        # bases cropped from a read end that has no barcode within 50 bp
 
 # C++ binary directory, relative to the workflow root
 cpp_bin_dir: "cpp/bin"
@@ -18,8 +18,8 @@ cpp_bin_dir: "cpp/bin"
 # --- Length clustering --------------------------------------------------------
 length_tol: 0.05                   # fractional read-length tolerance for a length bin
 
-# --- Similarity clustering (dashing2 Jaccard edges, single-linkage) -----------
-seq_jaccard_threshold: 0.10         # minimum Jaccard similarity; also the graph edge floor
+# --- Similarity clustering (dashing2 candidates, edlib edges, single-linkage) --
+seq_jaccard_threshold: 0.10         # minimum Jaccard similarity for a pair to be aligned
 seq_kmer_size: 15                   # k-mer size for sketching
 seq_max_bin_size: 40000             # split length bins larger than this before clustering
 seq_max_iterations: 10              # safety cap on iterative merge rounds for split bins
@@ -30,22 +30,17 @@ seq_max_iterations: 10              # safety cap on iterative merge rounds for s
 # seq_edit_frac is the maximum EDIT DISTANCE accepted between two reads, as a fraction of the
 # longer one -- a divergence budget, not an identity. It is edlib's early-exit budget and also
 # sets this path's edge floor to (1 - seq_edit_frac), so the aligner's ceiling and the graph's
-# floor cannot disagree. At 0.30 a pair must be at least 70% identical to become an edge.
-#
-# This replaces seq_ani_threshold, which was inert: the edit ceiling rejected pairs before any
-# threshold below 1-ceiling was consulted, so every value in [0, 0.70] gave identical output.
-seq_edit_frac: 0.175                 # set with tuning/similarity_distribution.py on serum replicate 1 bc01 (Additional file 1: Figure S1)
+# floor cannot disagree. At 0.175 a pair must be at least 82.5% identical to become an edge.
+seq_edit_frac: 0.175                 # set with tuning/similarity_distribution.py on serum replicate 1 bc01 (dilutions-1-1; Additional file 1: Figure S1)
 
 # --- Endpoint (end-anchor) filter (edlib identity edges, Leiden-CPM) ----------
 # Always on. Each clustered read contributes one 60bp record (its first and last 30 bases,
 # concatenated); those records are clustered by the same size-capped machinery and the
 # resulting communities are intersected with the clusters, which can only subdivide them.
-# endpoint_max_bin_sizes needs to stay well below seq_max_bin_size as this step is more
-# computationally intensive.
+# endpoint_max_bin_size needs to stay well below seq_max_bin_size, as this step compares all
+# pairs within a bin.
 # The anchor record is only 60bp, so this threshold also sets edlib's edit budget for it
-# (1-0.70 => 18 edits); an earlier build
-# capped that at a flat 0.30 (18 edits) regardless, which silently pinned the effective
-# threshold at 0.70 no matter what was configured here.
+# ((1 - threshold) x 60 = 18 edits at 0.70).
 endpoint_ani_threshold: 0.7         # minimum anchor identity for an edge
 endpoint_max_bin_size: 10000        # split anchor bins larger than this before all-pairs edlib
 endpoint_max_iterations: 15         # safety cap on merge rounds; more, smaller split bins need more

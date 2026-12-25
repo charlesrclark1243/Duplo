@@ -10,7 +10,7 @@ This script measures how much, so a library's difficulty can be reported next to
 Method. Parents (founders) are merged into indistinguishable groups:
 
     exact   identical sequence over the whole fragment
-    id99    identity >= 0.99, as matching bases / longer length (Equation 1 of the paper),
+    id99    identity >= 0.99, as matching bases / longer length (as the paper's pairwise identity),
             from a minimap2 all-vs-all alignment; merging is transitive (union-find)
 
 and the oracle partition -- every read placed with all reads of its group -- is scored with the

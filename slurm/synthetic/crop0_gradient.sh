@@ -8,7 +8,7 @@
 #SBATCH --time=4-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Crop ablation on the parent-similarity gradient: Duplo alone on every cell of one gradient
+# Crop ablation on the similarity subsets: Duplo alone on every cell of one gradient
 # (chain = gradient.sh, Supplementary Figure S2; chain_ext = gradient_ext.sh, the extension to mean + 7 sd), every
 # accuracy, at the loose, moderate and strict settings, with each cell's own Duplo config
 # (configs/<setting>/sweep_<label>_<acc>.yaml, run as run_batches.py runs it) and crop_len=0 the only

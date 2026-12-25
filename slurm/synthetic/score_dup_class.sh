@@ -8,7 +8,7 @@
 #SBATCH --time=12:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Duplicate classification (score_full_1m.py dup_class_level; added 2026-12-01) for the main comparison
+# Duplicate classification (score_full_1m.py dup_class_level) for the main comparison
 # on one held-out dataset (main-text Figure 2), with both references. A read is a duplicate if its DNA
 # fragment produced two or more reads, and is called one if the method places it in a group of two or more.
 #   complete  Duplo and TELSVirus (crop 0), pbmarkdup and the exact-matching methods (their adapters'

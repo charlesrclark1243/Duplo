@@ -2,7 +2,7 @@
 """Exact sequence duplicates in the simulated datasets (Supplementary Note S10).
 
 For each dataset (<lib>/<acc>/dedup.fq.gz with its truth.tsv), reads are compared as sequences after
-upper-casing and turning every non-ACGTN character into N, the normalization of the 2026-10-18 check on
+upper-casing and turning every non-ACGTN character into N, the normalization of the earlier check on
 the development dataset (sort | uniq -c on the normalized sequences). Reported per dataset:
   reads             reads in the dataset
   fragments         DNA fragments with at least one read (distinct dup_family in truth.tsv)

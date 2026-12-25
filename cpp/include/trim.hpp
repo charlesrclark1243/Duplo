@@ -21,7 +21,7 @@ public:
     ReadTrimmer(const std::vector<std::string>& barcodes, int crop_length);
 
     // Process a single read
-    // May produce 0-2 output reads (splits on internal barcode)
+    // May produce zero or more output reads (splits recursively at interior barcodes)
     // Returns empty vector if read is too short after trimming
     std::vector<Read> process(const Read& read);
 

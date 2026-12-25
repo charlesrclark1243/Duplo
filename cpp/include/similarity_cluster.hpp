@@ -58,8 +58,8 @@ private:
 // ============================================================================
 
 // Indel-aware ANI (1 - editDistance/max(len)) needs only the edit distance, so edlib runs
-// in EDLIB_TASK_DISTANCE mode. Coverage is gone: it required the alignment path and CIGAR
-// parsing on every pair, and the length-normalized ANI already folds in length disparity.
+// in EDLIB_TASK_DISTANCE mode. There is no separate coverage check: the length-normalized ANI
+// already folds in length disparity.
 class EdlibAligner {
 public:
     struct Result {
@@ -111,8 +111,9 @@ private:
 // One bin per process. The two stages of the pipeline take disjoint paths through
 // run_single_bin():
 //
-//   similarity clustering  dashing2 sketch prefilter -> streaming loop -> Jaccard edges
-//                          -> single-linkage (ConnectedComponentsClusterer)
+//   similarity clustering  dashing2 sketch prefilter (Jaccard candidates) -> streaming loop
+//                          -> edlib indel-aware ANI edges -> single-linkage
+//                          (ConnectedComponentsClusterer)
 //   endpoint filter        no_sketch_prefilter -> all-pairs edlib -> indel-aware ANI edges
 //                          -> Leiden-CPM
 //
@@ -135,10 +136,6 @@ public:
         // budget AND, as (1 - edit_frac), the edge floor, so the two can never disagree. A pair
         // diverging by more than this makes edlib return -1, which maps to ANI 0 and drops the
         // edge.
-        //
-        // This replaces a separate ani_threshold on that path, which was inert: the flat edit
-        // ceiling rejected pairs before any threshold below 1-ceiling was ever consulted, so
-        // every value in [0, 0.70] produced identical output.
         double edit_frac = 0.30;
 
         // Skip the dashing2 sketch prefilter entirely and compare every pair in the bin.
@@ -159,7 +156,7 @@ public:
         int threads = 1;
 
         // Cleanup options
-        bool cleanup_intermediates = false;  // Delete pairwise.csv and metrics_sparse.csv after use
+        bool cleanup_intermediates = false;  // Delete pairwise.tsv and metrics_sparse.csv after use
 
         // Single-bin mode (for per-bin Snakemake jobs)
         bool single_bin_mode = false;

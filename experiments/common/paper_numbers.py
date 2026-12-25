@@ -156,7 +156,7 @@ def telsvirus_names(a):
 
 
 def gradient_viral_share(a):
-    """Note S2: at each similarity floor of the DNA-fragment gradient, the share of a subset's
+    """Note S2: at each band floor of the similarity subsets, the share of a subset's
     fragments that are viral rather than host."""
     import collections
     per_floor = collections.defaultdict(list)

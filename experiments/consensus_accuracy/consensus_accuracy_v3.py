@@ -439,7 +439,7 @@ def main():
     r.add_argument("--spoa", default="spoa")
     r.add_argument("--tmpdir", default=tempfile.gettempdir())
     r.add_argument("--crop-target", type=int, default=37,
-                   help="bp removed from each end of the founder before scoring (0 = v2 behaviour)")
+                   help="bp removed from each end of the founder before scoring (0 = v2 behavior)")
     r.add_argument("--out", required=True)
     s = sp.add_parser("summarize")
     s.add_argument("--out", required=True)

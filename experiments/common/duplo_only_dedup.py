@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Does Duplo deduplicate reads that Picard MarkDuplicates and SAMtools markdup cannot (advisor,
-2026-11-05, on the oral samples)? For each sample, every read Duplo removes is classed by whether the
+"""Does Duplo deduplicate reads that Picard MarkDuplicates and SAMtools markdup cannot (on the
+oral samples)? For each sample, every read Duplo removes is classed by whether the
 coordinate-based tools could also have removed it.
 
 Groups. Duplo: its final clusters of two or more reads ({sample}_clusters.json; cluster -1, the

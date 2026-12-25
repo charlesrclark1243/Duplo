@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Are the reads only Duplo deduplicates in the oral samples really outside the viral panel (advisor,
-2026-11-05)? Every Duplo cluster whose reads all lack an alignment to the panel (duplo_only_dedup.py;
+"""Are the reads only Duplo deduplicates in the oral samples really outside the viral panel?
+Every Duplo cluster whose reads all lack an alignment to the panel (duplo_only_dedup.py;
 Picard MarkDuplicates and SAMtools markdup cannot group them) is tested for panel membership by
 sequence: Duplo's consensus for the cluster (one sequence per cluster, not its reads) is searched against
 the panel itself with BLAST (slurm/common/duplo_only_panel_blast.sh). Membership is by sequence, not by

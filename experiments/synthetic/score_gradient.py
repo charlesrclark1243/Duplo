@@ -100,7 +100,7 @@ def clusters_json(p):
 
 def clusters_json_telsvirus(p):
     """TELSVirus groups: {kept read: [its BLAT matches]}, the kept read only as the key, so it is added to its
-    own list (as score_full_1m.clusters_json_telsvirus; fixed 2026-12-13, before which every kept read was
+    own list (as score_full_1m.clusters_json_telsvirus; before that fix every kept read was
     left out of its group)."""
     d = json.load(open(p))
     return [[k] + list(m) for k, m in d.items() if str(k) != "-1" and m]
@@ -164,7 +164,7 @@ def pair_level(clusters, fam, size):
 
 
 def b3_level(clusters, fam, size):
-    """B-cubed (Bagga & Baldwin 1998) precision, recall, F1 over reads (added 2026-11-17; not a paper metric).
+    """B-cubed (Bagga & Baldwin 1998) precision, recall, F1 over reads (not a paper metric).
 
     Every read with a truth label is an item; a read in no output group is its own singleton group.
     Per read: precision = share of its group with its source read (family); recall = share of its
@@ -186,7 +186,7 @@ def b3_level(clusters, fam, size):
 
 
 def dup_class_level(clusters, fam, size):
-    """Duplicate classification over reads (added 2026-12-01; as in score_full_1m.dup_class_level).
+    """Duplicate classification over reads (as in score_full_1m.dup_class_level).
 
     A read is a duplicate if its DNA fragment produced two or more reads, and is called one if the
     method places it in a group of two or more; no read is set aside as the one retained.

@@ -33,7 +33,7 @@ LEVELS = ["pair", "read"]
 # tool -> (color, marker, linestyle, legend label)
 #
 # CORE are the reference-based deduplicators, BASELINES the substitution/exact-match ones.
-# They are split only to keep the colour/marker assignments grouped and stable; both are drawn
+# They are split only to keep the color/marker assignments grouped and stable; both are drawn
 # on the same grid, one line per tool, so every tool is compared on identical axes.
 CORE = {
     "Duplo":    ("#1f77b4", "o", "-",  "Duplo"),
@@ -41,11 +41,11 @@ CORE = {
     "samtools": ("#ff7f0e", "x", "--", "samtools"),
     "TLS":      ("#2ca02c", "^", "-.", "TLS-BLAT"),
     "FastDup":  ("#c49c94", "1", "--", "FastDup"),
-    # Same markers aligned to viral panel + host (run_markdup_hostref.sh): same colour, dotted.
+    # Same markers aligned to viral panel + host (run_markdup_hostref.sh): same color, dotted.
     "Picard (viral+host)":   ("#d62728", "s", ":", "Picard (viral+host)"),
     "samtools (viral+host)": ("#ff7f0e", "x", ":", "samtools (viral+host)"),
     "FastDup (viral+host)":  ("#c49c94", "1", ":", "FastDup (viral+host)"),
-    # Picard on library 1's sources-removed panel + host (Jobs/gradient_srcremoved_s2026.sh).
+    # Picard on library 1's sources-removed panel + host (slurm/synthetic/gradient_srcremoved.sh).
     "Picard (sources removed)": ("#d62728", "s", "-.", "Picard (sources removed)"),
     "samtools (sources removed)": ("#ff7f0e", "x", "-.", "samtools (sources removed)"),
     "FastDup (sources removed)":  ("#c49c94", "1", "-.", "FastDup (sources removed)"),
@@ -61,7 +61,7 @@ BASELINES = {
 }
 TOOLS = {**CORE, **BASELINES}
 
-# Manuscript figures (--paper): score-file tool -> (colour, marker, linestyle, label), in legend
+# Earlier manuscript figures (--paper; not in the paper): score-file tool -> (color, marker, linestyle, label), in legend
 # order. Coordinate tools come from their viral+host rows only.
 PAPER_TOOLS = {
     "Duplo":                 ("#1f77b4", "o", "-",  "Duplo"),
@@ -185,7 +185,7 @@ def make_figure(paths, out_prefix, setting, label=""):
                           lw=1.1, ms=4, label=TOOLS[t][3]) for t in TOOLS if t in drawn]
     legend_sf.legend(handles=handles, loc="center", ncol=min(len(handles), 6), fontsize=7.5,
                      frameon=False)
-    # The setting goes in the title so a figure always states what produced it (mislabelled
+    # The setting goes in the title so a figure always states what produced it (mislabeled
     # grids have cost real debugging time here).
     title_sf.suptitle(f"Parent-similarity gradient — {setting} setting: line = mean over seeds, "
                       "shaded = ±1 sd over seeds" + (f"\n{label}" if label else ""),
@@ -210,7 +210,7 @@ def make_paper_figures(paths, out_prefix, setting):
               "coordinate-based tools will be missing")
     outs = []
     for level in LEVELS:
-        # Drawn near print width (7.5 in) so text prints at about 7.5 pt (2026-10-13).
+        # Drawn near print width (7.5 in) so text prints at about 7.5 pt.
         plt.rcParams.update({"font.size": 8})
         fig, axes = plt.subplots(3, 3, figsize=(7.5, 7.6), sharex=True, sharey=True)
         drawn = set()

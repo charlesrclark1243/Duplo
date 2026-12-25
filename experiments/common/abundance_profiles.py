@@ -19,7 +19,7 @@ count comes from the host idxstats: host alignment is primary-only (--secondary=
 its mapped + unmapped totals are one record per input read.
 
 Abundance is computed from READ COUNTS in the samtools idxstats the host/viral chain already
-writes, not from depth. Depth is length-normalised and mixes two things -- how many molecules
+writes, not from depth. Depth is length-normalized and mixes two things -- how many molecules
 mapped, and how completely each aligned -- so it is the wrong currency for a composition. Depth
 is still reported per accession, from the targets logs, because the >80%-coverage metrics need it.
 

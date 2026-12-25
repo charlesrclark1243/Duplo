@@ -15,8 +15,8 @@
 # soft-clip filtered at 1.0, and piled up exactly as viral_targets.sh does, with the depth cap on
 # (-d 8000, Figure 3) and off (-d 0, Table S4) and the base-quality filter at its default (Q13,
 # which must reproduce the published values) and off (Q0). One core; nothing existing is touched.
-# Per-replicate variant for the TELSVirus arm (blat_* provenance files only) after the barcode fix of
-# 2026-10-17; quality_filter.sh is the full run. Called by titrations_replicate.sh, which sets TITRATION and OUT:
+# Per-replicate variant for the TELSVirus arm (blat_* provenance files only), rerun after the fix to its
+# barcode file; quality_filter.sh is the full run. Called by titrations_replicate.sh, which sets TITRATION and OUT:
 #   TITRATION=apr03 OUT=<dir> bash slurm/serum/quality_filter_replicate.sh
 set -euo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"

@@ -1,16 +1,19 @@
 # Synthetic dataset generation
 
-Builds the RAmpSim base parent library that both benchmarks consume, with provenance ground
-truth. A one-time, heavy step -- if you already have the datasets, point `DATASET` / `BASE` /
-`U8` at them and skip this directory entirely.
+Builds the simulated datasets that both benchmarks consume, with provenance ground truth: the
+development dataset (`Synth_rampsim_v2`, seed 42) and the held-out datasets enrich-viral-1, -2 and -3
+(`Synth_heldout_s2026`, `_s2027`, `_s2028`). A one-time, heavy step -- if you already have the
+datasets (they are archived at Zenodo, below), point `DATASET` / `BASE` / `U8` at them and skip this
+directory entirely.
 
     conda activate duplo-bench              # environment.yaml: minimap2, samtools, pbsim3, biopython, numpy
     cp /secure/path/SHIC30_probes.fasta datagen/inputs/   # proprietary, never in git
     bash datagen/fetch_inputs.sh            # once: the two large inputs -> datagen/inputs/, md5-verified
     bash datagen/run_pipeline.sh            # -> $BASE (Synth_rampsim_v2)  [CHECK_ONLY=1 to just verify]
+    SEED=2026 OUT_BASE=$DATA_DIR/Synth_heldout_s2026 bash datagen/run_pipeline.sh   # a held-out dataset (slurm/synthetic/datagen.sh)
     make -C datagen                         # builds datagen/parent_ani (C++/OpenMP, vendored edlib)
     datagen/parent_ani -f $BASE/founders.fa -t $BASE/founders.tsv -p 20 \
-        -o founder_ani -M $DATA_DIR/founder_ani_matrix.tsv   # all-pairs parent ANI (+ .ids)
+        -o founder_ani -M $DATA_DIR/founder_ani_matrix.tsv   # all-pairs fragment identity (+ .ids)
     python3 datagen/build_u8_matrix.py      # -> $U8 (dense uint8 matrix, ~10 GB)
 
 `parent_ani` scores each pair as `1 - editDistance / max(len)` from edlib's NW distance mode
@@ -32,14 +35,15 @@ truth. A one-time, heavy step -- if you already have the datasets, point `DATASE
 simulation parameters. The development library (`Synth_rampsim_v2`) predates that file; the
 archive carries a `PROVENANCE_RECONSTRUCTED.txt` for it instead.
 
-**Reproducibility caveat.** Every Python stage and pbsim take `--seed 42`, but RAmpSim seeds
+**Reproducibility caveat.** Every Python stage and pbsim take `--seed $SEED` (42 for the
+development dataset, 2026-2028 for the held-out datasets), but RAmpSim seeds
 its RNG from the OS (`rand::rng()`, no seed option), so fragment sampling differs on every run
 even at the pinned commit. The archived libraries are therefore *the* datasets
-([10.5281/zenodo.23447513](https://doi.org/10.5281/zenodo.23447513): the development library
-and the three held-out libraries, with the probe columns of the truth tables blanked because
+([10.5281/zenodo.25400109](https://doi.org/10.5281/zenodo.25400109): the development dataset
+and the three held-out datasets, with the probe columns of the truth tables blanked because
 the probe panel is proprietary); a re-run yields a statistically equivalent library, not the
 same bytes. Regenerating also invalidates
-the parent-ANI matrix and every gradient cell derived from it.
+the fragment identity matrix and every similarity subset derived from it.
 
 Not in this directory: RAmpSim itself (Rust; `run_pipeline.sh` clones
 https://github.com/az002/RAmpSim at the pinned commit and builds it -- needs `cargo`), and the
@@ -49,23 +53,21 @@ pbsim3 error model, which ships with the `pbsim3` conda package.
 
 A provenance-preserving implementation of `dedup_benchmark_pipeline.md`.
 
-The original v1 pipeline (in TELSVirus-D2C, now removed) deliberately produced **no ground truth** —
-it defined duplicates operationally (downstream coordinate + similarity). This
-version implements the markdown's design instead: it stamps a **stable founder id**
+An operational definition of duplicates (downstream coordinates + similarity) gives **no ground
+truth**. This pipeline implements the design of `dedup_benchmark_pipeline.md` instead: it stamps a **stable founder id**
 onto every RAmpSim fragment and carries it unchanged through every stage, so each
 read is traceable to the exact original molecule it came from. That lets you score a
 dedup tool against *provenance* truth and *measure* the coincidental-collision floor,
 not just acknowledge it.
 
-Nothing in the existing pipeline is modified. The Galton-Watson PCR simulator
-(`pcr_simulator.py`) and the abundance generator
-(`make_abundances.py`) are reused **unchanged**, by path.
+The Galton-Watson PCR simulator (`pcr_simulator.py`) and the abundance generator
+(`make_abundances.py`) are reused **unchanged** from an earlier simulation pipeline.
 
 ## Pipeline
 
 ```
 viral refs + 120bp probes
-   │  minimap2 -> RAmpSim (../rampsim assets, reused)
+   │  minimap2 -> RAmpSim (cloned and built at a pinned commit)
    ▼
 fragments.fa
    │  assign_founders.py            (NEW, stage 2)  -> stamp >F{i}
@@ -113,9 +115,9 @@ bash run_pipeline.sh
 ```
 
 Outputs land in `$OUT_BASE` (default: `<workspace>/data/Synth_rampsim_v2`, where
-`<workspace>` is the directory containing the Duplo repo)
-(separate from the original pipeline's `Synth_rampsim`). Edit the `OUT_BASE`, `SEED`,
-`FLEN`, `NFRAG`, and `NREADS` variables at the top of `run_pipeline.sh` to taste.
+`<workspace>` is the directory containing the Duplo repo). `OUT_BASE`, `SEED`, `NFRAG` and
+`NREADS` can be set in the environment; `FLEN` is fixed near the top of `run_pipeline.sh`. The
+script refuses to overwrite an existing dataset unless `FORCE=1`.
 
 > §6 reminder: `FLEN` is set to 700, well below viral genome sizes, to keep the
 > unresolvable coordinate-collision floor low. Treat `flen / genome_size` as a knob.
@@ -137,13 +139,10 @@ Outputs land in `$OUT_BASE` (default: `<workspace>/data/Synth_rampsim_v2`, where
 
 ## Scoring the tool
 
-```bash
-minimap2 -ax map-ont refs_combined.fa acc095/dedup.fq.gz | samtools sort -o acc095/reads.bam
-# then compare the tool's duplicate calls (from reads.bam) against acc095/truth.tsv
-```
-
-Decide and document which truth you score against (provenance vs observational) and
-report the collision floor either way — see `dedup_benchmark_pipeline.md` §2 and §6.
+The paper scores every method against the provenance truth (`dup_family`) with
+`../score_full_1m.py`, `../score_gradient.py` and `../score_dup_class.py` (see `../README.md`).
+The observational label and its collision floor are optional diagnostics — see
+`dedup_benchmark_pipeline.md` §2 and §6.
 
 ## Files
 
@@ -156,7 +155,8 @@ report the collision floor either way — see `dedup_benchmark_pipeline.md` §2 
 - `pcr_simulator.py` — Galton-Watson PCR amplifier with heritable errors (reused unchanged).
 - `run_pipeline.sh` — orchestrator: RAmpSim → founders → PCR → pbsim3 → truth, per accuracy.
 - `fetch_inputs.sh` — fetches the two large inputs into `inputs/` and verifies the manifest.
-- `parent_ani.cpp` + `Makefile` — all-pairs parent ANI matrix for the gradient (`parent_ani -M`).
+- `parent_ani.cpp` + `Makefile` — all-pairs fragment identity matrix for the similarity subsets (`parent_ani -M`).
+- `dedup_benchmark_pipeline.md` — the design this pipeline implements.
 - `build_u8_matrix.py` — packs that matrix into the uint8 `.npy` `sample_chain.py` loads.
 
 ## Read-accuracy caveat (why pbsim uses errhmm)

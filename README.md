@@ -131,31 +131,36 @@ Consensus reads are named `{representative_id}_cons{cluster_size}`, so each one 
 Duplo runs in four stages.
 
 1. **Preprocessing.** Barcodes are found by exact match. A barcode more than 50 bp from both ends of a read marks a ligation junction between two fragments, so the read is split there and each piece is trimmed again. At a read end with a barcode, the read is cut 13 bp past it; at an end without one, `crop_len` bases are cropped. Pieces shorter than 50 bp are dropped.
-2. **Similarity clustering.** Duplicates come from the same sheared fragment, so they have nearly the same length. Reads are first sorted and binned by length, each read joining the current bin if its length is within `length_tol` of the bin's mean. Within each bin, dashing2 sketches estimate k-mer similarity cheaply and nominate candidate pairs, and each candidate is aligned with edlib to compute an indel-aware identity (1 − edit distance / length of the longer read). Pairs at or above the identity threshold are linked, and linked reads form a cluster (single linkage). Bins larger than 40,000 reads are shuffled into capped sub-bins so that memory and runtime stay bounded. An iterative merge then reconnects clusters across sub-bins: up to 8 representatives per cluster (highest mean base quality, then longest) are placed in overlapping merge bins and re-clustered, and clusters that share a read are joined. This repeats until the number of representatives changes by at most 0.5% (or 5), for at most 10 rounds.
-3. **Endpoint filtering.** Sequence similarity cannot tell apart two different fragments from the same place in a genome, but PCR copies of one fragment also share its exact start and end. For every read in a cluster, Duplo joins its first and last 30 bp into one 60-bp record, on the strand that best matches the cluster's first read. All pairs of records within a cluster are aligned, pairs with identity of at least `endpoint_ani_threshold` are linked, and Leiden community detection (CPM, resolution 0.05) partitions the records. Each cluster is then intersected with the partition, so this step can split clusters but never merge them. This is a reference-free version of the position check that alignment-based deduplicators rely on.
+2. **Similarity clustering.** Duplicates come from the same sheared fragment, so they have nearly the same length. Reads are first sorted and binned by length, each read joining the current bin if its length is within `length_tol` of the bin's mean. Within each bin, dashing2 sketches estimate k-mer similarity cheaply and nominate candidate pairs, and each candidate is aligned with edlib to compute an indel-aware identity (1 − edit distance / length of the longer read). Pairs at or above the identity threshold are linked, and linked reads form a cluster (single linkage). Bins larger than 40,000 reads are shuffled into capped sub-bins so that memory and runtime stay bounded. An iterative merge then reconnects clusters across sub-bins: up to 8 representatives per cluster (highest mean base quality, then longest) are placed in overlapping merge bins and re-clustered, and clusters that share a read are joined. This repeats until the number of clusters changes by at most 0.5% or 5, whichever is larger, for at most 10 rounds.
+3. **Endpoint filtering.** Sequence similarity cannot tell apart two different fragments from the same place in a genome, but PCR copies of one fragment also share its exact start and end. For every read in a cluster, Duplo joins its first and last 30 bp into one 60-bp record, on the strand that best matches the cluster's first read. All pairs of records within a cluster are aligned, pairs with identity of at least `endpoint_ani_threshold` are linked, and Leiden community detection (CPM, resolution 0.05) partitions the records. Each cluster is then intersected with the partition, so this step can split clusters but never merge them. Clusters larger than 10,000 reads are split and reconnected by the same iterative merge, for at most 15 rounds. This is a reference-free version of the position check that alignment-based deduplicators rely on.
 4. **Consensus.** Each final cluster is collapsed into one read by partial-order alignment with SPOA. Reads with no duplicate pass through unchanged.
 
 The complete method, including every fixed constant, is described in the paper's Methods section.
 
 ## How well does Duplo work?
 
-We benchmarked Duplo on simulated long-read bait-capture libraries with known duplicate relationships, against coordinate-based tools (Picard MarkDuplicates, SAMtools markdup, FastDup) and reference-free tools (TELSVirus, pbmarkdup, FASTX Collapser, CD-HIT-DUP, seqkit rmdup, BBTools Clumpify, TrieDedup, Fastq-dupaway), and on real samples: a PRRSV serum dilution series and 144 swine oral fluid samples. In summary (details and numbers in the paper):
+We benchmarked Duplo on simulated long-read bait-capture libraries with known duplicate relationships, against reference-based methods (Picard MarkDuplicates, SAMtools markdup, FastDup) and reference-free methods (TELSVirus, pbmarkdup, FASTX Collapser, CD-HIT-DUP, seqkit rmdup, Clumpify, Dedupe, TrieDedup, Fastq-dupaway), and on real data: three PRRSV serum dilution series and 144 swine oral fluid datasets. In summary (details and numbers in the paper):
 
-- On simulated nanopore libraries, Duplo nearly matched the coordinate-based tools when they were given the complete reference, outperformed them when the reference lacked the sequenced genomes (except among near-identical source reads), and far outperformed the other reference-free tools.
-- On the real samples, it preserved genome coverage and kept 94-99.9% of virus detections, depending on the read support required for a detection.
-- Without a reference, its consensus sequences, 12 times fewer than the reads they replace, can be searched directly; on the oral samples this matched viral genomes absent from the capture panel.
-- It deduplicated over two million reads in under six hours on a single node.
+- On simulated nanopore datasets, Duplo's duplicate classification F1-scores (0.94–0.98) were comparable to those of the reference-based methods given the complete viral database, and higher than every other method's when the database lacked the genomes the reads came from. Its pairwise classification F1-scores were the highest on nearly all datasets, and far above those of the other reference-free methods.
+- On the real data, it preserved PRRSV genome coverage in the serum dilution series and kept 99.9% of virus detections in the oral fluid datasets, while deduplicating a median of 66.7% of their viral reads.
+- In groups of three or more reads, its consensus sequences are closer to the original DNA fragment than the reads they replace. Without a reference, they can be searched directly: on the oral fluid datasets they matched viral species absent from the viral database, at about one-eighth of the cost of searching the reads.
+- It deduplicated over two million reads in about six hours on a single node.
 
-The benchmark code is in `experiments/`, with a README per experiment:
+The benchmark code is in `experiments/`, most folders with their own README:
 
-- `experiments/synthetic/`: simulated libraries with known duplicates, full-sample benchmark and parent-similarity gradient
+- `experiments/synthetic/`: simulated datasets with known duplicates, the full-dataset benchmark and the similarity subsets; `datagen/` builds the datasets
+- `experiments/degraded_reference/`: the reference-based methods with reduced viral databases
+- `experiments/consensus_accuracy/`: consensus sequence identity on the simulated datasets
 - `experiments/titrations/`: the serum dilution series
 - `experiments/haplotypes/`: per-read metrics, consensus-against-reads identity and size-matched subsampling for the serum dilution series (the folder's haplotype analyses were removed from the paper)
-- `experiments/common/`: target selection and abundance profiles shared by the real-data experiments
+- `experiments/common/`: target selection, abundance profiles, the oral fluid analyses and the supplementary tables
+- `tuning/`: the threshold tuning on real data
+
+`slurm/README.md` lists the job that produces each figure, table and supplementary note of the paper, in the order to run them. The parameter sweeps and ablations run on the `ablations` branch. The simulated datasets, with their ground truth, are archived at Zenodo (DOI [10.5281/zenodo.25400109](https://doi.org/10.5281/zenodo.25400109)); the real reads are in BioProject PRJNA1087754, and the PRRSV reference set is in `resources/`.
 
 ## Where can I read more about Duplo?
 
-Clark CR, Bravo JE, Noyes N, Boucher C. *Duplo: Reference-Free Deduplication for Long Reads.* In preparation. Citation metadata are in [`CITATION.cff`](CITATION.cff); the journal reference and DOI will be added on publication.
+Clark CR, Bravo JE, Noyes NR, Boucher C. *Duplo: Reference-Free Deduplication for Long Reads.* In preparation. Citation metadata are in [`CITATION.cff`](CITATION.cff); the journal reference and DOI will be added on publication.
 
 Duplo builds on the deduplication approach of TELSeq [1] and TELSVirus [2].
 

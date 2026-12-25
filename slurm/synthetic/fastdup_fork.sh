@@ -9,7 +9,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # FastDup on the simulated datasets with our fork ($FASTDUP_BIN, slurm/env.sh: v1.0.0 + the BamWrap::length()
-# overflow fix, upstream PR zzhofict/FastDup#6), added 2026-12-04. For every sorted BAM FastDup was run on in the
+# overflow fix, upstream PR zzhofict/FastDup#6). For every sorted BAM FastDup was run on in the
 # paper's simulated results, FastDup v1.0.0 (Bioconda) and the fork mark the same BAM; their duplicate read sets
 # are compared with each other and with the stored list, and the fork's list replaces the stored one (the
 # original is kept as <acc>.fastdup_dups.v1.0.0.txt). Simulated reads are at most 4.7 kb, far below the

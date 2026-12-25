@@ -3,7 +3,7 @@
 Select x founders whose pairwise similarity is all <= y (an "independent set at
 ceiling y"), and extract their progeny into a reduced dataset. Sweeping x and y
 across the founder-founder similarity distribution shows how each dedup tool
-behaves as founder similarity changes (see sweep_founder_grid.py).
+behaves as founder similarity changes (see sweep_grid.py).
 
 y is a CEILING (the most-similar founder pair), not a floor: no two founders may
 exceed y, so near-duplicate founders (which would be correctly merged by a

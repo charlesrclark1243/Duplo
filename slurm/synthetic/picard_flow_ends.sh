@@ -7,8 +7,8 @@
 #SBATCH --time=1-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Picard MarkDuplicates with its both-ends rule for single-end reads (Results; Supplementary Tables
-# S25 and S29). Picard 3.5.0 uses the 3' end of unpaired reads only in flow mode; this runs it at
+# Picard MarkDuplicates with its both-ends rule for single-end reads (Supplementary Note S4,
+# Grouping by both alignment ends). Picard 3.5.0 uses the 3' end of unpaired reads only in flow mode; this runs it at
 # exact ends and with 5 bp tolerance on both ends, beside its defaults, on one held-out library at
 # every accuracy, with (a) the complete reference (the BAMs of hostref_full.sh) and (b) the
 # sources-removed reference (panel_exact of degraded_reference.sh plus the host, realigned here as

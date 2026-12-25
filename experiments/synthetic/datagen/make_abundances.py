@@ -2,7 +2,7 @@
 """
 Generate RAmpSim abundance + seqid files for a *single* synthetic sample.
 
-Two realism goals (advisor feedback, 2026-06):
+Two realism goals:
 
   1. Abundance is set at the VIRUS level, not the accession level. The reference
      DB is wildly uneven (Influenza A alone spans ~47k of 58k accessions), so

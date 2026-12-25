@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Clumpify with its own groups (see clumpify_groups.sh) on the 196 DNA-fragment similarity subsets at each of the
-# three sequencing accuracies, at its moderate, loose and strict settings (added 2026-12-07). Reads and the earlier
+# three sequencing accuracies, at its moderate, loose and strict settings. Reads and the earlier
 # Clumpify outputs, which the marked reads must equal, come from the archived subset directories.
 # Output: results/clumpify_groups/<gradient|gradient_ext>/{gradient_scores_<setting>_clumpify.tsv (score_gradient.py
 #         columns; levels read, pair, b3, dup), check.tsv}

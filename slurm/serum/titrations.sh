@@ -15,7 +15,7 @@
 # Run after slurm/serum/duplo.sh and slurm/serum/telsvirus.sh for all three replicates.
 # Output: results/experiments/titrations/ (metrics_long.tsv, targets/, coverage profiles).
 #   sbatch slurm/serum/titrations.sh
-# FastDup (added 2026-12-01; cached arms are not recomputed):
+# FastDup (not in the default TOOLS; cached arms are not recomputed):
 #   TOOLS=duplo,blat,picard,samtools,pbmarkdup,fastdup sbatch slurm/serum/titrations.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"

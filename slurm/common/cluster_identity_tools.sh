@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Within-cluster identity of Duplo's clusters, Picard MarkDuplicates' duplicate sets and SAMtools markdup's
-# duplicate groups (user, 2026-11-03: "also run these tests on SAMtools"; experiments/common/cluster_identity.py
+# duplicate groups (experiments/common/cluster_identity.py
 # --marked-dir). Each sample's panel alignment is marked by both tools here (Picard as run_titrations.sh
 # markdup_fastq; SAMtools with -t, so each duplicate names its group's kept read), four samples side by side,
 # on the full viral panel: every oral sample with a Duplo clusters.json -> results/cluster_identity/oral_tools/,

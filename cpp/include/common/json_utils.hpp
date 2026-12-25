@@ -85,7 +85,7 @@ JsonValue load_json(const std::string& filepath);
 void save_json(const JsonValue& json, const std::string& filepath, int indent = 4);
 
 // ============================================================================
-// Specialized loaders for Dedup2 data structures
+// Specialized loaders for Duplo data structures
 // ============================================================================
 
 // Load length bins from JSON: {bin_id: [{read_id, read_length}, ...], ...}
