@@ -8,7 +8,7 @@ script removes the source sequences, and increasingly distant relatives of them,
 
 Sources are every viral-panel accession that any read in the library was simulated from (the
 truth table's seq_id), on-target or background. For each panel accession we compute its identity
-to the closest source, in the same spirit as Equation 1 of the paper:
+to the closest source, in the same spirit as the paper's pairwise identity:
 
     identity = matching bases / max(length of accession, length of source)
 

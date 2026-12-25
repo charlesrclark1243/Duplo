@@ -1,5 +1,12 @@
 # Threshold tuning aids
 
+The paper set Duplo's edit-distance fraction for the real data, δ = `seq_edit_frac` = 0.175, with
+`similarity_distribution.py` on dilutions-1-1 (Additional file 1: Figure S1) and checked it on nine
+other real datasets (Additional file 2: Table S12). The jobs are `slurm/tuning/check.sh`,
+`figures.sh` and `edit_frac_table.sh` (see `slurm/README.md`). `replot_similarity_paper.py`
+redraws Figure S1 from its `pairs.tsv` with the paper's axis labels, and `plot_edit_frac_panels.py`
+draws the nine datasets' edit-distance fraction histograms (not in the paper).
+
 ## `similarity_distribution.py`
 
 Estimates, from the reads alone, where Duplo's two similarity thresholds should sit:
@@ -9,15 +16,21 @@ Estimates, from the reads alone, where Duplo's two similarity thresholds should 
 
 It draws `--rounds` independent seeded subsamples of `--size` reads, scores every read pair
 in each one exactly as Duplo does, and plots the pooled distributions. The scoring uses the
-same dashing2 call (`--full`, `k=15`, `S=1024`, seed 42) and the same edlib global
-distance divided by the longer read.
+same dashing2 call (`--full`, `k=15`, `S=1024`, seed 42; the `cpp/bin/dashing2` that
+`make -C cpp` builds) and the same edlib global distance divided by the longer read.
 
 ```bash
-conda activate duplo-bench          # has dashing2, edlib and matplotlib
-python3 experiments/tuning/similarity_distribution.py reads.fq.gz \
+conda activate duplo-bench          # has edlib and matplotlib
+python3 tuning/similarity_distribution.py reads.fq.gz \
     --rounds 5 --size 1000 --seed 0 --threads 16 \
     --jaccard 0.10 --edit-frac 0.30 \
     --outdir results/tuning/<sample>
+```
+
+The paper's settings (`slurm/tuning/check.sh`) were `--rounds 5 --size 5000 --seed 0 --jaccard 0.10
+--edit-frac 0.175 --length-tol 0.05 --edit-cap 0.50`, on Duplo's trimmed reads.
+
+```
 ```
 
 Outputs, in `--outdir`:
@@ -45,7 +58,7 @@ for a dip in the counts either finds nothing or finds noise. Two ways to read th
    contains nearly all of the low mode: read it off the histogram, or take a high percentile
    of `edit_frac` among pairs with high Jaccard from `pairs.tsv`.
 2. **The error rate.** Two reads of one molecule, each with error rate *e*, differ by up to
-   about 2*e*. The centre of the low edit-fraction mode is therefore roughly 2*e*, which
+   about 2*e*. The center of the low edit-fraction mode is therefore roughly 2*e*, which
    gives a check against the read accuracy you expect.
 
 The red dashed lines show the values passed as `--jaccard` and `--edit-frac`, so you can see
@@ -76,5 +89,5 @@ where the current setting falls.
   edit distance cannot tell them apart from copies of one fragment. Separating those needs
   end/breakpoint evidence, not sequence identity. Describe the mode as near-identical pairs,
   not as the duplicates.
-- Run it on more than one barcode. A threshold read off a high-titre sample has not been shown
+- Run it on more than one barcode. A threshold read off a high-titer sample has not been shown
   to hold at low input, where the mixture is different.

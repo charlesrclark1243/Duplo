@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runtime and memory of each tool against input size, from runtime_bench.sh's time.tsv files.
+"""Runtime and memory of each tool against input size, from slurm/runtime/bench.sh's time.tsv files.
 
 Two panels: wall time (hours) and peak memory (GB) against the number of input reads (log x,
 linear y). Peak memory is Slurm's MaxRSS of the size's srun step (the summed resident memory of
@@ -9,8 +9,9 @@ and so overstates what a tool needs (76.5 GB against 0.5 GB resident for TELSVir
 /usr/bin/time's max RSS (largest single process) is the fallback when sacct has no row.
 Sizes that failed (exit != 0) are skipped.
 
+Single-ladder design (an earlier layout, sizes 2^7 to 2^21; not in the paper):
   plot_runtime_bench.py --bench results/runtime_bench --tools duplo,telsvirus \
-      --out paper/hpg/figures/runtime_bench
+      --out results/runtime_bench/runtime_bench
 Main-text Figure 6 (nested subsamples, seeds 2026-2028):
   plot_runtime_bench.py --bench results/runtime_bench_nested --nested \
       --tools duplo,telsvirus,picard,samtools,fastdup,pbmarkdup --max-reads 8388608 --out <clone>/figures/runtime_bench
@@ -24,7 +25,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"
-# tool -> (label, colour, marker, linestyle), in legend order; the same encoding as the
+# tool -> (label, color, marker, linestyle), in legend order; the same encoding as the
 # gradient figure (plot_gradient_simple.py): Duplo blue circles, reference-based tools red
 # (Picard squares, SAMtools triangles), TELSVirus green triangles, pbmarkdup yellow diamonds.
 STYLE = {
@@ -41,7 +42,7 @@ UNIT = {"K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}
 
 
 def sacct_maxrss(path):
-    """step name (k07 ... k21) -> MaxRSS in GB, from runtime_bench.sh's sacct.tsv (KiB-style units)."""
+    """step name (k07 ... k21) -> MaxRSS in GB, from bench.sh's sacct.tsv (KiB-style units)."""
     out = {}
     if not os.path.exists(path):
         return out
@@ -55,7 +56,7 @@ def sacct_maxrss(path):
 
 def load(path):
     """Sizes of time.tsv, each replaced by its row in time_rerun.tsv (with sacct_rerun.tsv's
-    MaxRSS) when a size was rerun, e.g. TELSVirus 2^20-2^21 after the 2026-10-17 barcode fix."""
+    MaxRSS) when a size was rerun, e.g. TELSVirus 2^20-2^21 after the fix to its barcode file."""
     d = os.path.dirname(path)
     rows = {}
     for tfile, sfile in (("time.tsv", "sacct.tsv"), ("time_rerun.tsv", "sacct_rerun.tsv")):
@@ -72,7 +73,7 @@ def load(path):
 
 
 def load_nested(root, tool, seeds=("s2026", "s2027", "s2028")):
-    """Nested design (results/runtime_bench_nested, 2026-11-29): s<seed>/g<group>/<tool>/time.tsv per seed.
+    """Nested design (results/runtime_bench_nested; main-text Figure 6): s<seed>/g<group>/<tool>/time.tsv per seed.
     Returns sizes finished on every seed: [(reads, mean h, min h, max h, mean GB, min GB, max GB)]."""
     import glob
     per = {}

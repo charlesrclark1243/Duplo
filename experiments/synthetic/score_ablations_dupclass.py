@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Duplicate and pairwise classification for every variant of one ablation or sensitivity run
-(2026-12-14), so Supplementary Notes S4, S7 and S8 use the paper's metrics.
+"""Duplicate and pairwise classification for every variant of one ablation or sensitivity run,
+so Supplementary Notes S4, S7 and S8 use the paper's metrics.
 
 The ablation runs (Duplo-ablations: ablations_crop0, sensitivity_crop0) were scored with
 score_full_1m.py, whose read-level columns are the older readwise metric. This rescores the same

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Coordinate-based grouping by BOTH fragment ends of the actual alignment.
 
-Reviewer question (2026-10): the oracle (oracle_coord.py, Supplementary Note S4) shows that grouping
+The oracle (oracle_coord.py, Supplementary Note S4) shows that grouping
 by both TRUE fragment ends is far more precise than grouping by the 5' end alone. Would grouping by
 both ends of the ACTUAL alignment, which needs no new tool, do as well? Three groupings of the primary
 alignments in one BAM, each scored on on-target reads exactly as the benchmark scores the
@@ -12,11 +12,11 @@ coordinate-based tools (score_full_1m.read_level / pair_level):
   both_exact reference, strand, and both clipping-adjusted ends
   both_w5    reference and strand, with both ends within 5 bp, grouped greedily as the serum
              fragment-end classes are (read_metrics.distinct_ends)
-  both_w5_anystrand  the same without the strand (added 2026-10-14 for the mixed-strand test)
+  both_w5_anystrand  the same without the strand (for the mixed-strand test)
 
 Unaligned reads, and reads outside any group, are kept as themselves. Appends one row per grouping to
---tsv, with duplicate classification (score_full_1m.dup_class_level, dup_* columns, added 2026-12-01);
-a --tsv written before then lacks those columns and is not appended to.
+--tsv, with duplicate classification (score_full_1m.dup_class_level, dup_* columns);
+a --tsv written before those columns were added lacks those columns and is not appended to.
 
   both_ends_coord.py --truth acc090/truth.tsv --bam acc090.sorted.bam --label "s2026 acc090 complete" --tsv out.tsv
 """

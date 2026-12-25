@@ -33,7 +33,7 @@ rule all:
 include: "rules/concat_parts.smk"
 include: "rules/trim_reads.smk"
 include: "rules/deduplicate.smk"
-# Must follow deduplicate.smk: it uses CPP_BIN_DIR, MAX_BIN_SIZE, K_REPS, CLUSTER_THREADS,
+# Must follow deduplicate.smk: it uses CPP_BIN_DIR, ENDPOINT_MAX_BIN_SIZE, K_REPS, CLUSTER_THREADS,
 # anchor_jobs, ... which are defined there.
 include: "rules/anchor_split.smk"
 

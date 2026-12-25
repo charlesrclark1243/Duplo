@@ -23,7 +23,7 @@ std::vector<BarcodeMatch> ReadTrimmer::find_barcodes(const std::string& sequence
             match.end = pos + barcode.size();
             match.location = classify_match(match.start, sequence.size());
             matches.push_back(match);
-            pos += barcode.size();  // Non-overlapping matches (matches Python re.finditer)
+            pos += barcode.size();  // Non-overlapping matches
         }
     }
 

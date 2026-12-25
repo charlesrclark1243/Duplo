@@ -3,7 +3,7 @@
 
 Size-matched random subsamples (slurm/haplotypes/make_subsamples.sh): each subsample has exactly as
 many reads as Duplo's deduplicated output for the same barcode, so the two arms differ only in WHICH
-reads are kept. Also draws the runtime benchmark's subsamples (slurm/runtime/prep.sh). Reads are written in their original order. seqtk is not installed and `seqkit sample -n`
+reads are kept. Reads are written in their original order. seqtk is not installed and `seqkit sample -n`
 draws by proportion (approximate count), hence this script.
 
   subsample_reads.py --in trimmed.fastq.gz --n 295356 --seed 1 --out sub.fastq.gz

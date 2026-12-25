@@ -9,7 +9,7 @@ classed as
                sequence survives only inside another molecule's consensus.
 Family size f = the parent's reads in the truth table (PCR copies x sampling). For each parent,
 its nearest MORE ABUNDANT neighbor is the parent with the highest pairwise ANI among those with a
-larger family (uint8 parent-ANI matrix, Equation 1 identity), so absorption can be tabulated by
+larger family (uint8 parent-ANI matrix, the paper's pairwise identity), so absorption can be tabulated by
 how similar and how much more abundant that neighbor is. For absorbed parents the parent that
 absorbed it (the majority of the cluster holding most of its reads) and their ANI are recorded too.
 

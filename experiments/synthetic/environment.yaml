@@ -44,8 +44,7 @@ dependencies:
   # tool and depends on pandas, which is already pulled in below for scoring.
 
   # --- shared with the titration experiment ---
-  # experiments/titrations/run_titrations.sh is routinely run from this env rather than from
-  # duplo-titrations, and its optional --host-organism path calls get_ref.py, which scrapes the
+  # experiments/titrations/run_titrations.sh runs in this env, and its optional --host-organism path calls get_ref.py, which scrapes the
   # RefSeq FTP listing. Without bs4 that fails after the run has already started. requests is
   # pulled in transitively today; declare it so a future solve cannot drop it.
   - requests          # get_ref.py

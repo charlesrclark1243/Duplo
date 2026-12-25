@@ -7,12 +7,12 @@
 #SBATCH --time=04:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Supplementary Table S12: edit fraction between pairs of reads in nine real datasets (four serum dilution
+# Supplementary Table S12: edit-distance fraction between pairs of reads in nine real datasets (four serum dilution
 # points, five oral fluid datasets), with the delta = 0.175 tuning settings of check.sh (5 rounds x 5,000
-# reads, seed 0, Jaccard 0.10, edit fraction 0.175, length tolerance 0.05, edit cap 0.50).
+# reads, seed 0, Jaccard 0.10, edit-distance fraction 0.175, length tolerance 0.05, edit cap 0.50).
 # make_supplement_tables.py (table_edit_frac) reads <OUT>/<name>/pairs.tsv. This is the command of job
-# 55288985 (2026-12-11), which regenerated the pairs.tsv files deleted from results/tuning/; written down
-# as a script 2026-12-18. OUT defaults to that job's output folder.
+# 55288985, which regenerated the pairs.tsv files deleted from results/tuning/. OUT defaults to that
+# job's output folder.
 #   sbatch slurm/tuning/edit_frac_table.sh            # OUT=results/tuning_rerun_2026-12-11
 #   OUT=<dir> sbatch slurm/tuning/edit_frac_table.sh   # elsewhere, e.g. to check reproducibility
 set -uo pipefail

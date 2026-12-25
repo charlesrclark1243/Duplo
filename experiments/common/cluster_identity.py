@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Within-cluster identity of each method's duplicate groups (advisor, 2026-11-03: "if you calculate the
-average ANI over the clusters, do we win at all?"). For every group of two or more reads that a method
+"""Within-cluster identity of each method's duplicate groups. For every group of two or more reads that a method
 calls copies of one molecule, the identity of its member pairs is computed with edlib, and averaged per
 group; groups are then averaged per method. Higher means the group's reads are more alike, i.e. more
 plausibly copies of one molecule. No ground truth is needed, so it runs on real data.
@@ -12,7 +11,7 @@ Groups:
             experiments/synthetic/score_full_1m.py reconstructs them from the sorted BAM)
 Identity of a pair (both on the same strand: a read whose group mate aligned to the other strand is
 compared reverse-complemented, the better of the two orientations kept):
-  eq1       the paper's Equation 1: 1 - edit distance / longer length, global alignment (edlib NW): a
+  eq1       the paper's pairwise identity: 1 - edit distance / longer length, global alignment (edlib NW): a
             length difference counts against it
   ani       the shorter read aligned within the longer (edlib HW): 1 - edit distance / shorter length, an
             identity over the aligned region only, as average nucleotide identity is
@@ -25,7 +24,7 @@ checked against its flags: a coordinate group that is one of Picard's sets has e
 not flag, and the groups failing that are counted and printed.
 Scope: all of each method's groups, and only the groups whose reads all have a primary alignment in the
 Picard BAM (the reads both methods could group). Every group is scored (--max-groups 0; a cap would weight
-samples equally rather than by their groups, user, 2026-11-03). A group's identity is the mean over all its
+samples equally rather than by their groups). A group's identity is the mean over all its
 pairs when it has at most --max-pairs of them (every group of up to 10 reads at the default 45), otherwise
 over --max-pairs distinct pairs drawn at random (seeded), which estimates the same mean without bias.
 Means are reported per group (each group once) and per read (each group weighted by its size).

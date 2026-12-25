@@ -2,7 +2,7 @@
 #
 # Every tool with a meaningful threshold runs at three settings; results are reported as the
 # moderate value with the loose..strict range. The SAME values apply at every read accuracy. None
-# was chosen by optimising against the benchmark data: moderate is each tool's default (or a
+# was chosen by optimizing against the benchmark data: moderate is each tool's default (or a
 # conventional value) and loose/strict are even steps either side of it.
 #
 #   length_tol              Duplo: fractional read-length bin width

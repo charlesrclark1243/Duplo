@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Merge the extended parent-similarity gradient (floors 0.765-0.936, gradient_ext_s2026.sh) with
+"""Merge the extended similarity subsets (band floors 0.765-0.936, slurm/synthetic/gradient_ext.sh) with
 the original gradient (floors 0.289-0.731) into new combined score files. The originals are read
-only. The extended grid reproduces every original cell exactly (checked by gradient_ext_s2026.sh),
+only. The extended grid reproduces every original cell exactly (checked by gradient_ext.sh),
 and the two sets of floors do not overlap, so the rows are simply concatenated.
 
 Writes, in --out:
   gradient_scores_{loose,moderate,strict}.tsv           original + extension
-  gradient_scores_moderate_with_srcremoved.tsv          as gradient_srcremoved_s2026.sh builds it:
+  gradient_scores_moderate_with_srcremoved.tsv          as slurm/synthetic/gradient_srcremoved.sh builds it:
       the moderate rows plus the coordinate-based tools aligned to the sources-removed panel,
       renamed "<tool> (sources removed)"
 

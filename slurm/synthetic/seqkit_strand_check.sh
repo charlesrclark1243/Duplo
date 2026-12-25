@@ -12,13 +12,12 @@
 # against both strands (-P/--only-positive-strand restricts it to the forward strand). This checks
 # that the strand setting changes nothing on these reads: for each of the nine enrich-viral datasets
 # it runs "seqkit rmdup -s" and "seqkit rmdup -s -P" on the same input the benchmark used -- the
-# IUPAC->N normalised copy made by bl_normalise in experiments/synthetic/run_full_1m.sh -- and
+# IUPAC->N normalized copy made by bl_normalise in experiments/synthetic/run_full_1m.sh -- and
 # compares the duplicate counts and the duplicate read sets themselves.
 # Reverse-complement matching finding no additional duplicates is expected: RAmpSim emits reads in a
 # consistent orientation. The original measurement was made by hand on a 50,000-read subsample
 # (4,391 duplicates either way), recorded in the comment above bl_seqkit in run_full_1m.sh; this
 # script repeats it on the full datasets.
-# Written 2026-12-18.
 # Output: ${OUT:-results/review_checks/seqkit_strand_check}/{seqkit_strand_check.tsv,<ds>_<acc>_*.txt}
 #   sbatch slurm/synthetic/seqkit_strand_check.sh
 #   SEEDS=s2026 ACCS=acc095 sbatch slurm/synthetic/seqkit_strand_check.sh   # one dataset
@@ -40,7 +39,7 @@ for s in ${SEEDS:-s2026 s2027 s2028}; do
     for acc in ${ACCS:-acc090 acc095 acc099}; do
         IN=$DS/$acc/dedup.fq.gz
         [ -s "$IN" ] || { log "SKIP $s $acc: no $IN"; continue; }
-        # the same IUPAC->N normalisation every baseline received (bl_normalise)
+        # the same IUPAC->N normalization every baseline received (bl_normalise)
         FQ=$W/${s}_${acc}_norm.fastq
         zcat "$IN" | awk 'NR%4==2 { gsub(/[^ACGTNacgtn]/, "N") } { print }' > "$FQ" \
             || { log "FAILED to normalise $s $acc"; continue; }

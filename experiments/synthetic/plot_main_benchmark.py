@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Main benchmark figure: on-target F1 of Duplo against the coordinate-based tools with a complete
+"""Main benchmark figure (main-text Figure 2, with --dot): on-target F1 of Duplo against the coordinate-based tools with a complete
 reference and with the source sequences removed, plus TELSVirus and the best remaining reference-free
-tool (pbmarkdup). Rows = read level and pair level; columns = held-out libraries; bars grouped by
-sequencing accuracy.
+tool (pbmarkdup). Rows = duplicate classification and pairwise classification (the 'read' and 'pair'
+rows of the data table); columns = held-out datasets; bars grouped by sequencing accuracy.
 
 Usage: plot_main_benchmark.py [--data results/heldout/main_benchmark_ontarget_f1_dupclass.tsv] [--out prefix]
-Main-text Figure 2 (2026-12-02, duplicate classification): plot_main_benchmark.py --dot --out <clone>/figures/main_benchmark
+Main-text Figure 2: plot_main_benchmark.py --dot --out <clone>/figures/main_benchmark
                               [--both-ends results/both_ends_coord/both_ends.tsv]
 The data table is built by build_main_benchmark_table.py.
 --both-ends adds Picard MarkDuplicates grouping by both alignment ends (flow mode, exact ends; the
-both_exact grouping of both_ends_coord.py, whose marks equal Picard's flow-mode flags, Supplementary Table
-S25) with the complete reference and with the source sequences removed. Not the paper figure (user,
-2026-10-28: to show a coworker the exact-ends variant on the main benchmark).
+both_exact grouping of both_ends_coord.py, whose marks equal Picard's flow-mode flags, Supplementary Note
+S4) with the complete reference and with the source sequences removed. Not in the paper figure.
 Writes <prefix>.pdf and <prefix>.png.
 """
 import argparse, csv, os
@@ -24,12 +23,12 @@ ACCS = ["acc090", "acc095", "acc099"]
 ACCLAB = ["90%", "95%", "99%"]
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 BLUE, ORANGE, AQUA, YELLOW = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
-# Drawn at print width (7 in) so text prints at about 7.5-8 pt (2026-10-13).
+# Drawn at print width (7 in) so text prints at about 7.5-8 pt.
 # method -> (label, facecolor, hatch, edgecolor), in bar order
-# Each coordinate-based tool is drawn separately (2026-11-17); solid = complete reference, hatched =
+# Each coordinate-based tool is drawn separately; solid = complete reference, hatched =
 # source genomes removed. Coord_full / Coord_removed are Picard MarkDuplicates.
 ORANGE2, ORANGE3 = "#6250d6", "#008300"   # SAMtools = categorical slot 7 (violet), FastDup = slot 6 (green)
-METHODS = [   # colours as in Supplementary Figure S2 (plot_gradient_simple.py)
+METHODS = [   # colors as in Supplementary Figure S2 (plot_gradient_simple.py's palette)
     ("Duplo",            "Duplo (no reference)",                          BLUE,      None,   "white"),
     ("Coord_full",       "Picard MarkDuplicates, complete reference",     "#e34948", None,   "white"),
     ("SAMtools_full",    "SAMtools markdup, complete reference",          "#e87ba4", None,   "white"),
@@ -45,7 +44,7 @@ BOTH_ENDS = [
     ("Both_removed", "Picard, both ends, source genomes removed",    "#e6dcf5", "\\\\\\\\", "#7b4fc9"),
 ]
 ROWS = [("read", "Duplicate classification $F_1$-score"),
-        ("pair", "Pairwise classification $F_1$-score")]   # terms of the main-text Results overview (2026-12-02)
+        ("pair", "Pairwise classification $F_1$-score")]   # terms of the main-text Results overview
 
 
 def load(path):
@@ -76,8 +75,8 @@ def main():
                                                    "main_benchmark_ontarget_f1_dupclass.tsv"))  # crop-0 Duplo/TELSVirus rows: the values of Figure 2 and Supplementary Tables S1-S3
     ap.add_argument("--out", default="main_benchmark")
     ap.add_argument("--both-ends", help="both_ends.tsv: add Picard grouping by both ends")
-    ap.add_argument("--dot", action="store_true", help="dot/dumbbell layout matching Supplementary Figure S2")
-    ap.add_argument("--bar", action="store_true", help="bar layout matching Supplementary Figure S2")
+    ap.add_argument("--dot", action="store_true", help="dot/dumbbell layout of Figure 2")
+    ap.add_argument("--bar", action="store_true", help="bar layout (not in the paper)")
     args = ap.parse_args()
     if args.dot:
         return main_dot(args)
@@ -146,11 +145,11 @@ def main():
         print("wrote", f"{args.out}.{ext}")
 
 
-# --dot (2026-11-17, dataviz-skill version, matching Supplementary Figure S2): a dot plot instead of 9-bar groups.
+# --dot (main-text Figure 2, matching Supplementary Figure S2): a dot plot instead of 9-bar groups.
 # Same four validated hues (blue / red / aqua / yellow, all-pairs) and marker shapes as Supplementary Figure S2. Each
 # coordinate-based tool is a dumbbell: filled marker = complete reference, open marker = source genomes
 # removed, joined by a thin line, so the drop when the source genomes are removed is the visible change.
-DOT_TOOLS = [  # key complete, key removed (or None), label, colour, marker
+DOT_TOOLS = [  # key complete, key removed (or None), label, color, marker
     ("Duplo", None, "Duplo", "#2a78d6", "o"),
     ("Coord_full", "Coord_removed", "MarkDuplicates", "#e34948", "s"),
     ("SAMtools_full", "SAMtools_removed", "markdup", "#e34948", "^"),
@@ -204,7 +203,7 @@ def main_dot(args):
                 ax.text(0.5, 1.02, f"{min(u):.0f}–{max(u):.0f}% of viral reads unaligned\nwith the reduced viral database",
                         transform=ax.transAxes, ha="center", va="bottom", fontsize=6.5, color=INK2, linespacing=1.1)
             if ri == 1:
-                pass  # the tick labels name the datasets (no "accuracy", paper rule R13)
+                pass  # the tick labels name the datasets (the paper does not call them "accuracy")
             if ci == 0:
                 ax.set_ylabel({"read": "Duplicate\nclassification\n$F_1$-score", "pair": "Pairwise\nclassification\n$F_1$-score"}[level])
     from matplotlib.lines import Line2D
@@ -215,8 +214,8 @@ def main_dot(args):
            Line2D([], [], ls="none", marker="s", ms=ms - 0.5, markerfacecolor="white", markeredgecolor="#8a8984",
                   markeredgewidth=1.2, label="Reduced viral database")]
     nt = len(DOT_TOOLS)
-    # Legend as a row below the panels (2026-11-24): the tool section in columns of two symbols, a gap, then
-    # the reference section; the two sections are centred together under the panels.
+    # Legend as a row below the panels: the tool section in columns of two symbols, a gap, then
+    # the reference section; the two sections are centered together under the panels.
     fig.set_size_inches(7.0, 3.85)
     fig.tight_layout(rect=(0, 0.15, 1, 1), h_pad=2.2)   # room between the rows' y-labels (bottom-row tick names only)
     kw = dict(frameon=False, fontsize=7, handletextpad=0.4, labelspacing=0.6, columnspacing=1.4,
@@ -240,11 +239,11 @@ def main_dot(args):
         print("wrote", f"{args.out}.{ext}")
 
 
-# --bar (2026-11-17, dataviz-skill version of the bar chart, matching Supplementary Figure S2): same four hues;
+# --bar (bar chart, matching Supplementary Figure S2; not in the paper): same four hues;
 # each coordinate-based tool is a pair of adjacent bars, solid = complete reference, light tint of the same
 # red = source genomes removed; a marker on each red bar (Supplementary Figure S2's shapes) tells the three tools apart.
-# Marks: narrow bars, a surface gap between neighbours (no borders), rounded data end, square baseline.
-BAR_SERIES = [  # key, colour, marker on top (None = no marker), legend label (None = not listed)
+# Marks: narrow bars, a surface gap between neighbors (no borders), rounded data end, square baseline.
+BAR_SERIES = [  # key, color, marker on top (None = no marker), legend label (None = not listed)
     ("Duplo", "#2a78d6", None, "Duplo"),
     ("Coord_full", "#e34948", "s", "Picard MarkDuplicates"), ("Coord_removed", "#f5b3b2", "s", None),
     ("SAMtools_full", "#e34948", "^", "SAMtools markdup"), ("SAMtools_removed", "#f5b3b2", "^", None),

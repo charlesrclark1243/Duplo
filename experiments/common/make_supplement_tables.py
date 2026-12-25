@@ -19,7 +19,7 @@ missing is left as it was and reported, so a partial rerun cannot blank a table.
     python3 experiments/common/make_supplement_tables.py --only table-s11   # one block
     python3 experiments/common/make_supplement_tables.py --only none        # only re-export the XLSX
 
-Blocks (2026-12-18; every block is in the paper) and their sources (D = this repository's results/):
+Blocks (every block is in the paper) and their sources (D = this repository's results/):
   table-s2b/s3b/s4b  Tables S1-S3, enrich-viral-1/2/3: D/heldout/s*/crop0/full_1m (Duplo, TELSVirus at
                      crop length 0), full_1m/*/SCORES.tsv (other methods), dupclass/SCORES_dupclass_{complete,
                      reduced}.tsv (duplicate classification, complete and reduced viral database),
@@ -62,11 +62,11 @@ TEX = os.path.join(PAPER, "additional-file-2.tex")
 WORKBOOK_TITLE = "Additional file 2: Supplementary Tables S1–S12 for “Duplo: Reference-Free Deduplication for Long Reads”"
 LIBS = [("s2026", 1), ("s2027", 2), ("s2028", 3)]
 ACCS = ["acc090", "acc095", "acc099"]
-ACC_HDR = r"0.9 & 0.95 & 0.99"   # dataset suffixes (enrich-viral-N-0.9 ...); no "accuracy" (R13, 2026-12-03)
+ACC_HDR = r"0.9 & 0.95 & 0.99"   # dataset suffixes (enrich-viral-N-0.9 ...); the paper does not call them "accuracy"
 ACC_LABEL = {"acc090": "0.9", "acc095": "0.95", "acc099": "0.99"}
 NAMES = {  # SCORES method -> label, in table order
     "Duplo": r"\textbf{\ours}", "TLS-BLAT": "TELSVirus",
-    "picard": "MarkDuplicates", "samtools": "markdup", "FastDup": "FastDup",   # R9 (2026-12-03): short names
+    "picard": "MarkDuplicates", "samtools": "markdup", "FastDup": "FastDup",   # the short names the paper uses
     "pbmarkdup": r"pbmarkdup", "FASTX": "FASTX Collapser", "CD-HIT-DUP": "CD-HIT-DUP",
     "seqkit": r"seqkit rmdup", "Clumpify": "Clumpify", "Dedupe": "Dedupe", "TrieDedup": "TrieDedup",
     "dupaway": "Fastq-dupaway",
@@ -108,7 +108,7 @@ def crop0_paths(lib, setting):
 
 
 def dupclass(s, path):
-    """Duplicate classification (2026-12-01) in place of the retain-one duplicate removal metric: the read_P/R/F1
+    """Duplicate classification in place of the retain-one duplicate removal metric: the read_P/R/F1
     columns of every method get its dup_P/R/F1 from a score_dup_class.py file (same groups, so pair_* equal the
     published values). A method without groups there gets NA (Clumpify: see clumpify())."""
     d = read_scores(path).set_index(["accuracy", "scope", "method"])
@@ -121,7 +121,7 @@ def dupclass(s, path):
 
 def clumpify(s, lib, setting):
     """Clumpify's duplicate and pairwise classification, from the groups it prints with printduplicates=t
-    (slurm/synthetic/clumpify_groups.sh, 2026-12-07); the full_1m scores have none for it."""
+    (slurm/synthetic/clumpify_groups.sh); the full_1m scores have none for it."""
     d = read_scores(f"{D}/results/clumpify_groups/SCORES.tsv")
     d = d[(d.dataset == f"forward_{lib}") & (d.setting == setting)].set_index(["accuracy", "scope"])
     s = s.copy()
@@ -133,7 +133,7 @@ def clumpify(s, lib, setting):
 
 
 def dedupe(s, lib, setting):
-    """BBTools Dedupe (dedupe.sh) at its defaults (slurm/synthetic/dedupe_bench.sh, 2026-12-10), groups from
+    """Dedupe (BBTools dedupe.sh) at its defaults (slurm/synthetic/dedupe_bench.sh), groups from
     mergenames=t; only the default setting is reported. Appends its rows (the full_1m scores have none)."""
     if setting != "moderate":
         return s
@@ -151,7 +151,7 @@ def scores(lib, setting):
     if setting == "moderate":
         h = read_scores(f"{D}/results/heldout/{lib}/markdup_hostref/SCORES_hostref.tsv")
         s = pd.concat([s[~s.method.isin(COORD)], h])
-        # Tables S1-S3: duplicate classification (slurm/synthetic/score_dup_class.sh, 2026-12-01)
+        # Tables S1-S3: duplicate classification (slurm/synthetic/score_dup_class.sh)
         s = dupclass(s, f"{D}/results/heldout/{lib}/dupclass/SCORES_dupclass_complete.tsv")
         s = clumpify(s.reset_index(drop=True), lib, setting)
         s = dedupe(s, lib, setting)
@@ -204,7 +204,7 @@ REDUCED_LABEL = {m: NAMES[m] + ", reduced viral database" for m in COORD}
 
 def reduced(lib):
     """MarkDuplicates, markdup, and FastDup on the viral database without the dataset's source genomes
-    (score_dup_class.sh, 2026-12-01: SCORES_dupclass_reduced.tsv), in the read_* / pair_* columns."""
+    (score_dup_class.sh: SCORES_dupclass_reduced.tsv), in the read_* / pair_* columns."""
     d = read_scores(f"{D}/results/heldout/{lib}/dupclass/SCORES_dupclass_reduced.tsv")
     return d.rename(columns={f"dup_{c}": f"read_{c}" for c in ("P", "R", "F1")})
 
@@ -237,7 +237,7 @@ REP = {"apr03": 1, "apr07": 2, "apr15": 3}
 
 
 def dname(rep, bc):
-    """Serum dataset name dilutions-R-D (2026-12-05): R = replicate 1-3, D = dilution 1 (bc01) to 9 (bc09)."""
+    """Serum dataset name dilutions-R-D: R = replicate 1-3, D = dilution 1 (bc01) to 9 (bc09)."""
     return f"dilutions-{REP.get(rep, rep)}-{int(str(bc)[2:])}"
 
 
@@ -292,7 +292,7 @@ def table_consensus_sizes():
 # --------------------------------------------------------------------------- Tables S6-S7 (blocks table-s16, s17)
 def table_serum_reads():
     """Reads aligned to MN073106.1 before and after each tool (slurm/serum/read_metrics.sh)."""
-    # FastDup (added 2026-12-02) is counted in its own file by slurm/serum/read_metrics.sh (fastdup case)
+    # FastDup is counted in its own file by slurm/serum/read_metrics.sh (fastdup case)
     rm = pd.concat([pd.read_csv(f"{D}/results/read_metrics_split/read_metrics.tsv", sep="\t"),
                     pd.read_csv(f"{D}/results/read_metrics_fastdup/read_metrics.tsv", sep="\t")])
     arms = [("duplo", r"\ours"), ("picard", "MarkDuplicates"), ("samtools", "markdup"), ("fastdup", "FastDup"),
@@ -316,8 +316,8 @@ def table_serum_reads():
 
 
 def table_consensus_real():
-    """Each consensus against its own cluster's reads on MN073106.1, identity by the paper's
-    Equation 2 (consensus_vs_members_ed.py)."""
+    """Each consensus against its own cluster's reads on MN073106.1, identity one minus the
+    edit distance divided by the query length, as in Supplementary Note S5 (consensus_vs_members_ed.py)."""
     import glob
     R = f"{D}/results/consensus_vs_members_ed"
     files = glob.glob(f"{R}/*_per_cluster.tsv")
@@ -345,8 +345,8 @@ def table_consensus_real():
 
 def table_quality_filter():
     """Serum depth and genome coverage with samtools mpileup's base-quality filter at its default
-    (min-BQ 13, as in Table S4 and main-text Figure 3) and off (min-BQ 0), from serum_quality_filter.sh
-    (2026-10-17). Duplo against Picard MarkDuplicates at every dilution point."""
+    (min-BQ 13, as in Table S4 and main-text Figure 3) and off (min-BQ 0), from slurm/serum/quality_filter.sh.
+    Duplo against Picard MarkDuplicates at every dilution point."""
     t = pd.read_csv(f"{D}/results/experiments/titrations/quality_filter/quality_filter.tsv", sep="\t")
     reps = (("apr03", "1"), ("apr07", "2"), ("apr15", "3"))
     rows = [r"\toprule",
@@ -371,16 +371,16 @@ def table_quality_filter():
 
 
 def table_detection_support():
-    """Oral-fluid detections kept under stricter detection criteria (detection_support.py, job
-    oral_detection_support, 2026-10-14). Duplo is shown as [NEW] until its oral run is scored."""
-    # Viruses as NCBI species (ncbi_species_map.py, 2026-10-27; N. Noyes): the same scripts with
-    # --strain-db results/experiments/oral/species_map/strain_db.species.tsv. The name-level run of
-    # 2026-10-14 is kept in results/experiments/oral/detection_support/.
+    """Oral-fluid detections kept under stricter detection criteria (detection_support.py, run by
+    slurm/oral/species.sh). A tool missing from the input table is shown as [NEW]."""
+    # Viruses as NCBI species (ncbi_species_map.py): the same scripts with
+    # --strain-db results/experiments/oral/species_map/strain_db.species.tsv. The run that counts the
+    # TELSVirus table's virus names instead writes results/experiments/oral/detection_support/.
     t = pd.read_csv(f"{D}/results/experiments/oral/species/detection_support/detection_support.tsv", sep="\t")
     crit = [("reads>=1", r"At least 1 read (main-text Table~2)"), ("reads>=5", "At least 5 reads"),
             ("reads>=10", "At least 10 reads"), ("reads>=50", "At least 50 reads"),
             ("cov>20%", r"An accession over 20\% covered"), ("cov>80%", r"An accession over 80\% covered")]
-    tools = [("duplo", r"\ours"), ("picard", "MarkDuplicates"), ("samtools", "markdup"), ("fastdup", "FastDup")]   # FastDup added 2026-12-05 (fork, all 144 datasets)
+    tools = [("duplo", r"\ours"), ("picard", "MarkDuplicates"), ("samtools", "markdup"), ("fastdup", "FastDup")]   # FastDup: the fork, all 144 datasets
     rows = [r"\toprule",
             r"& & \multicolumn{4}{c}{\textbf{Detections kept (\%)}} \\",
             r"\cmidrule(lr){3-6}",
@@ -401,8 +401,7 @@ def table_detection_support():
 
 
 def table_mixed_strands():
-    """Reads from both strands on all three held-out virus sets (rebuilt 2026-12-03 for the main-text Results on simulated data,
-    comment C006): enrich-viral-1..3 as simulated (every read on the forward strand of its fragment) and
+    """Reads from both strands on all three held-out datasets: enrich-viral-1..3 as simulated (every read on the forward strand of its fragment) and
     enrich-viral-4..6, the same datasets with half of their reads reverse-complemented (mix_strands.py;
     crop0_mixed_strands.sh for seed 2026, mixed_strands_seed.sh for 2027 and 2028). Viral reads, default
     setting, reference-based methods with the complete viral database; duplicate and pairwise classification
@@ -452,7 +451,7 @@ def table_mixed_strands():
             rows.append(r"\midrule")
     rows.append(r"\bottomrule")
     top = "\\begin{tabular}{l *{12}{c}}\n" + "\n".join(rows) + "\n\\end{tabular}"
-    # Lower panel (2026-12-07): the other reference-free methods (mixed_strands_exact.sh; Clumpify from
+    # Lower panel: the other reference-free methods (mixed_strands_exact.sh; Clumpify from
     # clumpify_groups.sh), so that every method is reported on all 18 datasets.
     other = [("FASTX", r"\shortstack{FASTX\\Collapser}"), ("CD-HIT-DUP", r"\shortstack{CD-HIT-\\DUP}"),
              ("seqkit", r"\shortstack{seqkit\\rmdup}"), ("Clumpify", "Clumpify"), ("Dedupe", "Dedupe"),
@@ -506,10 +505,10 @@ def _edit_frac_name(run):
 
 
 def table_edit_frac():
-    """Edit fraction between pairs of reads in the nine datasets of slurm/tuning/check.sh (formerly
-    Supplementary Figure S2): pairs.tsv of tuning/similarity_distribution.py with the delta = 0.175 tuning
-    settings, regenerated 2026-12-11 (job 55288985) into results/tuning_rerun_2026-12-11/ because the
-    original pairs.tsv files were deleted; their summary.txt files in results/tuning/ are the check."""
+    """Edit-distance fraction between pairs of reads in the nine datasets of slurm/tuning/check.sh: pairs.tsv
+    of tuning/similarity_distribution.py with the delta = 0.175 tuning settings, regenerated by
+    slurm/tuning/edit_frac_table.sh into results/tuning_rerun_2026-12-11/ because the original pairs.tsv
+    files were deleted; their summary.txt files in results/tuning/ are the check."""
     base = f"{D}/results/tuning_rerun_2026-12-11"
     edges = np.round(np.arange(0, 0.5001, 0.025), 3)
     qs = [1, 5, 10, 25, 50]
@@ -728,7 +727,7 @@ BLOCKS = {
     "table-s28": table_detection_support,
     "table-s29": table_mixed_strands,
     "table-s30": table_quality_filter,
-    "table-edit-frac": table_edit_frac,   # Table S12 (formerly Supplementary Figure S2)
+    "table-edit-frac": table_edit_frac,   # Table S12
 }
 
 

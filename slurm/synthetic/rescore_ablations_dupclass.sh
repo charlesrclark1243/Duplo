@@ -7,7 +7,7 @@
 #SBATCH --time=02:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Duplicate and pairwise classification for the crop-0 ablation and sensitivity runs (2026-12-14), the
+# Duplicate and pairwise classification for the crop-0 ablation and sensitivity runs, the
 # metrics of the paper, in place of the readwise columns they were first scored with. Nothing is rerun;
 # score_ablations_dupclass.py rescores each run's <variant>/<acc>_clusters.json. Runs are read from the
 # ablations worktree ($ABL_RESULTS, default ../Duplo-ablations/results); output, one TSV per run:

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Nearest-neighbor identity of each parent-similarity gradient subsample.
+"""Nearest-neighbor identity of each similarity subset (Supplementary Note S2).
 
-The gradient axis is each subsample's mean pairwise parent identity. A reviewer may want the
-closest relative of each parent instead, since a mixture can hold a few near-identical strains
+The x axis of Supplementary Figure S2 is each subset's mean pairwise parent identity. The
+closest relative of each parent is also of interest, since a mixture can hold a few near-identical strains
 inside a set that is diverse on average. For every subsample (selected_founders.txt) this reports
 the mean pairwise identity (as on the axis), and the mean, median, and minimum over parents of
 each parent's highest identity to any other parent of the subsample, plus the share of parents

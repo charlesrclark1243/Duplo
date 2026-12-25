@@ -35,7 +35,7 @@ IDS = os.environ.get("ANI_IDS", f"{_DEFAULT_DATA}/founder_ani_matrix.tsv.ids")
 def ani_moments(M, ids, ftype, chunk=512):
     """Mean and SD of pairwise parent ANI over every pair of TELSEQ (on-target) founders.
 
-    Computed exactly from the uint8 matrix rather than hard-coded, so the grid is centred on the
+    Computed exactly from the uint8 matrix rather than hard-coded, so the grid is centered on the
     library actually loaded -- RAmpSim is unseeded, so each regenerated library differs slightly.
     TELSEQ only, as before: background (host) fragments are not what the gradient is about. The
     matrix is symmetric, so the mean over ordered off-diagonal pairs equals the mean over
@@ -143,7 +143,7 @@ def main():
           f"sd={std:.4f}", file=sys.stderr)
     print(f"band {args.band}; nback {args.nback}; grid={GRID}", file=sys.stderr)
     os.makedirs(OUT, exist_ok=True)
-    # Record what centred the grid, next to grid.tsv, so a cell label can be traced to it.
+    # Record what centered the grid, next to grid.tsv, so a cell label can be traced to it.
     with open(os.path.join(OUT, "ani_moments.tsv"), "w") as fh:
         fh.write("matrix\tn_telseq\tmean\tsd\tgrid\n")
         fh.write(f"{os.path.abspath(U8)}\t{n_tel}\t{mean:.6f}\t{std:.6f}\t"

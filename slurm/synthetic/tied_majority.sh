@@ -7,9 +7,9 @@
 #SBATCH --time=12:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Parents represented only through a tied majority (Results; Methods): a parent counts as represented
+# Parents represented only through a tied majority (Supplementary Methods, Merge diagnostics): a parent counts as represented
 # when it is the majority parent of at least one output sequence, ties included; this counts those
-# represented only through a tie (Supplementary Methods, Merge diagnostics). Duplo's clusters and the
+# represented only through a tie. Duplo's clusters and the
 # reference-based grouping on the three held-out libraries at every accuracy (the crop-0 runs of
 # crop0_full1m.sh at the default setting, the alignments of hostref_full.sh, viral parents), with
 # experiments/synthetic/tied_majority.py. Output: results/review_checks/tied_majority.tsv (rewritten).

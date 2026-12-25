@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Score Picard MarkDuplicates run with its both-ends rule for single-end reads (reviewer, 2026-10-26:
-Picard can use the 3' end of unpaired reads, so "no tested tool groups single-end reads by both
-ends" holds only for the defaults we ran).
+"""Score Picard MarkDuplicates run with its both-ends rule for single-end reads
+(Supplementary Note S4, Grouping by both alignment ends): Picard can use the 3' end of unpaired reads,
+but only outside its defaults.
 
 Picard 3.5.0 uses the end of a single-end read only in flow mode (FLOW_MODE=true
 FLOW_USE_END_IN_UNPAIRED_READS=true), with FLOW_UNPAIRED_START_UNCERTAINTY and
@@ -11,7 +11,7 @@ Picard writes its duplicate-set tags (DS/DI) only for read pairs, so its groups 
 and only read-level scores are available from its flags. To carry over the pair-level scores of
 Supplementary Note S4, this also compares the reads Picard flagged with the reads
 both_ends_coord.py marks on the same input alignment: exact ends against both_exact, and 5 bp
-against both_w5. On a test alignment (2026-10-26), default Picard flagged exactly the reads of the
+against both_w5. On a test alignment, default Picard flagged exactly the reads of the
 5' key, exact-ends flow mode exactly those of both_exact, and the 5 bp variant 0.90 of both_w5's
 by Jaccard index, since Picard groups within the tolerance differently.
 

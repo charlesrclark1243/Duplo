@@ -11,8 +11,8 @@
 # most concentrated dilution (bc01) are aligned to MN073106.1 (minimap2 -ax map-ont, primary alignments);
 # a consensus of its strain is built with samtools consensus (defaults) from 200,000 of them, and 20,000
 # others are scored against it (experiments/titrations/strain_consensus_accuracy.py, seed 2026): identity
-# over the whole read (Equation 2) and sequencing accuracy over the aligned part (minimap2 realignment).
-# Written 2026-12-18; the numbers were first computed by hand.
+# over the whole read (1 - edit distance / read length, as in Supplementary Note S5) and sequencing
+# accuracy over the aligned part (minimap2 realignment).
 # Output: ${OUT:-results/review_checks/strain_consensus}/{summary.tsv,<rep>.consensus.fa}
 #   sbatch slurm/serum/strain_consensus_accuracy.sh
 set -uo pipefail

@@ -229,7 +229,7 @@ def all_read_ids(reads_path):
 
 # --------------------------------------------------------------------------------------
 def parse_clumpify_pairs(path, removed):
-    """Clumpify's own groups, from the matches it prints with printduplicates=t (added 2026-12-07).
+    """Clumpify's own groups, from the matches it prints with printduplicates=t.
 
     For every match Clumpify accepts (Clump.java, removeDuplicates_inner) it prints both reads as FASTA,
     one after the other, then discards one of them. A discarded read is never compared again, so each
@@ -334,7 +334,7 @@ def main():
         write_outputs(args.out_prefix, clusters, removed, "native grouping")
         return
 
-    # ---- BBTools dedupe.sh with mergenames=t (added 2026-12-10) -------------------------
+    # ---- BBTools dedupe.sh with mergenames=t -------------------------------------------
     # When a read absorbs another (exact match or containment), Dedupe.java addDupe appends the absorbed
     # read's name to the absorber's: primary.id += '>' + r.id. Kept reads are written to out= (--marked),
     # absorbed ones to outd= (--dupes) with the names they had absorbed by then. Each record is an edge set

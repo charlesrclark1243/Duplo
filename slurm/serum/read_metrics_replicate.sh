@@ -7,14 +7,14 @@
 #SBATCH --time=0-06:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# 2026-10-11 rerun of read_metrics.sh into results/read_metrics_split/, adding --split-consensus for
-# the duplo arm (consensus reads vs pass-through singletons, by read name) for the paper's serum section.
+# Writes results/read_metrics_split/ by default, with --split-consensus for the duplo arm (consensus
+# reads vs pass-through singletons, by read name), as the paper's serum results use.
 #
 # Read-level metrics of the serum dilution series (Additional file 2: Table S6; Supplementary Note S9),
 # independent of Duplo's clusters: reads aligned to MN073106.1, per-read identity and distinct fragment
 # ends, for every arm x barcode (experiments/haplotypes/read_metrics.py). The subsample_s* arms are the
 # size-matched random subsamples of slurm/haplotypes/make_subsamples.sh; the *_sub arms (ARMS=...) read
-# tool subsamples whose job was removed on 2026-12-18 and are not in the default arm list.
+# tool subsamples that no script here makes; they are not in the default arm list.
 # Run after slurm/haplotypes/make_subsamples.sh and slurm/serum/titrations.sh.
 # Per-replicate variant of read_metrics.sh (one replicate, stops at the first failure). Called by
 # titrations_replicate.sh, which sets TITRATION, OUT and ARMS:

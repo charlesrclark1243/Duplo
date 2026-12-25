@@ -23,7 +23,7 @@ BENCH_ENV="${BENCH_ENV:-duplo-bench}"                # conda env: experiments/sy
 NCBI_EMAIL="${NCBI_EMAIL:-}"                         # TELSVirus queries NCBI and requires one
 MODULES="${MODULES-conda gcc/14}"                    # loaded when an environment-modules system exists
 ARCHIVE_DIR="${ARCHIVE_DIR:-}"                       # optional: <dir>/data/<name>.tar.gz archives of $DATA_DIR folders
-                                                     # (HiPerGator: /orange/boucher/cclark9/blue_archive)
+                                                     # (the paper's runs used an archive directory of this layout)
 # FastDup 1.0.1 (github.com/zzhofict/FastDup tag v1.0.1, 62bb1de), the first release with our BamWrap::length()
 # overflow fix (PR zzhofict/FastDup#6; v1.0.0 hangs, crashes or corrupts reads on records over 32 KB, i.e. reads
 # longer than ~20 kb). Built by hand into $WORKSPACE/FastDup-1.0.1/bin with the system GCC 11.5 (CMake 4.1 is not

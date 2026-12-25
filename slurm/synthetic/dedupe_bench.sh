@@ -7,7 +7,7 @@
 #SBATCH --time=4-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# BBTools dedupe.sh on the simulated datasets (added 2026-12-10), scored for duplicate and pairwise classification.
+# Dedupe (BBTools dedupe.sh) on the simulated datasets, scored for duplicate and pairwise classification.
 # Deduplication mode (absorb exact matches and containments, both strands) with mergenames=t, so each kept read names
 # every read it absorbed (adapters.py --tool dedupe). One dataset and accuracy per run; settings by name:
 #   default   dedupe.sh defaults (exact matches and containments)

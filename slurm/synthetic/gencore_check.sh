@@ -12,7 +12,6 @@
 # primary alignments of enrich-viral-1-0.95 (s2026 acc095, markdup_hostref alignment) to two viral
 # accessions, JX857409.1 (14,754 reads) and KU587855.1 (6,625 reads), one accession at a time, with the
 # accession's sequence as the reference. Reports reads in and out and Gencore's own warnings.
-# Written 2026-12-18; the test was first run by hand.
 # Output: ${OUT:-results/review_checks/gencore_check}/{gencore_check.tsv,<acc>.log}
 #   sbatch slurm/synthetic/gencore_check.sh
 set -uo pipefail

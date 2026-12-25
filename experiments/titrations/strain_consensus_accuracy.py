@@ -8,12 +8,11 @@
   score    <MN073106.1 fasta> <out tsv> <label>=<consensus fasta>:<primary.bam>:<reads.txt> ...
            per replicate: the consensus's divergence from MN073106.1 (edlib global edit distance over the
            reference length, and the share of edits that are substitutions), and the median identity of the
-           chosen reads to the consensus, 1 - edit distance / read length (edlib infix, the paper's
-           Equation 2 as in consensus_vs_members_ed.py, which counts any unaligned read end as error), and
+           chosen reads to the consensus, 1 - edit distance / read length (edlib infix, the identity of
+           Supplementary Note S5, as in consensus_vs_members_ed.py, which counts any unaligned read end as error), and
            the median sequencing accuracy of the same reads realigned to the consensus with minimap2
            (matches over alignment columns, 1 - NM / (M + I + D), the aligned part only); between
            replicates, the pairwise divergence of the consensus sequences.
-Written 2026-12-18; the numbers were first computed by hand.
 """
 import random
 import statistics

@@ -10,7 +10,7 @@
 #SBATCH --error=logs/%x_%j.err
 # Duplicate and pairwise classification on the DNA-fragment similarity subsets (Supplementary Note S2 and
 # Figure S2), at the default (moderate) setting. Nothing is rerun: score_gradient.py writes a "dup" row
-# (dup_class_level, added 2026-12-01) next to every "pair" row; the Figure S2 command of
+# (dup_class_level) next to every "pair" row; the Figure S2 command of
 # experiments/synthetic/plot_compound_gradient_consensus.py reads these files:
 #   gradient_scores_moderate_crop0_dup.tsv   Duplo crop 0 (crop0_gradient.sh's kept outputs), TELSVirus,
 #                                            the reference-based methods (complete) and the baselines
@@ -36,7 +36,7 @@ for G in "$@"; do
     done
     CH=$W/Synth_heldout_s2026_$G; SR=$W/Synth_heldout_s2026_${G}_srcremoved
     Fk=$W/fakerepo; mkdir -p "$Fk/results"; ln -sfn "$C0" "$Fk/results/rampsim_synth"
-    # SETTINGS (added 2026-12-05; the paper reports only the default): loose and strict as well; the tools without a
+    # SETTINGS (the paper reports only the default): loose and strict as well; the tools without a
     # setting are scored identically under every setting, and plot_gradient_grids.py takes them from moderate.
     for ST in ${SETTINGS:-moderate}; do
         python3 "$SYN/score_gradient.py" --out-root "$CH" --repo "$Fk" --blat-results "$TELSVIRUS_REPO/results/rampsim_synth" \

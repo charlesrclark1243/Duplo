@@ -19,9 +19,9 @@ source "$DUPLO_REPO/slurm/synthetic/common.sh"
 activate "$BENCH_ENV"
 cd "$DUPLO_REPO"
 log "Duplo $(git rev-parse HEAD), script blob $(git hash-object experiments/synthetic/diagnose_false_pairs.py)"
-# Crop-0 rerun (2026-12-11): DIAG_OUT=results/diagnosis_crop0 and DUPLO_DIR_TMPL pointing at the crop-0
-# ablation baselines (the only crop-0 runs that keep <acc>_presplit_clusters.json), e.g.
-# DUPLO_DIR_TMPL=/blue/boucher/cclark9/Duplo-ablations/results/ablations_crop0/s%s/duplo/baseline
+# Crop-0 rerun (the paper's): DIAG_OUT=results/diagnosis_crop0 and DUPLO_DIR_TMPL pointing at the crop-0
+# ablation baselines (the only crop-0 runs that keep <acc>_presplit_clusters.json), in the ablations
+# branch's checkout: DUPLO_DIR_TMPL=<ablations checkout>/results/ablations_crop0/s%s/duplo/baseline
 DIAG_OUT=${DIAG_OUT:-results/diagnosis}
 mkdir -p "$DIAG_OUT"
 # seed  tsv-name  extra-args

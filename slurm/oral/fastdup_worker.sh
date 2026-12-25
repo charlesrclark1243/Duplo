@@ -8,7 +8,7 @@
 #SBATCH --array=0-35
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
-# FastDup on the oral samples, split over an array of 4-core jobs (added 2026-12-03). Task i takes every
+# FastDup on the oral samples, split over an array of 4-core jobs. Task i takes every
 # 36th sample of results/oral_samples (sorted), from the i-th, and runs run_titrations.sh in worker mode
 # (WORKER_SAMPLES) with the arguments of slurm/oral/rel_abundances.sh and --tools fastdup: FastDup on
 # Picard's sorted BAM (linked by slurm/oral/fastdup.sh), host removal, viral alignment and target statistics,

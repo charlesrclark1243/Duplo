@@ -13,7 +13,7 @@ a list of samples, every member read of those samples' clusters (from Duplo's ow
 Query names extend the consensus query names: <sample>|<cluster>|<size>|<read id>, so a raw hit maps
 back to its cluster and to the consensus query <sample>|<cluster>|<size>.
 
-  select   choose samples by the rule fixed in PLAN.md (written before any raw search):
+  select   choose samples by the rule fixed before any raw search (Methods):
            samples with at most --max-reads member reads, split into five quintiles by member reads,
            and from each the --per-quintile samples whose clusters hit the most Table 3 genomes in the
            consensus search (ties by sample id) -> <out>/samples.tsv
@@ -31,7 +31,7 @@ import json
 import os
 from collections import Counter, defaultdict
 
-# Table 3 genomes (allhits/ranked_allhits.tsv, top 10 non-panel genomes by genome fraction, 2026-11-13)
+# Table 3 genomes (allhits/ranked_allhits.tsv, top 10 non-panel genomes by genome fraction)
 TOP10 = ["MG883715.1", "NC_023878.1", "KT264758.1", "NC_096938.1", "KU043398.1", "OP549870.1",
          "NC_035476.1", "PP511627.1", "PP511359.1", "PP511826.1"]
 

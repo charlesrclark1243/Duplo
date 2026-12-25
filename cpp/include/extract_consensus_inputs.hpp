@@ -6,7 +6,7 @@
 namespace dedup {
 
 // Extract per-cluster FASTA files and quality data for consensus generation.
-// Multi-member clusters get a .fasta file (for MAFFT) and quality data saved to JSON.
+// Multi-member clusters get a .fasta file (for spoa) and quality data saved to JSON.
 // Singletons and size-1 clusters are written directly to singletons FASTQ.
 void extract_consensus_inputs(
     const std::string& clusters_path,
