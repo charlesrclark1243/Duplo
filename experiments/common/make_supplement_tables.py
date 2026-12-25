@@ -68,7 +68,7 @@ NAMES = {  # SCORES method -> label, in table order
     "Duplo": r"\textbf{\ours}", "TLS-BLAT": "TELSVirus",
     "picard": "MarkDuplicates", "samtools": "markdup", "FastDup": "FastDup",   # R9 (2026-12-03): short names
     "pbmarkdup": r"pbmarkdup", "FASTX": "FASTX Collapser", "CD-HIT-DUP": "CD-HIT-DUP",
-    "seqkit": r"seqkit rmdup", "Clumpify": "BBTools Clumpify", "Dedupe": "BBTools Dedupe", "TrieDedup": "TrieDedup",
+    "seqkit": r"seqkit rmdup", "Clumpify": "Clumpify", "Dedupe": "Dedupe", "TrieDedup": "TrieDedup",
     "dupaway": "Fastq-dupaway",
 }
 COORD = ["picard", "samtools", "FastDup"]
@@ -172,7 +172,7 @@ def fl(v):
 
 # --------------------------------------------------------------------------- Tables S1-S3 (blocks table-s2b, s3b, s4b)
 PRF_HEAD = (r"\toprule" "\n"
-            r"& \multicolumn{3}{c}{\textbf{Precision}} & \multicolumn{3}{c}{\textbf{Recall}} & \multicolumn{3}{c}{\textbf{$F_1$-score}} \\" "\n"
+            r"& \multicolumn{3}{c}{\textbf{Precision}} & \multicolumn{3}{c}{\textbf{Recall}} & \multicolumn{3}{c}{\textbf{F1-score}} \\" "\n"
             r"\cmidrule(lr){2-4} \cmidrule(lr){5-7} \cmidrule(lr){8-10}" "\n"
             rf"\textbf{{Method}} & {ACC_HDR} & {ACC_HDR} & {ACC_HDR} \\" "\n")
 
@@ -327,10 +327,10 @@ def table_consensus_real():
     d["diff"] = d.cons_identity - d.mean_member_identity
     s = pd.concat([pd.read_csv(x, sep="\t") for x in glob.glob(f"{R}/*_summary.tsv")])
     rows = [r"\toprule",
-            r"& & \multicolumn{2}{c}{\textbf{Median identity}} & & & & \multicolumn{2}{c}{\textbf{Per point}} \\",
+            r"& & \multicolumn{2}{c}{\textbf{Median identity}} & & & & \multicolumn{2}{c}{\textbf{Per dataset}} \\",
             r"\cmidrule(lr){3-4} \cmidrule(lr){8-9}",
             r"\textbf{Size} & \textbf{Groups} & \textbf{Consensus} & \textbf{Own reads} & \textbf{Gain} & "
-            r"\textbf{Above mean (\%)} & \textbf{$\geq$ best (\%)} & \textbf{Points} & \textbf{Gain range} \\", r"\midrule"]
+            r"\textbf{Above mean (\%)} & \textbf{$\geq$ best (\%)} & \textbf{Datasets} & \textbf{Gain range} \\", r"\midrule"]
     for lab, lo, hi in SIZE_RANGES:
         g = d[(d["size"] >= lo) & (d["size"] <= hi)]
         x = s[(s.size_bin == lab) & (s.clusters >= 20)]
@@ -442,7 +442,7 @@ def table_mixed_strands():
                 rows_out.append((orient, f"{name}-{suf}", c))
     hd = " & ".join(l for _, l in meths)
     rows = [r"\toprule",
-            r"& \multicolumn{5}{c}{\textbf{Duplicate classification $F_1$}} & \multicolumn{5}{c}{\textbf{Pairwise classification $F_1$}} & \multicolumn{2}{c}{\textbf{Pairwise recall}} \\",
+            r"& \multicolumn{5}{c}{\textbf{Duplicate classification F1}} & \multicolumn{5}{c}{\textbf{Pairwise classification F1}} & \multicolumn{2}{c}{\textbf{Pairwise recall}} \\",
             r"\cmidrule(lr){2-6} \cmidrule(lr){7-11} \cmidrule(lr){12-13}",
             r"\textbf{Dataset} & " + hd + " & " + hd + r" & \ours & Ref. \\", r"\midrule"]
     for orient, lab in (("fwd", "Every read on the forward strand"), ("mix", "Half of the reads reverse-complemented")):
@@ -463,7 +463,7 @@ def table_mixed_strands():
     dd = dd[(dd.scope == "viral") & (dd.setting == "default")].drop_duplicates(["dataset", "accuracy"], keep="last")
     hd = " & ".join(l for _, l in other)
     low = [r"\toprule",
-           r"& \multicolumn{7}{c}{\textbf{Duplicate classification $F_1$}} & \multicolumn{7}{c}{\textbf{Pairwise classification $F_1$}} \\",
+           r"& \multicolumn{7}{c}{\textbf{Duplicate classification F1}} & \multicolumn{7}{c}{\textbf{Pairwise classification F1}} \\",
            r"\cmidrule(lr){2-8} \cmidrule(lr){9-15}", r"\textbf{Dataset} & " + hd + " & " + hd + r" \\", r"\midrule"]
     for orient, lab in (("fwd", "Every read on the forward strand"), ("mix", "Half of the reads reverse-complemented")):
         low.append(rf"\multicolumn{{15}}{{l}}{{\textit{{{lab}}}}} \\")
