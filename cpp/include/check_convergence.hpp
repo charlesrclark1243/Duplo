@@ -34,7 +34,7 @@ struct CheckConvergenceConfig {
     int overlap;
 };
 
-// Run the convergence check (replaces check_merge_convergence.py)
+// Run the convergence check
 void check_convergence(const CheckConvergenceConfig& config);
 
 }  // namespace dedup

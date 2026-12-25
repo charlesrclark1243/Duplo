@@ -8,7 +8,7 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Crop ablation on the parent-similarity gradient, TELSVirus arm (Supplementary Figure S2 with crop_len=0 for
+# Crop ablation on the similarity subsets, TELSVirus arm (Supplementary Figure S2 with crop_len=0 for
 # both Duplo and TELSVirus). crop0_gradient.sh reran Duplo alone with crop_len=0; this reruns TLS-BLAT (the
 # TELSVirus pipeline, as in the gradient's RUNLIST_<setting>.tsv) on every cell with each cell's own BLAT
 # config (configs/<setting>/sweep_blat_<label>.yaml) and crop_len=0 the only change, then rescores each
@@ -44,7 +44,7 @@ run_blat() {   # <BLAT config yaml> : one cell, all three accuracies
     y=$yc
     for a in acc090 acc095 acc099; do tg+=("$k/${a}_duplicates.txt" "$k/${a}_clusters.json"); done
     # targets go before --config: --config takes every following word, so targets after it are parsed
-    # as (invalid) config entries and every run fails at startup (job 51789061, 2026-11-18)
+    # as (invalid) config entries and every run fails at startup (as job 51789061 did)
     if (cd "$TELSVIRUS_REPO" && snakemake "${tg[@]}" --configfile "$y" --use-conda --cores "$PER" --nolock \
             --config crop_len=0 output="$BO/" run_id="$rid") > "$k/telsvirus.log" 2>&1; then
         echo "ok $rid"

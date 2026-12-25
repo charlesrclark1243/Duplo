@@ -22,8 +22,6 @@ public:
     // Read next record, returns false when done
     bool next(Read& read);
 
-    // Stream all reads through callback (memory efficient)
-
     // Load all reads into vector (for small files)
     std::vector<Read> load_all();
 

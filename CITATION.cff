@@ -2,6 +2,8 @@ cff-version: 1.2.0
 message: "If you use Duplo, please cite the paper below."
 title: "Duplo: Reference-Free Deduplication for Long Reads"
 type: software
+version: "1.0.2-fix"
+date-released: 2026-12-25
 authors:
   - family-names: Clark
     given-names: Charles R.
@@ -10,7 +12,7 @@ authors:
     given-names: Jonathan E.
     affiliation: University of Florida
   - family-names: Noyes
-    given-names: Noelle
+    given-names: Noelle R.
     affiliation: "University of Minnesota, Twin Cities"
   - family-names: Boucher
     given-names: Christina
@@ -35,6 +37,6 @@ preferred-citation:
     - family-names: Bravo
       given-names: Jonathan E.
     - family-names: Noyes
-      given-names: Noelle
+      given-names: Noelle R.
     - family-names: Boucher
       given-names: Christina

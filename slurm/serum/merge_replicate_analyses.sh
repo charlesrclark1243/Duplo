@@ -7,6 +7,12 @@
 #SBATCH --time=00:30:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
+# Merges the per-replicate TELSVirus results of titrations_replicate.sh (apr03, apr07, apr15) into the
+# shared serum tables (experiments/titrations/merge_replicate_analyses.py: read metrics and quality
+# filter; the tables are backed up first and only the TELSVirus rows replaced), then builds the combined
+# uncapped table, results/experiments/titrations/uncapped_telsvirus_bcfix/telsvirus_uncapped.tsv.
+# Run after all three titrations_replicate.sh jobs. See slurm/serum/REPLICATE_ANALYSES.md.
+#   sbatch slurm/serum/merge_replicate_analyses.sh
 set -euo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO"

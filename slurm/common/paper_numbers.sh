@@ -12,7 +12,6 @@
 # experiments/common/paper_numbers.py reads the committed results and prints the figures as the
 # paper states them; see that script's docstrings for which sentence each one backs.
 # Runs every subcommand by default, each into its own file, and reports which ones had no input.
-# Written 2026-12-18.
 # Output: ${OUT:-results/review_checks/paper_numbers}/{<subcommand>.txt,summary.txt}
 #   sbatch slurm/common/paper_numbers.sh
 #   bash slurm/common/paper_numbers.sh serum-spearman prrsv-refset   # interactively, a subset

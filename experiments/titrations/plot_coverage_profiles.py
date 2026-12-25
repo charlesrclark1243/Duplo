@@ -2,7 +2,7 @@
 """Coverage profiles across a titration series, one panel per deduplicator.
 
 This is the Figure 4 analogue of the TELSVirus paper (doi 10.1093/molbev/msaf261): genome
-position on x, aligned read depth on y, one coloured line per dilution. The paper draws a single
+position on x, aligned read depth on y, one colored line per dilution. The paper draws a single
 panel for the pipeline's own output; here each tool gets its own panel so the profiles can be
 read against each other, with the pre-dedup profile as the common reference.
 

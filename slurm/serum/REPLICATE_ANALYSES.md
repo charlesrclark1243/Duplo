@@ -16,4 +16,4 @@ reusing caches and rebuilding the canonical plots and summaries. Then
 `merge_replicate_analyses.sh` merges read metrics and quality-filter results and
 builds the combined uncapped table. The merger backs up canonical tables,
 replaces TELSVirus rows, and preserves other arms. Repeated merges do not duplicate
-rows. No RVHaplo job or stratified subsample job is changed.
+rows.

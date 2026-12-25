@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compound figure (3 x 3): rows 1-2 = pairwise grouping F1 across the source-read similarity gradient
+"""Compound figure (3 x 3): rows 1-2 = pairwise classification F1 across the similarity subsets
 (complete reference / source genomes removed), row 3 = consensus identity vs mean member identity.
 Columns are the three sequencing accuracies in every row. Reuses the styling of plot_gradient_simple.py
 --facet and the data of consensus_accuracy_v3.py (per_cluster.tsv).
@@ -7,7 +7,8 @@ Columns are the three sequencing accuracies in every row. Reuses the styling of 
 Usage: plot_compound_gradient_consensus.py --scores gradient_scores_moderate_with_srcremoved.tsv \
            --per-cluster per_cluster.tsv --out prefix
 
-The paper draws two panels separately, from experiments/synthetic (2026-12-18):
+The paper draws two panels separately, from experiments/synthetic (--panel B = main-text Figure 4,
+--panel A = Supplementary Figure S2):
   main-text Figure 4, the consensus row:
   plot_compound_gradient_consensus.py --panel B --per-cluster ../../results/consensus_accuracy_v2_crop0/per_cluster.tsv \
       --out <clone>/figures/consensus_accuracy
@@ -28,7 +29,7 @@ from matplotlib.lines import Line2D
 from plot_gradient_grids import load, curve, ACCS, ACCLAB
 from plot_gradient_simple import (INK, INK2, GRID, FACET_REF, FACET_COORD, COORD_RED, ROWS, MS_SCALE)
 
-SUF = {"acc090": "0.9", "acc095": "0.95", "acc099": "0.99"}   # dataset-name suffixes (no "accuracy", rule R13)
+SUF = {"acc090": "0.9", "acc095": "0.95", "acc099": "0.99"}   # dataset-name suffixes (the paper does not call them "accuracy")
 SIZE_BINS = ["2", "3-5", "6-20", ">20"]
 SIZE_LAB = {"2": "2 reads", "3-5": "3-5 reads", "6-20": "6-20 reads", ">20": ">20 reads"}
 SIZE_COL = dict(zip(SIZE_BINS, ["#86b6ef", "#3987e5", "#1c5cab", "#0d366b"]))
@@ -98,7 +99,7 @@ def draw_consensus(axes, df):
         for b in SIZE_BINS:
             s = sub[sub["size_bin"] == b]
             ax.scatter(s["mean_member_identity"], s["consensus_identity_fqorder"], s=1.0, alpha=0.30,
-                       color=SIZE_COL[b], edgecolors="none", rasterized=False, zorder=2)  # fully vector (journal requirement, 2026-12-18)
+                       color=SIZE_COL[b], edgecolors="none", rasterized=False, zorder=2)  # fully vector (journal requirement)
         ax.set_xlim(lo, hi)
         ax.set_ylim(lo, hi)
         ax.set_xlabel("Mean read identity to fragment", fontsize=7.3)
@@ -128,7 +129,7 @@ def fig_b_only(df, out):
 
 
 def fig_a_only(data, sm):
-    """Similarity-subset rows alone (Supplementary figure from 2026-12-02)."""
+    """Similarity-subset rows alone (Supplementary Figure S2)."""
     fig = plt.figure(figsize=(7.0, 5.6))
     gs = fig.add_gridspec(3, 3, height_ratios=[1, 1, 0.20], hspace=0.42, wspace=0.16)
     top = [[fig.add_subplot(gs[r, c]) for c in range(3)] for r in range(2)]
@@ -152,7 +153,7 @@ def main():
     ap.add_argument("--per-cluster", help="consensus per_cluster.tsv (panel B)")
     ap.add_argument("--panel", choices=["AB", "A", "B"], default="AB",
                     help="AB: the compound figure; B: consensus row alone (main-text Figure 4); "
-                         "A: similarity-subset rows alone (supplement since 2026-12-02)")
+                         "A: similarity-subset rows alone (Supplementary Figure S2)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     plt.rcParams.update({"font.size": 8, "axes.edgecolor": INK2, "axes.labelcolor": INK,

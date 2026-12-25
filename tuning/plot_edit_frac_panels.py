@@ -24,7 +24,7 @@ def label(d):
     if name.startswith("serum_"):
         _, s, bc = name.split("_")
         rep = {"apr03": 1, "apr07": 2, "apr15": 3}.get(s, s)
-        return f"dilutions-{rep}-{int(bc[2:])}"          # dataset names (2026-12-05)
+        return f"dilutions-{rep}-{int(bc[2:])}"          # dataset names
     acc = name.split("_", 1)[1]
     import glob as _g
     order = sorted(os.path.basename(p).replace("_trimmed.fastq.gz", "")

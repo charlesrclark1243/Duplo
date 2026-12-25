@@ -7,8 +7,8 @@
 #SBATCH --time=01:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Identity of each parent's most similar relative in its gradient subsample, original and extended
-# floors (Supplementary Note S2). Output: results/heldout/s2026/gradient_nn_identity.tsv.
+# Identity of each DNA fragment's most similar relative in its similarity subset, original and extended
+# band floors (Supplementary Note S2). Output: results/heldout/s2026/gradient_nn_identity.tsv.
 #   sbatch slurm/synthetic/gradient_nn_identity.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"

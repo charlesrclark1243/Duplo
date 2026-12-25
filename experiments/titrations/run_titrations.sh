@@ -52,7 +52,7 @@ TOOL_ORDER="duplo blat picard samtools fastdup seqkit cdhitdup dupaway fastx clu
 EXCLUDE="${EXCLUDE:-}"
 KEEP_INTERMEDIATES=0
 
-# Table 2 / Figure 4 reproduction (see experiments/common/README.md). Off by default: it adds a
+# Reproduction of Table 2 / Figure 4 of the TELSVirus paper (see experiments/common/README.md). Off by default: it adds a
 # second alignment pass per tool per titration point.
 TARGET_STATS=0
 TARGETS_PANEL=""                # defaults to --viral-genomes
@@ -119,7 +119,7 @@ Options:
                           (default: pre_dedup). Without a pin each cell picks its own
                           best-covered reference, so two arms can be compared on different
                           genomes -- worth ~4x in the reported depth ratio on a panel of
-                          near-identical references. Pass "" for the old per-cell behaviour.
+                          near-identical references. Pass "" for the old per-cell behavior.
   --sftclp-cutoff F       Soft-clip fraction cutoff for on-target calling (default 0.5).
   --tools LIST            Comma list of tools to run (default: all).
   --exclude LIST          Skip these tools, e.g. --exclude triededup. Their EXISTING
@@ -192,7 +192,7 @@ fi
 [ -f "$HOST_GENOME" ] || die "host reference not found: $HOST_GENOME"
 
 for t in minimap2 samtools bgzip python3; do
-    command -v "$t" >/dev/null || die "$t not on PATH (conda activate duplo-titrations)"
+    command -v "$t" >/dev/null || die "$t not on PATH (conda activate duplo-bench)"
 done
 if [[ ",$TOOLS," == *",picard,"* ]] && ! command -v picard >/dev/null; then
     die "picard not on PATH but requested in --tools"
@@ -236,8 +236,8 @@ fi
 # ---------------------------------------------------------------------------
 # target_stats <reads> <sample> <tool> <titration>
 # Genome fraction and mean depth per panel accession, via the TELSVirus pipeline's own
-# find_viral_targets step. Reproduces Table 2 (selected target) and, through the per-position
-# depth track, the Figure 4 coverage profiles. Appends a row to the targets parts file so the
+# find_viral_targets step. Reproduces the TELSVirus paper's Table 2 (selected target) and, through the
+# per-position depth track, its Figure 4 coverage profiles. Appends a row to the targets parts file so the
 # tabulator and the profile plot can find the result.
 target_stats() {
     local reads="$1" sample="$2" tool="$3" s="$4"
@@ -339,7 +339,7 @@ markdup_fastq() {
             ;;
         fastdup)
             # FastDup 1.0 can hang after marking, while writing the unmapped tail of a BAM (oral sample
-            # SRR28475780, 2026-12-03: output complete up to the 8,894th unmapped read, then an endless
+            # SRR28475780: output complete up to the 8,894th unmapped read, then an endless
             # "write 0 reads to output" loop). A time limit turns such a hang into a FAILED sample.
             timeout "${FASTDUP_TIMEOUT:-3600}" "${FASTDUP_BIN:-fastdup}" --input "$sorted" --output "$marked" \
                 --metrics "$wd/${s}.fastdup_metrics.txt" --num-threads "$THREADS" \
@@ -363,10 +363,10 @@ markdup_fastq() {
 #
 # Two properties are deliberate:
 #
-#  * The tool DECIDES on an IUPAC->N normalised copy (fastx_collapser aborts on any non-ACGTN
+#  * The tool DECIDES on an IUPAC->N normalized copy (fastx_collapser aborts on any non-ACGTN
 #    base), but the emitted FASTQ contains the ORIGINAL reads for the surviving IDs. Every
 #    tool therefore feeds minimap2 byte-identical sequences and only the SUBSET differs, so a
-#    curve can never move because of normalisation.
+#    curve can never move because of normalization.
 #  * Survivors are derived from the tool's removal set via adapters.py rather than from the
 #    tool's own output file, so tools that rewrite headers (fastx_collapser emits '>N-count')
 #    or emit FASTA still yield a valid FASTQ.
@@ -381,7 +381,7 @@ baseline_fastq() {
     local log="$wd/${s}_${tool}.log"
     local fq="$shared/${s}_norm.fastq"
 
-    # Normalised copy, built once per titration point and reused by all seven tools.
+    # Normalized copy, built once per titration point and reused by all seven tools.
     if [ ! -s "$fq" ]; then
         zcat "$reads" | awk 'NR%4==2 { gsub(/[^ACGTNacgtn]/, "N") } { print }' > "$fq" || return 1
     fi
@@ -451,7 +451,7 @@ baseline_fastq() {
 # ---------------------------------------------------------------------------
 IFS=',' read -ra TOOL_LIST <<< "$TOOLS"
 MERGED="$OUTDIR/titrations.tsv"
-# WORKER_SAMPLES (comma list of titration points; added 2026-12-03 for the oral FastDup arm): run only
+# WORKER_SAMPLES (comma list of titration points; used for the oral FastDup arm): run only
 # those points through the requested tools' per-point steps (deduplication, host/viral chain, target
 # statistics), skip the pre-dedup phase and every shared table (parts files, per-replicate stats,
 # metrics_long.tsv, titrations.tsv), and exit. Several workers can then share one --outdir; a normal run
@@ -510,7 +510,7 @@ for ddir in "${DUPLO_DIRS[@]}"; do
     log "=== [pre-dedup] $sample  (${#TITR[@]} titration points: ${TITR[*]})"
 
     swd="$OUTDIR/$sample"; mkdir -p "$swd/pre_dedup"
-    # Normalised copies, built once per titration point and shared by every baseline.
+    # Normalized copies, built once per titration point and shared by every baseline.
     mkdir -p "$swd/_baseline_shared"
 
     for s in "${TITR[@]}"; do

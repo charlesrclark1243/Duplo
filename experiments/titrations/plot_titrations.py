@@ -57,7 +57,7 @@ REPLICATES = [("apr03", "rep1"), ("apr07", "rep2"), ("apr15", "rep3")]
 REP_OF = {d: r for d, r in REPLICATES}
 REP_OF.update({r: r for _, r in REPLICATES})
 
-# One colour/marker per METHOD, since methods are now the lines. Duplo first and heaviest so it
+# One color/marker per METHOD, since methods are now the lines. Duplo first and heaviest so it
 # reads out of a crowded panel; the rest follow the synthetic-benchmark grouping.
 METHOD_STYLE = OrderedDict([
     ("duplo",     ("#1f77b4", "o", "-",  2.4)),

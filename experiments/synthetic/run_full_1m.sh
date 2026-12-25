@@ -420,7 +420,7 @@ EOF
   # for every accuracy, and is written out so the run does not depend on TELSVirus's
   # config/config.yaml staying unchanged. Earlier runs used 0.82, for no recorded reason. The key
   # was spelled silimarity_threshold before TELSVirus main renamed it; the old spelling would now
-  # be ignored in favour of the repo default. blat_fast_map pins the -fastMap BLAT always used.
+  # be ignored in favor of the repo default. blat_fast_map pins the -fastMap BLAT always used.
   for acc in "${ACCS[@]}"; do
     log "  BLAT $acc"
     ( cd "$TELSVIRUS_REPO" && snakemake --profile "$SMK_PROFILE" \
@@ -478,12 +478,12 @@ if [ "$RUN_BASELINES" = "1" ]; then
   done
 fi
 
-# Per-accuracy working copy and normalised FASTQ (set by bl_paths in each baseline function).
+# Per-accuracy working copy and normalized FASTQ (set by bl_paths in each baseline function).
 bl_paths() { WORK="$BASELINES_DIR/work_$1"; FQ="$WORK/${1}_norm.fastq"; }
 
 # ~1.2% of RAmpSim reads carry IUPAC ambiguity codes (R/Y/M/W/K/S) inherited from the real
 # viral genomes. fastx_collapser rejects any non-ACGTN base and aborts mid-file, so every
-# baseline gets the SAME IUPAC->N normalised copy and the comparison stays like-for-like.
+# baseline gets the SAME IUPAC->N normalized copy and the comparison stays like-for-like.
 # This matters most for TrieDedup, whose premise is that N matches any base: it sees
 # slightly more matchable reads here than it would on the raw input.
 bl_normalise() {
@@ -496,7 +496,7 @@ bl_normalise() {
 }
 
 # pbmarkdup, PacBio's reference-free duplicate marker. It is the closest baseline to Duplo
-# in approach -- its documented scheme compares reads of similar length, checks minimiser
+# in approach -- its documented scheme compares reads of similar length, checks minimizer
 # similarity, aligns the first and last 250bp in both directions, and clusters -- and it
 # names the representative of every duplicate in the read itself
 # (DUPLICATE=<rep> DS=<count>), so it yields a native partition.

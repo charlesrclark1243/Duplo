@@ -14,7 +14,7 @@
 # partition with the published one (results/heldout/s<seed>/crop0/full_1m_duplo/fullbench_moderate/):
 # byte-identical clusters.json, else the same partition of read ids (cluster ids may be numbered
 # differently), else the number of reads placed differently. The scores are compared the same way.
-# Written for the switch from the paper's -march=native binaries to the portable v1.0.0 build.
+# Written for the switch from the paper's -march=native binaries to the portable release build.
 # Output: results/binary_check/s<seed>/{SUMMARY.txt,binaries.sha256} and the rerun's clusters and scores.
 #   sbatch slurm/synthetic/binary_check.sh 2026
 set -uo pipefail

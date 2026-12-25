@@ -7,8 +7,8 @@
 #SBATCH --time=06:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# BBTools Dedupe (dedupe.sh) at its defaults, groups from mergenames=t (adapters.py --tool dedupe; see dedupe_bench.sh),
-# on the 196 DNA-fragment similarity subsets at each of the three sequencing accuracies (added 2026-12-10).
+# Dedupe (BBTools dedupe.sh) at its defaults, groups from mergenames=t (adapters.py --tool dedupe; see dedupe_bench.sh),
+# on the 196 DNA-fragment similarity subsets at each of the three sequencing accuracies.
 # Output: results/dedupe_sh/<gradient|gradient_ext>/{gradient_scores_moderate_dedupe.tsv (score_gradient.py columns;
 #         levels read, pair, b3, dup; unlinked absorbed reads count as duplicate calls), check.tsv}
 #   ARCHIVE_DIR=<dir> sbatch slurm/synthetic/dedupe_gradient.sh

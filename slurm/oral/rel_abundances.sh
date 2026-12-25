@@ -11,7 +11,7 @@
 # SAMtools markdup and pbmarkdup on Duplo's preprocessed reads, then host removal, alignment to the
 # full viral panel and per-target statistics for every arm; then each arm's relative-abundance
 # profile, by virus through the TELSVirus accession-to-virus table. Results are cached per sample.
-# Run after slurm/oral/duplo.sh and slurm/oral/telsvirus.sh. FastDup added 2026-12-02 (slurm/oral/fastdup.sh
+# Run after slurm/oral/duplo.sh and slurm/oral/telsvirus.sh. FastDup is in the arm list (slurm/oral/fastdup.sh
 # ran it into the existing cache; cached arms are not recomputed).
 # Output: results/experiments/oral/ (metrics, targets, oral_abundance_*).
 #   sbatch slurm/oral/rel_abundances.sh

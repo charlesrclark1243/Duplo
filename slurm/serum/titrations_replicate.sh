@@ -7,14 +7,14 @@
 #SBATCH --time=3-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Every serum arm through the same downstream chain (Methods, Serum dilution series): Picard MarkDuplicates,
-# SAMtools markdup and pbmarkdup on Duplo's preprocessed reads, then host removal, alignment to the
-# PRRSV panel, and genome fraction and mean depth of MN073106.1 with TELSVirus's target scoring
-# (soft-clip cutoff 1.0, samtools mpileup's default depth cap of 8,000). Results are cached per
-# dilution point, so a rerun only recomputes what is missing.
-# Run after slurm/serum/duplo.sh and slurm/serum/telsvirus.sh for all three replicates.
-# Output: results/experiments/titrations/ (metrics_long.tsv, targets/, coverage profiles).
-#   sbatch slurm/serum/titrations.sh
+# The TELSVirus arm of the serum analyses for one replicate, rerun after the fix to TELSVirus's barcode
+# file (see slurm/serum/REPLICATE_ANALYSES.md): the target scoring of titrations.sh (--tools blat,
+# soft-clip cutoff 1.0, depth cap 8,000), read_metrics_replicate.sh, quality_filter_replicate.sh and
+# telsvirus_uncapped_replicate.sh, each into its own folder under
+# results/experiments/titrations/tls_bcfix_replicates/<rep>/, then a row-count check of the outputs.
+# Needs TELSVirus's deduplicated reads of the replicate (slurm/serum/telsvirus.sh). Then
+# merge_replicate_analyses.sh merges the three replicates into the shared tables.
+#   sbatch slurm/serum/titrations_replicate.sh apr03      # also apr07, apr15
 set -euo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO"

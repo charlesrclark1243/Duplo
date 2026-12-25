@@ -16,7 +16,7 @@ Layout per combo `x{X}_y{Y}_s{S}` under --out-root:
   {label}/selected_founders.txt
 Configs -> {out-root}/configs/sweep_{label}.yaml (D2C) and sweep_blat_{label}.yaml.
 
-  python3 sweep_founder_grid.py --founders founders.fa --founder-tsv founders.tsv \
+  python3 sweep_grid.py --founders founders.fa --founder-tsv founders.tsv \
     --data-root .../Synth_rampsim_v2 --size-truth .../acc090/truth.tsv \
     --out-root .../Synth_sweep --seeds 10 --procs 16
 """
@@ -59,7 +59,7 @@ DUPLO_PARAMS = {
 # The BLAT baseline runs the TELSVirus main-branch pipeline, which needs its own config surface.
 # The similarity key is `similarity_threshold`; older main spelled it `silimarity_threshold`, and
 # since TELSVirus loads its own config/config.yaml first, the old spelling would now be ignored in
-# favour of the repo default. blat_fast_map pins the -fastMap BLAT has always used.
+# favor of the repo default. blat_fast_map pins the -fastMap BLAT has always used.
 BLAT_PARAMS = {
     "email": '""',
     "output": '"results/rampsim_synth/"',
@@ -302,7 +302,7 @@ def main():
             M = fs.build_submatrix(pool, sub)
             np.save(mpath, M)
             open(spath, "w").write("\n".join(sub))
-        # Centre the y grid on this library's TELSEQ pairwise ANI (upper triangle of the beam
+        # Center the y grid on this library's TELSEQ pairwise ANI (upper triangle of the beam
         # matrix, which is a TELSEQ-only subsample). BAND = the per-pair band [y-2sd, y+2sd].
         pw = M[np.triu_indices(M.shape[0], 1)].astype(np.float64)
         MEAN, STD = float(pw.mean()), float(pw.std())

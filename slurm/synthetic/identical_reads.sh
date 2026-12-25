@@ -9,7 +9,7 @@
 #SBATCH --error=logs/%x_%j.err
 # Supplementary Note S10, exact sequence duplicates: per held-out dataset, the reads with an identical twin
 # and the share of duplicates that collapsing identical reads could deduplicate
-# (experiments/synthetic/identical_reads.py). Written 2026-12-18; the numbers were first computed by hand.
+# (experiments/synthetic/identical_reads.py).
 # Output: ${OUT:-results/review_checks/identical_reads.tsv}
 #   sbatch slurm/synthetic/identical_reads.sh
 set -uo pipefail

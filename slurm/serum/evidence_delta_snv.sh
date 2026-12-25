@@ -7,13 +7,12 @@
 #SBATCH --time=1-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Edit fraction between copies of one DNA fragment (Supplementary Notes S8 and S9), against the delta
+# Edit-distance fraction between copies of one DNA fragment (Supplementary Notes S8 and S9), against the delta
 # values used (0.30 default, 0.175 serum): true duplicate pairs of the development library
 # (Synth_rampsim_v2, seed 42; not held out) at each sequencing accuracy, and probable duplicate pairs
 # (shared fragment ends) of the most concentrated dilution of each serum replicate, the latter also
 # requiring the whole read extent to match (duplicate_pair_distance_extent.tsv).
-# Output: results/review_evidence/duplicate_pair_distance{,_extent}.tsv. (Until 2026-12-18 this job
-# also piled up reads at RVHaplo's variable sites; that analysis is no longer in the paper.)
+# Output: results/review_evidence/duplicate_pair_distance{,_extent}.tsv.
 #   sbatch slurm/serum/evidence_delta_snv.sh
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"

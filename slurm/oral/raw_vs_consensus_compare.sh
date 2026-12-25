@@ -11,7 +11,7 @@
 # member reads of the same duplicate groups, in the 25 oral fluid datasets of slurm/common/raw_member_nt_blast.sh
 # (species agreement per group, genome fraction per species, best-hit identity). Run after every raw-read
 # chunk of raw_member_nt_blast.sh is done. This is the command that wrote the paper's
-# results/duplo_only/oral/raw_blast/compare_final/ (2026-11-24); written down as a script 2026-12-18.
+# results/duplo_only/oral/raw_blast/compare_final/.
 #   sbatch slurm/oral/raw_vs_consensus_compare.sh
 #   OUT=<dir> sbatch slurm/oral/raw_vs_consensus_compare.sh   # elsewhere, e.g. to check reproducibility
 set -uo pipefail

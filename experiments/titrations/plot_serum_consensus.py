@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Real-data counterpart of main-text Figure 4: each Duplo consensus in the serum dilution series
+"""Main-text Figure 5, the real-data counterpart of Figure 4: each Duplo consensus in the serum dilution series
 against the reads of its own cluster, both aligned to the PRRSV reference MN073106.1.
 
 Input: results/consensus_vs_members_ed/<titration>_<barcode>_per_cluster.tsv
 (experiments/haplotypes/consensus_vs_members_ed.py, identity = 1 - edit distance / sequence length,
-the paper's Equation 2, as for the simulated data; slurm/serum/consensus_vs_members_ed.sh; one row per cluster whose consensus and at least
+as for the simulated data (Supplementary Note S5); slurm/serum/consensus_vs_members_ed.sh; one row per cluster whose consensus and at least
 one member aligned). One panel per replicate (apr03, apr07, apr15 = replicates 1-3), pooled over its
 dilution points. As in Figure 4, an equal seeded sample per size class (2, 3-5, 6-20, >20 reads) is
 drawn, so large clusters are over-represented relative to the libraries; the printed summary uses
@@ -29,8 +29,8 @@ SIZE_BINS = ["2", "3-5", "6-20", ">20"]
 # validated there with validate_palette.js --ordinal.
 COLORS = dict(zip(SIZE_BINS, ["#86b6ef", "#3987e5", "#1c5cab", "#0d366b"]))
 REPLICATES = {"apr03": "dilutions-1-1 to dilutions-1-9", "apr07": "dilutions-2-1 to dilutions-2-9",
-              "apr15": "dilutions-3-1 to dilutions-3-9"}   # dataset names (2026-12-05)
-LO = 0.5  # Equation 2 counts unaligned read ends, so identities run lower than BLAST identity
+              "apr15": "dilutions-3-1 to dilutions-3-9"}   # dataset names
+LO = 0.5  # this identity counts unaligned read ends, so identities run lower than BLAST identity
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"   # as Figure 4 (plot_gradient_simple.py)
 
 
@@ -66,7 +66,7 @@ def sample(df, per_bin, seed):
 
 
 def plot(s, out):
-    """Laid out exactly as main-text Figure 4 (plot_compound_gradient_consensus.py fig_b_only, 2026-12-02):
+    """Laid out exactly as main-text Figure 4 (plot_compound_gradient_consensus.py fig_b_only):
     7.0 x 2.85 in, same fonts, colors, spines, point size and legend row below the panels."""
     plt.rcParams.update({"font.size": 8, "axes.edgecolor": INK2, "axes.labelcolor": INK,
                          "xtick.color": INK2, "ytick.color": INK2})
@@ -84,7 +84,7 @@ def plot(s, out):
         for b in SIZE_BINS:
             p = sub[sub["size_bin"] == b]
             ax.scatter(p["mean_member_identity"], p["cons_identity"], s=1.0, alpha=0.30,
-                       color=COLORS[b], edgecolors="none", rasterized=False, zorder=2)  # fully vector (journal requirement, 2026-12-18)
+                       color=COLORS[b], edgecolors="none", rasterized=False, zorder=2)  # fully vector (journal requirement)
         ax.set_title(REPLICATES[t], fontsize=8.5, color=INK)
         ax.set_xlim(LO, 1.0)
         ax.set_ylim(LO, 1.0)

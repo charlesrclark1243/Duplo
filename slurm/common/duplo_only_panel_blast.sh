@@ -7,8 +7,8 @@
 #SBATCH --time=12:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Panel membership by sequence of the clusters only Duplo deduplicates in the oral samples (advisor,
-# 2026-11-05; experiments/common/duplo_only_panel_blast.py): each all-unaligned Duplo cluster's consensus
+# Panel membership by sequence of the clusters only Duplo deduplicates in the oral samples
+# (experiments/common/duplo_only_panel_blast.py): each all-unaligned Duplo cluster's consensus
 # is searched against the TELSVirus viral panel with blastn -task dc-megablast (discontiguous seeds, for
 # hits that are not near-identical: a porcine astrovirus 4 cluster sits at 82% to the nearest panel
 # genome, and minimap2 map-ont did not align its reads), then summarized.

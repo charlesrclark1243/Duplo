@@ -4,8 +4,8 @@
 Duplo's preprocessing (Supplementary Note S1) is adapted from TELSVirus. Every serum arm except
 TELSVirus starts from Duplo's trimmed reads (results/titrations/<apr>/<bc>_trimmed.fastq.gz), and
 TELSVirus from its own (results/titrations/tls/<rep>/<bc>_trimmed.fastq.gz, after the barcode-file
-fix of 2026-10-17). If the two are identical, every serum arm started from the same reads
-(reviewer, 2026-10-24, on "only the deduplication step differed").
+fix). If the two are identical, every serum arm started from the same reads and only the
+deduplication step differed.
 
 Per dilution point: reads in each file, reads with the same identifier in both, and of those, the
 number with identical sequence and identical quality string. Identifiers are compared on their

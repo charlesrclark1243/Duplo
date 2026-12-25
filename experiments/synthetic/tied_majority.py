@@ -4,7 +4,7 @@
 The fragment-representation measure (Supplementary Methods, Merge diagnostics; Supplementary Note S6)
 counts a parent as represented when it is the majority parent of at least one output sequence, ties included.
 Two parents with five reads each in one ten-read cluster are then both represented, although the
-cluster yields a single consensus (reviewer, 2026-10-24). This counts, per partition, the parents
+cluster yields a single consensus. This counts, per partition, the parents
 represented only through a tie: no output sequence has them as its sole majority parent.
 
   heldout   Duplo's final clusters and the reference-based grouping on the three held-out libraries

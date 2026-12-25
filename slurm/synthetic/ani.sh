@@ -7,8 +7,8 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Pairwise parent identity (Equation 1, no edit-distance ceiling) of one held-out library, for the
-# parent-similarity gradient and the merge diagnostics: parent_ani -M, then build_u8_matrix.py.
+# Pairwise parent identity (one minus edit distance over the longer length, no edit-distance ceiling) of
+# one held-out library, for the similarity subsets and the merge diagnostics: parent_ani -M, then build_u8_matrix.py.
 # Output: $DATA_DIR/Synth_heldout_s<seed>_ani/founder_ani_{matrix.tsv,matrix.tsv.ids,u8.npy}.
 #   sbatch slurm/synthetic/ani.sh 2026          # also 2027, 2028
 set -uo pipefail

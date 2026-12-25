@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Run RUNLIST.tsv (from sweep_founder_grid.py) in batches, with concurrency, per-command
+Run RUNLIST.tsv (from sweep_grid.py) in batches, with concurrency, per-command
 logging, resume (--skip-done), tool/label filtering, and a final summary.
 
 RUNLIST columns: label  x  y  achieved  tool  command

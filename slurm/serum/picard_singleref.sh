@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Multi-mapping check: Picard MarkDuplicates on the serum reads aligned to MN073106.1 ALONE, instead
-# of the PRRSV panel used in the main comparison. If PCR copies were being split across
+# of the PRRSV reference set used in the main comparison (Supplementary Note S9). If PCR copies were being split across
 # near-identical panel accessions, Picard removes more reads here than on the panel.
 # Input: the same trimmed reads Picard got (results/titrations/<apr>/<bc>_trimmed.fastq.gz).
 # Same minimap2 call as slurm/serum/read_metrics.sh (map-ont, --secondary=no), so the counts compare with

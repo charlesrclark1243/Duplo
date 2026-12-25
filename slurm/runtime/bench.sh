@@ -8,13 +8,14 @@
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
 # Runtime and memory benchmark, step 2 (Methods, Runtime and memory; main-text Figure 6): one tool over
-# every subsample of prep.sh (2^7 to 2^21 reads, smallest first), with the settings of the serum runs:
+# every subsample in $BENCH_DIR/reads (prep_nested.sh; submit_nested.sh sets BENCH_DIR and BENCH_KS), smallest
+# first, with the settings of the serum runs:
 #   duplo      Duplo, serum config (config/titrations/apr15.yaml, seq_edit_frac 0.175)
 #   telsvirus  TELSVirus through deduplication, its serum config (config/telsvirus/titrations/apr15.yaml)
 #   picard / samtools / fastdup  minimap2 -ax map-ont to the PRRSV panel, sort, mark, drop flagged records,
 #              back to FASTQ (the commands of run_titrations.sh; alignment is part of their cost)
 #   pbmarkdup  pbmarkdup <reads> <out> --clobber -j 32
-#   fastdup    added 2026-12-03; FastDup can hang after marking (see run_titrations.sh), so it runs under
+#   fastdup    FastDup can hang after marking (see run_titrations.sh), so it runs under
 #              timeout ${FASTDUP_TIMEOUT:-14400} s and a hang is recorded as a failed size
 # Each size is its own srun step (k07 ... k21), so sacct reports its Elapsed and MaxRSS (sampled
 # every second); /usr/bin/time and the step cgroup's high-water mark are recorded too.

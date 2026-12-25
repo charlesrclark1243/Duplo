@@ -12,7 +12,7 @@
 # one at a time, then rescores each setting that had a failure. crop0_gradient.sh runs 4 Duplo runs at once,
 # and the accuracies of one cell share <output>/<run_id>/snakemake_logs/, so one run's log_cleanup.sh can
 # delete a file another run is about to remove ("rm: cannot remove ... No such file or directory"), failing
-# it after its outputs were written (2026-11-10: 6 of 1,233 runs on chain, 5 of 531 on chain_ext).
+# it after its outputs were written (in the paper's runs: 6 of 1,233 runs on chain, 5 of 531 on chain_ext).
 # Each run is the same command as crop0_gradient.sh's run_one, with the same 8 cores per run. Scoring is the
 # same score_gradient.py call, reading Duplo's outputs from the kept copies in the gradient's result folder.
 # The previous score tables are kept as gradient_scores_<setting>_crop0.before_rerun.tsv.

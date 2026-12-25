@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Serum dilution series at a glance: the main-text figure that replaces the old Table 2.
+"""Serum dilution series at a glance: main-text Figure 3.
 
-Grouped bars, one group per dilution point and one column per replicate series, in the colors of
-main-text Figure 3:
+Grouped bars, one group per dilution point and one column per replicate series:
   (a) share of the reads aligned to MN073106.1 that each tool removed (Supplementary Table S6);
   (b) mean depth of MN073106.1 before deduplication and after each tool, capped as in the TELSVirus
-      pipeline (linear scale, so the gap between tools reads at its true size; user, 2026-10-28);
-  (c) genome fraction of MN073106.1 before deduplication and after each tool.
-Picard MarkDuplicates, SAMtools markdup and FastDup are drawn side by side (2026-12-01; before, Picard stood for all three).
-pbmarkdup is drawn too (2026-12-12; every experiment shows the same methods), although it deduplicated almost nothing
+      pipeline (linear scale, so the gap between tools reads at its true size);
+  (c) genome coverage of MN073106.1 before deduplication and after each tool.
+Picard MarkDuplicates, SAMtools markdup and FastDup are drawn side by side.
+pbmarkdup is drawn too (every experiment shows the same methods), although it deduplicated almost nothing
 (13 reads at one point), so its bars match the input's. Points with a depth of 25x or less before
 deduplication, excluded from the text's comparisons, are shaded. Exact values: Supplementary
 Tables S6 and S4 (the latter without the depth cap).
@@ -29,11 +28,11 @@ INK, INK2, GRID, SHADE, BEFORE = "#0b0b0b", "#52514e", "#e4e3df", "#f4f3ef", "#b
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"          # as in main-text Figure 2
 GOLD = "#eda100"                                               # pbmarkdup, as in the oral fluid and runtime figures
 REPS = [("apr03", "dilutions-1-1 to dilutions-1-9"), ("apr07", "dilutions-2-1 to dilutions-2-9"),
-        ("apr15", "dilutions-3-1 to dilutions-3-9")]   # dataset names dilutions-R-D (2026-12-05)
+        ("apr15", "dilutions-3-1 to dilutions-3-9")]   # dataset names dilutions-R-D
 BCS = [f"bc0{i}" for i in range(1, 10)]
 # (metrics_long key, read_metrics key, label, color)
 # The three reference-based methods share Figure 2's red and are told apart by fill pattern, as Figure 2
-# tells them apart by marker shape (co-author review, 2026-12-14): solid, and hatching in opposite directions.
+# tells them apart by marker shape: solid, and hatching in opposite directions.
 RED = "#e34948"
 TOOLS = [("duplo", "duplo", "Duplo", BLUE, None),
          ("picard", "picard", "MarkDuplicates", RED, None),
@@ -41,7 +40,7 @@ TOOLS = [("duplo", "duplo", "Duplo", BLUE, None),
          ("fastdup", "fastdup", "FastDup", RED, "\\\\\\"),
          ("blat", "telsvirus", "TELSVirus", AQUA, None),
          ("pbmarkdup", "pbmarkdup", "pbmarkdup", GOLD, None)]
-# Drawn at print width (7 in) so text prints at about 7-8 pt (2026-10-13).
+# Drawn at print width (7 in) so text prints at about 7-8 pt.
 W = 0.15                                                        # bar width; 6 methods per group
 
 
@@ -101,9 +100,9 @@ def main():
     axes[0][0].set_ylabel("Reads deduplicated (%)")
     axes[1][0].set_ylabel("Mean depth (×)")
     axes[1][0].set_ylim(bottom=0)
-    axes[2][0].set_ylabel("Genome coverage (%)")   # Results term (rule R16, 2026-12-13)
+    axes[2][0].set_ylabel("Genome coverage (%)")   # the term the Results use
     axes[2][0].set_ylim(0, 105)
-    for row, letter in enumerate("abc"):          # lowercase, as Genome Biology (2026-12-02)
+    for row, letter in enumerate("abc"):          # lowercase, as Genome Biology asks
         axes[row][0].text(-0.36, 1.06, letter, transform=axes[row][0].transAxes,
                           fontsize=10, fontweight="bold", color=INK)
     handles = [Patch(facecolor=col, edgecolor="white", hatch=h, label=lab) for _, _, lab, col, h in TOOLS]

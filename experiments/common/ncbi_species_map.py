@@ -5,11 +5,11 @@ The table (resources/strain_db.tsv, TELSVirus resources/test/strain_db.tsv) labe
 accession with a virus name taken from GenBank's free-text SOURCE line, with influenza strains
 collapsed to subtypes by a step not recorded in the TELSVirus code. Counted by those names, one species
 can appear as several "viruses" (influenza A under 24 names, rotavirus A under 9). Detections are to be
-counted per unique virus instead (N. Noyes, 2026-10-27), taken here as the NCBI species: for each
+counted per unique virus instead, taken here as the NCBI species: for each
 accession, the species-rank taxon in the lineage of its sequence's taxid (or the taxid itself when it has
 species rank). Names are NCBI scientific names at retrieval time.
 
-Two cases were decided by the user (2026-10-27) and are checked, not imposed: NCBI's species already
+Two cases were decided by hand and are checked, not imposed: NCBI's species already
 give both, and the script stops if a later taxonomy snapshot does not.
   "Porcine circovirus 1" in the table splits into Circovirus porcine1 (PCV1, 68 accessions) and
       Porcine circovirus-like virus P1 (45)

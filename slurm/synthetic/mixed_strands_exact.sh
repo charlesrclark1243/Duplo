@@ -7,8 +7,8 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# The six exact-matching methods (FASTX Collapser, CD-HIT-DUP, seqkit rmdup, BBTools Clumpify, TrieDedup,
-# fastq-dupaway) on the mixed-orientation datasets enrich-viral-4/5/6 (added 2026-12-05), with the commands and
+# The six exact-matching methods (FASTX Collapser, CD-HIT-DUP, seqkit rmdup, Clumpify, TrieDedup,
+# fastq-dupaway) on the mixed-orientation datasets enrich-viral-4/5/6, with the commands and
 # settings of the main benchmark: run_full_1m.sh --profile hpc --setting moderate --baselines-only, as
 # slurm/synthetic/full1m.sh ran them on the forward-strand datasets. pbmarkdup was already run on these reads by
 # mixed_strands_seed.sh. Their clusters.json files are linked into the seed's baselines/ next to pbmarkdup's,

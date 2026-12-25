@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Simplified manuscript gradient figure: pair-level F1 only, one panel per sequencing accuracy,
+"""Simplified gradient figure (an earlier version of Supplementary Figure S2, which
+plot_compound_gradient_consensus.py --panel A now draws with this script's styling): pair-level F1 only, one panel per sequencing accuracy,
 four lines: Duplo, the coordinate-based tools (Picard/SAMtools/FastDup share one pair-level
 partition, drawn once from the viral+host rows), TELSVirus, and the best remaining reference-free
 tool (pbmarkdup; the exact-match tools stay at or below 0.06). Line = mean over seeds at each band
 floor; band = +/- 1 sd over seeds. The full precision/recall/F1 grids at both levels are drawn by
-plot_gradient_grids.py --paper and go to the supplement.
+plot_gradient_grids.py --paper (not in the paper).
 
 Usage: plot_gradient_simple.py --scores gradient_scores_moderate.tsv --out prefix
 """
@@ -13,18 +14,18 @@ import numpy as np
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from plot_gradient_grids import load, curve, ACCS, ACCLAB
 
-# Drawn at print width (7 in) so text prints at about 7.5-8 pt (2026-10-13).
+# Drawn at print width (7 in) so text prints at about 7.5-8 pt.
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"
-# score-file tool -> (colour, marker, linestyle, label); same colours as the main benchmark figure
-# Each coordinate-based tool drawn separately (2026-11-17), same shades as Figure 2; their pairwise
+# score-file tool -> (color, marker, linestyle, label); same colors as the main benchmark figure
+# Each coordinate-based tool drawn separately, same shades as Figure 2; their pairwise
 # curves coincide because all three group by the same 5' position and strand. Sources-removed curves are
 # drawn only when the scores include them (gradient_scores_moderate_with_srcremoved.tsv).
-# One colour per tool for band, line and markers. Coordinate-based tools: neighbouring hues (red, pink,
+# One color per tool for band, line and markers. Coordinate-based tools: neighboring hues (red, pink,
 # violet) so that where their identical curves overlap they blend to a clean berry tone, all clear of Duplo's
 # blue, TELSVirus's aqua and pbmarkdup's yellow. Solid = complete reference, dashed = source genomes removed.
 PICARD, SAMTOOLS, FASTDUP = "#e34948", "#e87ba4", "#6250d6"
 DASHED = (0, (5, 2.5))
-TOOLS = {   # tool -> (colour, marker, linestyle, label)
+TOOLS = {   # tool -> (color, marker, linestyle, label)
     "Duplo":                      ("#2a78d6", "o", "-",    "Duplo"),
     "TLS":                        ("#1baf7a", "^", "-",    "TELSVirus"),
     "pbmarkdup":                  ("#eda100", "D", "-",    "pbmarkdup"),
@@ -80,7 +81,7 @@ def main():
         print("wrote", f"{args.out}.{ext}")
 
 
-# --facet (2026-11-17, dataviz-skill version): small multiples, one row per reference condition, so each panel
+# --facet: small multiples, one row per reference condition, so each panel
 # carries four hues (validated, all pairs: blue / red / aqua / yellow). The three coordinate-based tools, whose
 # pairwise curves are identical, share the red hue and are told apart by marker shape (composite encoding),
 # markers staggered along the shared line. Marks: 2 px lines, >= 8 px markers with a 2 px surface ring,

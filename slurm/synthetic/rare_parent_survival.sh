@@ -18,7 +18,7 @@ source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 source "$DUPLO_REPO/slurm/synthetic/common.sh"
 activate "$BENCH_ENV"
 cd "$DUPLO_REPO"
-# Crop-0 rerun (2026-12-11): DUPLO_SUBDIR=crop0/ RP_OUT=results/rare_parent_crop0
+# Crop-0 rerun (the paper's): DUPLO_SUBDIR=crop0/ RP_OUT=results/rare_parent_crop0
 OUT=${RP_OUT:-results/rare_parent}
 mkdir -p "$OUT"
 rm -f "${OUT:?}/summary.tsv" "${OUT:?}"/s20*_parents.tsv

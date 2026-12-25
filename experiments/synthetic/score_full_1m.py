@@ -78,7 +78,7 @@ def pair_level(clusters, fam, size, keep):
 
 
 def dup_class_level(clusters, fam, size, keep):
-    """Duplicate classification over reads (added 2026-12-01, user's definition).
+    """Duplicate classification over reads (the paper's definition).
 
     For each in-scope read: is it a duplicate (its DNA fragment produced two or more in-scope
     reads), and did the method call it one (place it in an output group of two or more reads)?
@@ -99,7 +99,7 @@ def dup_class_level(clusters, fam, size, keep):
 
 
 def b3_level(clusters, fam, size, keep):
-    """B-cubed (Bagga & Baldwin 1998) precision, recall, F1 over reads (added 2026-11-17).
+    """B-cubed (Bagga & Baldwin 1998) precision, recall, F1 over reads (not a paper metric).
 
     Every read with a truth label is an item; a read in no output group is its own singleton group.
     Per read: precision = share of its group with its source read (family); recall = share of its
@@ -132,7 +132,7 @@ def clusters_json_telsvirus(p):
     {kept read: [the reads BLAT matched to it]}: the kept read appears only as the key (BLAT self-hits are
     excluded), so it is added to its own list here. clusters_json() reads only the lists, which left every
     kept read out of its group and dropped kept reads with a single match together with that match
-    (fixed 2026-12-13; before then TELSVirus was under-scored). Collapse the result with cc_partition()."""
+    (now fixed; before the fix TELSVirus was under-scored). Collapse the result with cc_partition()."""
     if not os.path.exists(p):
         return None
     d = json.load(open(p))

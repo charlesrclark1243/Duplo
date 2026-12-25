@@ -10,7 +10,7 @@
 # Threshold-tuning distributions (Additional file 2: Table S12) on four serum libraries
 # other than the one used to set delta (replicate 1 bc01) and five oral samples, picked with
 # random.Random(2026) from Duplo's trimmed reads, with the settings of the delta = 0.175 tuning:
-# 5 rounds x 5,000 reads, seed 0, Jaccard 0.10, edit fraction 0.175, length tolerance 0.05, edit cap
+# 5 rounds x 5,000 reads, seed 0, Jaccard 0.10, edit-distance fraction 0.175, length tolerance 0.05, edit cap
 # 0.50. Run after slurm/serum/duplo.sh and slurm/oral/duplo.sh.
 # Output: results/tuning/<serum_<rep>_<bc> | oral_<SRR>>/similarity_distribution.{png,pdf}.
 #   sbatch slurm/tuning/check.sh

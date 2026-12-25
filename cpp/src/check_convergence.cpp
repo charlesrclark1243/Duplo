@@ -77,7 +77,7 @@ static JsonValue expansion_map_to_json(
 }
 
 // ============================================================================
-// Reconcile overlapping clusters (port of Python reconcile_overlapping_clusters)
+// Reconcile overlapping clusters
 // ============================================================================
 
 static std::unordered_map<std::string, std::vector<std::string>>

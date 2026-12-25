@@ -7,7 +7,7 @@
 #SBATCH --time=04:00:00
 #SBATCH --output=logs/%x_%j.out
 #SBATCH --error=logs/%x_%j.err
-# Rescore TELSVirus (TLS-BLAT) after the loader fix of 2026-12-13 (score_full_1m.clusters_json_telsvirus):
+# Rescore TELSVirus (TLS-BLAT) after the loader fix (score_full_1m.clusters_json_telsvirus):
 # TELSVirus's clusters.json is {kept read: [its BLAT matches]}, and the scorers had read only the lists,
 # leaving every kept read out of its group. Nothing is rerun: TELSVirus's existing outputs are rescored and
 # its rows replace the old ones; every other method's rows are kept byte for byte (their loader did not

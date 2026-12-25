@@ -8,7 +8,7 @@
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
 # Raw-read control for the core_nt search of Duplo's off-panel clusters (main-text Results, viruses absent from the viral database;
-# plan: results/duplo_only/oral/raw_blast/PLAN.md). Searches query chunks with exactly the command of
+# the samples were chosen before any raw search, by raw_member_queries.py select). Searches query chunks with exactly the command of
 # slurm/common/duplo_only_nt_blast.sh, one array task per chunk:
 #   raw member reads (experiments/common/raw_member_queries.py extract), 46 chunks:
 #     sbatch --array=0-45 slurm/common/raw_member_nt_blast.sh
@@ -18,14 +18,12 @@
 # Output: results/duplo_only/oral/raw_blast/chunk<NNN>.tsv (SET=raw, default) or
 #         results/duplo_only/oral/raw_blast/consensus/chunk<NNN>.tsv (SET=consensus)
 #
-# Jobs behind the published numbers (recorded 2026-12-19, from the scheduler's accounting records
-# before they are purged; node-hours are the summed wall time of the COMPLETED array tasks, one
+# Jobs behind the published numbers (from the scheduler's accounting records; node-hours are the summed wall time of the COMPLETED array tasks, one
 # node each, so node-hours equal summed elapsed time):
 #   consensus queries, 7 tasks  -- job 51600984, 32 cores, hpg-default:  46.3 node-hours -> "46"
 #   raw member reads, 46 tasks  -- job 51600983, 32 cores, hpg-default: 356.5 node-hours -> "357"
 # These are the two figures in Results ("requiring 46 and 357 node-hours, respectively") and the
-# ratio quoted in the Discussion. If the oral rerun changes Duplo's groups, these searches are
-# redone and both the job IDs and the node-hours here must be replaced with the new run's.
+# ratio quoted in the Discussion.
 set -uo pipefail
 source "${DUPLO_REPO:-${SLURM_SUBMIT_DIR:-.}}/slurm/env.sh"
 cd "$DUPLO_REPO" || die "cannot cd to $DUPLO_REPO"

@@ -40,13 +40,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"
-# tool -> (label, colour, marker); same colours as the synthetic figures. SAMtools is drawn
+# tool -> (label, color, marker); same colors as the synthetic figures. SAMtools is drawn
 # hollow because it nearly coincides with Picard.
 TOOLS = {
     "duplo":     ("Duplo", "#2a78d6", "o"),
     "picard":    ("Picard MarkDuplicates", "#eb6834", "s"),
     "samtools":  ("SAMtools markdup", "#eb6834", "D"),
-    "fastdup":   ("FastDup", "#f5a47f", "p"),          # added 2026-12-02
+    "fastdup":   ("FastDup", "#f5a47f", "p"),
     "blat":      ("TELSVirus", "#1baf7a", "^"),
     "pbmarkdup": ("pbmarkdup", "#eda100", "v"),
 }
